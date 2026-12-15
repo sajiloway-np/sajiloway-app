@@ -1,0 +1,77 @@
+// Talking to the SajiloWay website (the umc/v1 addresses of the SajiloWay plugin).
+// Every request carries the language, the phone's sign-in pass (when signed in) or its guest key (when not).
+// Errors always come back as a friendly message – never technical text.
+import { API } from './config';
+import { getLang, t } from './i18n';
+
+const S = { token: '', guest: '', onSignedOut: null };
+
+export function setAuth({ token, guest, onSignedOut } = {}) {
+  if (token !== undefined) S.token = token || '';
+  if (guest !== undefined) S.guest = guest || '';
+  if (onSignedOut !== undefined) S.onSignedOut = onSignedOut;
+}
+
+export class ApiError extends Error {
+  constructor(message, code, status) {
+    super(message);
+    this.code = code || '';
+    this.status = status || 0;
+  }
+}
+
+function qs(query) {
+  const p = [];
+  Object.keys(query || {}).forEach((k) => {
+    const v = query[k];
+    if (v === undefined || v === null || v === '') return;
+    p.push(encodeURIComponent(k) + '=' + encodeURIComponent(typeof v === 'object' ? JSON.stringify(v) : String(v)));
+  });
+  return p.join('&');
+}
+
+/**
+ * request('GET', '/listings', { query: { q: 'car' } })
+ * request('POST', '/app/signin', { body: {...} })
+ */
+export async function request(method, path, { query, body, timeout = 25000, signal } = {}) {
+  const q = qs(Object.assign({}, query, { umc_l: getLang() }));
+  const url = API + path + (path.indexOf('?') > -1 ? '&' : '?') + q;
+  const headers = { Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (S.token) {
+    headers.Authorization = 'Bearer ' + S.token;
+    headers['X-UMC-Token'] = S.token; // Some servers drop "Authorization"; the website also accepts this one.
+  } else if (S.guest) {
+    headers['X-UMC-Guest'] = S.guest;
+  }
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), timeout) : null;
+  if (signal && ctl) signal.addEventListener && signal.addEventListener('abort', () => ctl.abort());
+  let res;
+  try {
+    res = await fetch(url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, signal: ctl ? ctl.signal : undefined });
+  } catch (e) {
+    if (timer) clearTimeout(timer);
+    throw new ApiError(t('No internet connection. Please check it and try again.'), 'offline', 0);
+  }
+  if (timer) clearTimeout(timer);
+  let data = null;
+  try {
+    data = await res.json();
+  } catch (e) {
+    data = null;
+  }
+  if (res.ok) return data;
+  const code = data && data.code ? String(data.code) : '';
+  if (res.status === 401 && code === 'umc_app_token' && S.onSignedOut) {
+    S.onSignedOut(); // The website ended this phone's sign-in: sign out here too.
+  }
+  // The website's messages are already friendly and in the right language.
+  const msg = data && typeof data.message === 'string' && data.message && !/^rest_/.test(code) ? data.message : t('Something went wrong. Please try again.');
+  throw new ApiError(msg, code, res.status);
+}
+
+export const get = (path, query, opts) => request('GET', path, Object.assign({ query }, opts));
+export const post = (path, body, opts) => request('POST', path, Object.assign({ body: body || {} }, opts));
+export const del = (path, opts) => request('DELETE', path, opts);

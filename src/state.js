@@ -1,0 +1,243 @@
+// What the whole app shares: language, signed-in member, the website's app settings, saved ads, city,
+// this phone's id and its registration with the website (SajiloWay → Website → App → Phones).
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, AppState } from 'react-native';
+import * as Localization from 'expo-localization';
+import Constants from 'expo-constants';
+import * as store from './storage';
+import { setLang } from './i18n';
+import { setAuth, get, post } from './api';
+import { pushToken, notifState } from './device';
+import { APP_VERSION } from './config';
+
+const Ctx = createContext(null);
+export const useApp = () => useContext(Ctx);
+
+export const TYPES = ['chat', 'my_ads', 'comments', 'saved', 'near', 'news'];
+const STD_TABS = [
+  { key: 'home', label: 'Home', icon: 'home', on: true },
+  { key: 'search', label: 'Search', icon: 'search', on: true },
+  { key: 'post', label: 'Post', icon: 'plus', on: true },
+  { key: 'chat', label: 'Chat', icon: 'chat', on: true },
+  { key: 'account', label: 'Account', icon: 'user', on: true },
+];
+const STD_TABS_NE = { home: 'होम', search: 'खोज', post: 'पोस्ट', chat: 'च्याट', account: 'खाता' };
+
+export function AppProvider({ children }) {
+  const [ready, setReady] = useState(false);
+  const [lang, setLangState] = useState('en');
+  const [token, setToken] = useState('');
+  const [me, setMe] = useState(null);
+  const [config, setConfig] = useState(null);
+  const [onboarded, setOnboarded] = useState(true);
+  const [saved, setSaved] = useState([]); // ad ids
+  const [place, setPlace] = useState(null); // { id, slug, level } from "near me"
+  const [notif, setNotif] = useState(() => TYPES.reduce((o, k) => ((o[k] = true), o), {}));
+  const ids = useRef({ device: '', guest: '' });
+  const cfgAt = useRef(0);
+
+  const signOutLocal = useCallback(async () => {
+    setAuth({ token: '' });
+    setToken('');
+    setMe(null);
+    await store.setSecret('token', '');
+    await store.set('me', null);
+  }, []);
+
+  /* ---------------- start */
+  useEffect(() => {
+    (async () => {
+      let l = await store.get('lang', null);
+      if (!l) {
+        const loc = (Localization.getLocales && Localization.getLocales()[0]) || {};
+        l = loc.languageCode === 'ne' ? 'ne' : 'en';
+      }
+      setLang(l);
+      setLangState(l);
+      let device = await store.get('device_id', '');
+      if (!device) {
+        device = 'sw' + store.randomId(30);
+        await store.set('device_id', device);
+      }
+      let guest = await store.get('guest_key', '');
+      if (!/^[a-f0-9]{40}$/.test(guest)) {
+        guest = store.randomId(40, true);
+        await store.set('guest_key', guest);
+      }
+      ids.current = { device, guest };
+      const tok = await store.getSecret('token');
+      setAuth({ token: tok || '', guest, onSignedOut: signOutLocal });
+      setToken(tok || '');
+      setMe(await store.get('me', null));
+      setOnboarded(!!(await store.get('onboarded', false)));
+      setSaved(await store.get('saved', []));
+      setPlace(await store.get('place', null));
+      const n = await store.get('notif', null);
+      if (n) setNotif(n);
+      const c = await store.get('config_' + l, null);
+      if (c) setConfig(c);
+      setReady(true);
+    })();
+  }, [signOutLocal]);
+
+  /* ---------------- the website's app settings (SajiloWay → Website → App) */
+  const loadConfig = useCallback(async (force) => {
+    if (!force && Date.now() - cfgAt.current < 5 * 60 * 1000) return;
+    try {
+      const c = await get('/app/config');
+      cfgAt.current = Date.now();
+      setConfig(c);
+      store.set('config_' + (c && lang), c);
+    } catch (e) {}
+  }, [lang]);
+
+  useEffect(() => {
+    if (!ready) return;
+    loadConfig(true);
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') loadConfig(false); // Back in the app: newer settings after 5 minutes.
+    });
+    return () => sub.remove();
+  }, [ready, lang, loadConfig]);
+
+  /* ---------------- member */
+  const refreshMe = useCallback(async () => {
+    if (!token) return null;
+    try {
+      const m = await get('/me');
+      setMe(m);
+      store.set('me', m);
+      return m;
+    } catch (e) {
+      return null;
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (ready && token) refreshMe();
+  }, [ready, token, refreshMe]);
+
+  /** After sign-in / sign-up: keep the pass safely, take the guest's saved ads into the account. */
+  const signedIn = useCallback(async (tok, m) => {
+    setAuth({ token: tok });
+    setToken(tok);
+    setMe(m || null);
+    await store.setSecret('token', tok);
+    await store.set('me', m || null);
+    const local = await store.get('saved', []);
+    try {
+      const r = await post('/me/saved', { ids: local });
+      if (r && r.ids) {
+        setSaved(r.ids);
+        store.set('saved', r.ids);
+      }
+    } catch (e) {}
+  }, []);
+
+  const signOut = useCallback(async () => {
+    try {
+      await post('/app/signout', {});
+    } catch (e) {}
+    await signOutLocal();
+  }, [signOutLocal]);
+
+  /* ---------------- saved ads (members: on the account; guests: on this phone) */
+  useEffect(() => {
+    if (!ready || !token) return;
+    post('/me/saved', {})
+      .then((r) => {
+        if (r && r.ids) {
+          setSaved(r.ids);
+          store.set('saved', r.ids);
+        }
+      })
+      .catch(() => {});
+  }, [ready, token]);
+
+  const isSaved = useCallback((id) => saved.indexOf(+id) > -1, [saved]);
+  const toggleSaved = useCallback(
+    async (id) => {
+      id = +id;
+      const on = saved.indexOf(id) < 0;
+      const next = on ? saved.concat([id]) : saved.filter((x) => x !== id);
+      setSaved(next);
+      store.set('saved', next);
+      if (token) {
+        try {
+          const r = await post('/me/saved', on ? { ids: [id] } : { remove: [id] });
+          if (r && r.ids) {
+            setSaved(r.ids);
+            store.set('saved', r.ids);
+          }
+        } catch (e) {}
+      }
+      return on;
+    },
+    [saved, token]
+  );
+
+  /* ---------------- language */
+  const changeLang = useCallback(async (l) => {
+    l = l === 'ne' ? 'ne' : 'en';
+    setLang(l);
+    setLangState(l);
+    await store.set('lang', l);
+    const c = await store.get('config_' + l, null);
+    if (c) setConfig(c);
+    cfgAt.current = 0;
+  }, []);
+
+  /* ---------------- this phone, registered with the website */
+  const regTimer = useRef(null);
+  const register = useCallback(() => {
+    if (regTimer.current) clearTimeout(regTimer.current);
+    regTimer.current = setTimeout(async () => {
+      try {
+        const push = (await notifState()) === 'granted' ? await pushToken() : '';
+        await post('/app/device', {
+          device_id: ids.current.device,
+          push_token: push,
+          platform: Platform.OS === 'ios' ? 'ios' : 'android',
+          app_version: (Constants.expoConfig && Constants.expoConfig.version) || APP_VERSION,
+          os_version: String(Platform.Version || ''),
+          lang,
+          loc_id: place ? place.id : 0,
+          notif,
+          saved: token ? undefined : saved,
+        });
+      } catch (e) {}
+    }, 1200);
+  }, [lang, place, notif, token, saved]);
+
+  useEffect(() => {
+    if (ready && Platform.OS !== 'web') register();
+  }, [ready, lang, place, notif, token, register]);
+
+  const setNotifPrefs = useCallback(async (n) => {
+    setNotif(n);
+    await store.set('notif', n);
+  }, []);
+
+  const finishOnboarding = useCallback(async () => {
+    setOnboarded(true);
+    await store.set('onboarded', true);
+  }, []);
+
+  const savePlace = useCallback(async (p) => {
+    setPlace(p);
+    await store.set('place', p);
+  }, []);
+
+  /** Bottom bar tabs: from the dashboard, else the standard bar. */
+  const tabs = useMemo(() => {
+    const list = config && Array.isArray(config.tabs) && config.tabs.filter((x) => x && x.on).length >= 3 ? config.tabs.filter((x) => x.on) : STD_TABS.map((x) => Object.assign({}, x, { label: lang === 'ne' ? STD_TABS_NE[x.key] : x.label }));
+    return list;
+  }, [config, lang]);
+
+  const value = {
+    ready, lang, changeLang, token, me, refreshMe, signedIn, signOut, config, loadConfig, tabs,
+    onboarded, finishOnboarding, saved, isSaved, toggleSaved, place, savePlace, notif, setNotifPrefs, register,
+    deviceId: () => ids.current.device,
+  };
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
