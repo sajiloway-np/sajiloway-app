@@ -88,7 +88,9 @@ export function AppProvider({ children }) {
       cfgAt.current = Date.now();
       setConfig(c);
       store.set('config_' + (c && lang), c);
-    } catch (e) {}
+    } catch (e) {
+      // Not needed: carry on quietly.
+    }
   }, [lang]);
 
   useEffect(() => {
@@ -131,13 +133,17 @@ export function AppProvider({ children }) {
         setSaved(r.ids);
         store.set('saved', r.ids);
       }
-    } catch (e) {}
+    } catch (e) {
+      // Not needed: carry on quietly.
+    }
   }, []);
 
   const signOut = useCallback(async () => {
     try {
       await post('/app/signout', {});
-    } catch (e) {}
+    } catch (e) {
+      // Not needed: carry on quietly.
+    }
     await signOutLocal();
   }, [signOutLocal]);
 
@@ -169,7 +175,9 @@ export function AppProvider({ children }) {
             setSaved(r.ids);
             store.set('saved', r.ids);
           }
-        } catch (e) {}
+        } catch (e) {
+          // Not needed: carry on quietly.
+        }
       }
       return on;
     },
@@ -205,7 +213,9 @@ export function AppProvider({ children }) {
           notif,
           saved: token ? undefined : saved,
         });
-      } catch (e) {}
+      } catch (e) {
+        // Not needed: carry on quietly.
+      }
     }, 1200);
   }, [lang, place, notif, token, saved]);
 

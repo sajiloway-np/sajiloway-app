@@ -20,7 +20,9 @@ export async function set(k, v) {
   try {
     if (v === null || v === undefined) await AsyncStorage.removeItem('sw_' + k);
     else await AsyncStorage.setItem('sw_' + k, JSON.stringify(v));
-  } catch (e) {}
+  } catch (e) {
+    // Not needed: carry on quietly.
+  }
 }
 
 export async function getSecret(k) {
@@ -38,7 +40,9 @@ export async function setSecret(k, v) {
       else await SecureStore.deleteItemAsync('sw_' + k);
     } else if (v) await AsyncStorage.setItem('sws_' + k, v);
     else await AsyncStorage.removeItem('sws_' + k);
-  } catch (e) {}
+  } catch (e) {
+    // Not needed: carry on quietly.
+  }
 }
 
 /** A random id made once for this phone (secure random). */

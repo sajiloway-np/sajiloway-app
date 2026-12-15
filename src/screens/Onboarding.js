@@ -42,7 +42,9 @@ export default function Onboarding() {
     setI(n);
     try {
       ref.current && ref.current.scrollTo({ x: n * width, animated: true });
-    } catch (e) {}
+    } catch (e) {
+      // Not needed: carry on quietly.
+    }
   };
 
   const allowLocation = async () => {

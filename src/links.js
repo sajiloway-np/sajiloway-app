@@ -21,7 +21,9 @@ export async function openWeb(url) {
   } catch (e) {
     try {
       await Linking.openURL(url);
-    } catch (e2) {}
+    } catch (e2) {
+      // Not needed: carry on quietly.
+    }
   }
 }
 

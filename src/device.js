@@ -77,7 +77,9 @@ try {
   Notifications.setNotificationHandler({
     handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
   });
-} catch (e) {}
+} catch (e) {
+  // Not needed: carry on quietly.
+}
 
 export async function notifState() {
   try {
@@ -131,5 +133,7 @@ export async function testNotification(title, body, data) {
 export function openSettings() {
   try {
     Linking.openSettings();
-  } catch (e) {}
+  } catch (e) {
+    // Not needed: carry on quietly.
+  }
 }

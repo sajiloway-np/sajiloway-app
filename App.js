@@ -173,7 +173,9 @@ function useNotificationTaps(ready) {
     try {
       sub = Notifications.addNotificationResponseReceivedListener(handle);
       Notifications.getLastNotificationResponseAsync().then((r) => r && handle(r)).catch(() => {});
-    } catch (e) {}
+    } catch (e) {
+      // Not needed: carry on quietly.
+    }
     return () => sub && sub.remove();
   }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
 }

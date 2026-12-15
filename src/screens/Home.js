@@ -46,7 +46,9 @@ export function Slides({ placement, width, height = 160, style }) {
         const n = (x + 1) % items.length;
         try {
           ref.current && ref.current.scrollTo({ x: n * width, animated: true });
-        } catch (e) {}
+        } catch (e) {
+          // Not needed: carry on quietly.
+        }
         return n;
       });
     }, ms);
@@ -140,7 +142,9 @@ export default function Home({ navigation }) {
       setItems((x) => x.concat(n.items.filter((a) => !x.some((b) => b.id === a.id))));
       setPage(page + 1);
       setPages(n.pages || 1);
-    } catch (e) {}
+    } catch (e) {
+      // Not needed: carry on quietly.
+    }
     setMore(false);
   };
 
