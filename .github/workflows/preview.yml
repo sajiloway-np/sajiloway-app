@@ -29,6 +29,19 @@ jobs:
       - run: npx expo export --platform web --output-dir dist
       # Single-page app: any address opens the app.
       - run: cp dist/index.html dist/404.html && touch dist/.nojekyll
+      # Check that the website lets the preview link read ads (saved as diag.txt next to the app).
+      - name: Website check
+        run: |
+          O="https://sajiloway-np.github.io"
+          {
+            for u in "listings?per_page=1" "banners" "app/config" "categories"; do
+              echo "=== GET /$u"
+              curl -s -m 20 -D - -o /tmp/body -H "Origin: $O" "https://sajiloway.com/wp-json/umc/v1/$u" | grep -iE "^HTTP|^access-control|^vary|^x-litespeed|^cache-control|^content-type|^server|^cf-" || true
+              head -c 300 /tmp/body; echo
+            done
+            echo "=== OPTIONS /app/signin"
+            curl -s -m 20 -D - -o /dev/null -X OPTIONS -H "Origin: $O" -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: content-type,authorization" "https://sajiloway.com/wp-json/umc/v1/app/signin" | grep -iE "^HTTP|^access-control" || true
+          } > dist/diag.txt 2>&1
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
