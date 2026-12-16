@@ -9,8 +9,8 @@ import { useApp } from '../state';
 import { locate, askNotifications } from '../device';
 import * as store from '../storage';
 import { Image } from 'expo-image';
-import { Button, Icon, LOGO, T, toast } from '../ui';
-import { SignInForm } from '../ui/forms';
+import { Button, Icon, IconButton, LOGO, T, toast } from '../ui';
+import { LoginBody } from './Login';
 
 const STD = {
   en: {
@@ -84,6 +84,9 @@ export default function Onboarding() {
   return (
     <View style={{ flex: 1, backgroundColor: C.y }}>
       <View style={[s.top, { paddingTop: insets.top + 10 }]}>
+        {i > 0 ? (
+          <IconButton name="back" bg="rgba(255,255,255,.7)" color="#141414" size={38} label={t('Back')} onPress={() => (form && i === 3 ? setForm('') : go(i - 1))} style={{ marginRight: 12 }} />
+        ) : null}
         <View style={s.dots}>
           {pages.map((_, k) => (
             <View key={k} style={[s.dot, k === i && { width: 22, backgroundColor: '#141414' }]} />
@@ -94,44 +97,42 @@ export default function Onboarding() {
         </Pressable>
       </View>
       <ScrollView ref={ref} horizontal pagingEnabled scrollEnabled={false} showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={false} style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
-        {pages.map((pg, k) => (
-          <KeyboardAvoidingView key={k} behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ width, flex: 1 }}>
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: 24, paddingBottom: insets.bottom + 24 }} keyboardShouldPersistTaps="handled">
-              <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 170 }}>
-                <View style={s.hero}>
-                  {k === 0 ? <Image source={LOGO} style={{ width: 104, height: 104 }} contentFit="contain" /> : <Icon name={ICONS[k]} size={64} color="#141414" width={1.4} />}
+        {pages.map((pg, k) =>
+          k === 3 ? (
+            <KeyboardAvoidingView key={k} behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ width, flex: 1 }}>
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: 16, paddingBottom: insets.bottom + 16 }} keyboardShouldPersistTaps="handled">
+                <View style={[s.panel, { backgroundColor: C.bg, paddingHorizontal: 20 }]}>
+                  <LoginBody width={Math.min(width, 560) - 72} mode={form} setMode={setForm} onDone={finishOnboarding} onBrowse={finishOnboarding} />
                 </View>
-              </View>
-              <View style={[s.panel, { backgroundColor: C.card }]}>
-                <T w="b" size={26} style={{ letterSpacing: lang === 'ne' ? 0 : -0.5 }}>{pg.t}</T>
-                <T size={15.5} color={C.g} style={{ marginTop: 8 }}>{pg.p}</T>
-                {k < 3 ? (
+              </ScrollView>
+            </KeyboardAvoidingView>
+          ) : (
+            <KeyboardAvoidingView key={k} behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ width, flex: 1 }}>
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: 24, paddingBottom: insets.bottom + 24 }} keyboardShouldPersistTaps="handled">
+                <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 170 }}>
+                  <View style={s.hero}>
+                    {k === 0 ? <Image source={LOGO} style={{ width: 104, height: 104 }} contentFit="contain" /> : <Icon name={ICONS[k]} size={64} color="#141414" width={1.4} />}
+                  </View>
+                </View>
+                <View style={[s.panel, { backgroundColor: C.card }]}>
+                  <T w="b" size={26} style={{ letterSpacing: lang === 'ne' ? 0 : -0.5 }}>{pg.t}</T>
+                  <T size={15.5} color={C.g} style={{ marginTop: 8 }}>{pg.p}</T>
                   <View style={{ marginTop: 22, gap: 10 }}>
-                    <Button title={pg.main[0]} kind="k" busy={busy && i === k} onPress={pg.main[1]} />
+                    <Button title={pg.main[0]} kind="dk" busy={busy && i === k} onPress={pg.main[1]} />
                     {pg.alt ? <Button title={pg.alt[0]} kind="link" onPress={pg.alt[1]} /> : null}
                   </View>
-                ) : form ? (
-                  <View style={{ marginTop: 18 }}>
-                    <SignInForm startMode={form} onDone={finishOnboarding} />
-                  </View>
-                ) : (
-                  <View style={{ marginTop: 22, gap: 10 }}>
-                    <Button title={t('Sign in')} kind="k" icon="in" onPress={() => setForm('in')} />
-                    <Button title={t('Create account')} kind="o" onPress={() => setForm('up')} />
-                    <Button title={t('Browse first')} kind="link" onPress={finishOnboarding} />
-                  </View>
-                )}
-              </View>
-            </ScrollView>
-          </KeyboardAvoidingView>
-        ))}
+                </View>
+              </ScrollView>
+            </KeyboardAvoidingView>
+          )
+        )}
       </ScrollView>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 24, paddingBottom: 6 },
+  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 24, paddingBottom: 6, minHeight: 44 },
   dots: { flex: 1, flexDirection: 'row', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(20,20,20,.25)' },
   lang: { height: 38, paddingHorizontal: 14, borderRadius: 999, backgroundColor: 'rgba(255,255,255,.7)', alignItems: 'center', justifyContent: 'center' },

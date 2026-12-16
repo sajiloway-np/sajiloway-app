@@ -1,9 +1,10 @@
 // One ad, as a pop-up that slides up (swipe down or ✕ to close):
 // rounded photo with heart / share, dots, seller, title, price, details, description, seller card,
-// recommended ads, report – and a bar at the bottom: [Call]  ✕  [Chat].
+// report, recommended ads – and a bar at the bottom: [Call] [Chat]. The ✕ sits above the pop-up.
 import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, R, shadow } from '../theme';
 import { getLang, t } from '../i18n';
@@ -104,8 +105,8 @@ export default function Ad({ navigation, route }) {
   const title = ad ? ad.title : card ? card.t : '';
   const sold = ad ? !!ad.sold : card ? !!card.so : false;
   const saved = isSaved(id);
-  const PW = W - 20; // photo width
-  const PH = Math.min(PW * 0.92, 520);
+  const PW = W; // photo: the full width of the pop-up
+  const PH = Math.min(PW * 0.95, 560);
 
   const needSignIn = () => {
     toast(t('Sign in to see the phone number.'));
@@ -171,11 +172,6 @@ export default function Ad({ navigation, route }) {
     return (
       <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: 60 }}>
         <Empty icon="ads" title={err} button={t('Try again')} onPress={load} />
-        <View style={[st.bar, { paddingBottom: Math.max(insets.bottom, 14) }]}>
-          <View style={{ flex: 1 }} />
-          <CloseX onPress={() => navigation.goBack()} />
-          <View style={{ flex: 1 }} />
-        </View>
       </View>
     );
   }
@@ -194,7 +190,11 @@ export default function Ad({ navigation, route }) {
           {photos.length ? (
             <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={(e) => setPhoto(Math.round(e.nativeEvent.contentOffset.x / PW))} scrollEventThrottle={16}>
               {photos.map((u, k) => (
-                <Image key={k} source={{ uri: u }} style={{ width: PW, height: PH }} contentFit="cover" transition={150} accessibilityLabel={t('Photo %1$s of %2$s', k + 1, photos.length)} />
+                <View key={k} style={{ width: PW, height: PH, overflow: 'hidden' }}>
+                  <Image source={{ uri: u }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={28} />
+                  <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,.08)' }]} />
+                  <Image source={{ uri: u }} style={{ width: PW, height: PH }} contentFit="contain" transition={150} accessibilityLabel={t('Photo %1$s of %2$s', k + 1, photos.length)} />
+                </View>
               ))}
             </ScrollView>
           ) : (
@@ -297,6 +297,13 @@ export default function Ad({ navigation, route }) {
             </Fold>
           ) : null}
 
+          {ad ? (
+            <Pressable onPress={() => setReport(true)} style={({ pressed }) => [st.reportPill, { backgroundColor: C.soft }, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+              <Icon name="flag" size={14} color={C.g} />
+              <T w="m" size={12.5} color={C.g}>{t('Report this ad')}</T>
+            </Pressable>
+          ) : null}
+
           {/* seller card */}
           {seller ? (
             <View style={[st.seller, { backgroundColor: C.card, borderColor: C.line }, shadow()]}>
@@ -337,20 +344,18 @@ export default function Ad({ navigation, route }) {
           </View>
         ) : null}
 
-        {ad ? (
-          <Pressable onPress={() => setReport(true)} style={st.report} accessibilityRole="button">
-            <Icon name="flag" size={16} color={C.g} />
-            <T w="m" size={13.5} color={C.g}>{t('Report this ad')}</T>
-          </Pressable>
-        ) : null}
       </ScrollView>
 
-      {/* [Call]  ✕  [Chat] */}
-      <Glass style={[st.bar, { paddingBottom: Math.max(insets.bottom, 14) }]}>
-        <View style={{ flex: 1 }}>{ad && !sold ? <Button kind="o" icon="call" title={phone || t('Call')} busy={busy === 'call'} onPress={call} /> : null}</View>
-        <CloseX onPress={() => navigation.goBack()} />
-        <View style={{ flex: 1 }}>{ad && !sold ? <Button icon="chat" title={t('Chat')} onPress={chat} /> : null}</View>
-      </Glass>
+      {/* [Call] [Chat] over a soft fade */}
+      {ad && !sold ? (
+        <View style={st.barWrap} pointerEvents="box-none">
+          <LinearGradient pointerEvents="none" colors={[C.bg + '00', C.bg + 'e6', C.bg]} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
+          <View style={[st.bar, { paddingBottom: Math.max(insets.bottom, 14) }]}>
+            <View style={{ flex: 1 }}><Button kind="o" icon="call" title={phone || t('Call')} busy={busy === 'call'} onPress={call} /></View>
+            <View style={{ flex: 1 }}><Button icon="chat" title={t('Chat')} onPress={chat} /></View>
+          </View>
+        </View>
+      ) : null}
 
       <Sheet open={report} onClose={() => setReport(false)} title={t('Report this ad')} right={<Button small title={t('Send report')} disabled={!reason} busy={busy === 'report'} onPress={sendReport} />}>
         <T size={14} color={C.g} center style={{ marginBottom: 6 }}>{t('Why are you reporting this ad?')}</T>
@@ -367,8 +372,8 @@ export default function Ad({ navigation, route }) {
 }
 
 const st = StyleSheet.create({
-  photo: { marginHorizontal: 10, marginTop: 10, borderRadius: 28, overflow: 'hidden' },
-  photoTop: { position: 'absolute', left: 14, right: 14, top: 40, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+  photo: { overflow: 'hidden' },
+  photoTop: { position: 'absolute', left: 14, right: 14, top: 18, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   off: { height: 28, paddingHorizontal: 11, borderRadius: 14, justifyContent: 'center' },
   tools: { flexDirection: 'row', borderRadius: 26, padding: 4, gap: 2 },
   tool: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
@@ -385,7 +390,9 @@ const st = StyleSheet.create({
   seller: { marginTop: 22, borderRadius: 26, borderWidth: 1, padding: 16 },
   av: { width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   report: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'center', marginTop: 24, padding: 10 },
-  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 12, paddingHorizontal: 16 },
+  barWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 34 },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16 },
+  reportPill: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 13, borderRadius: 16, marginTop: 14 },
   reason: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, borderBottomWidth: 1 },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2 },
 });

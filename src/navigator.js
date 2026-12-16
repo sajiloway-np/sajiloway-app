@@ -7,6 +7,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, BackHandler, Dimensions, PanResponder, Platform, StyleSheet, View } from 'react-native';
 import { C } from './theme';
+import { CloseX } from './ui';
 
 const RouteCtx = createContext(null);
 const ND = Platform.OS !== 'web';
@@ -65,9 +66,15 @@ function Card({ route, top, onClosed, children, goBack, modal, insetTop }) {
     return (
       <View style={StyleSheet.absoluteFill} pointerEvents={top && !route.closing ? 'box-none' : 'none'}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: C.shade, opacity: x.interpolate({ inputRange: [0, far], outputRange: [1, 0] }) }]} />
-        <Animated.View style={[s.sheet, { top: insetTop + 8, backgroundColor: C.bg, transform: [{ translateY: x }] }]}>
-          {children}
-          {top ? <View style={s.grabZone} {...pan.panHandlers}><View style={[s.grab, { backgroundColor: 'rgba(255,255,255,.85)' }]} /></View> : null}
+        <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateY: x }] }]} pointerEvents="box-none">
+          {/* the ✕ sits above the card, over the dimmed page */}
+          <View style={[s.closeRow, { top: insetTop + 10 }]} pointerEvents="box-none" {...pan.panHandlers}>
+            <CloseX onPress={goBack} size={50} />
+          </View>
+          <View style={[s.sheet, { top: insetTop + 72, backgroundColor: C.bg }]}>
+            {children}
+            {top ? <View style={s.grabZone} {...pan.panHandlers}><View style={[s.grab, { backgroundColor: 'rgba(255,255,255,.9)' }]} /></View> : null}
+          </View>
         </Animated.View>
       </View>
     );
@@ -76,6 +83,24 @@ function Card({ route, top, onClosed, children, goBack, modal, insetTop }) {
     <Animated.View style={[StyleSheet.absoluteFill, s.card, { backgroundColor: C.bg, transform: [{ translateX: x }] }]} pointerEvents={top && !route.closing ? 'auto' : 'none'}>
       {children}
       {Platform.OS === 'ios' && top ? <View style={s.edge} {...pan.panHandlers} /> : null}
+    </Animated.View>
+  );
+}
+
+/** A menu-bar page: fades and slides gently into place when you switch to it. */
+function TabScene({ active, children }) {
+  const a = useRef(new Animated.Value(active ? 1 : 0)).current;
+  useEffect(() => {
+    if (active) {
+      a.setValue(0);
+      Animated.timing(a, { toValue: 1, duration: 240, useNativeDriver: ND }).start();
+    }
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Animated.View
+      style={[StyleSheet.absoluteFill, { display: active ? 'flex' : 'none', opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }]}
+    >
+      {children}
     </Animated.View>
   );
 }
@@ -193,11 +218,11 @@ export function Navigator({ tabs, screens, renderTabBar, onReady, insetTop = 0 }
       <View style={{ flex: 1 }}>
         {tabs.map((t) =>
           mounted[t.key] ? (
-            <View key={t.key} style={[StyleSheet.absoluteFill, { display: t.key === active ? 'flex' : 'none' }]}>
+            <TabScene key={t.key} active={t.key === active}>
               <RouteCtx.Provider value={{ navigation: ctl, route: { key: 'tab_' + t.key, name: 'tab_' + t.key, params: { ...(t.params || {}), ...(tabParams[t.key] || {}) } } }}>
                 <t.component navigation={ctl} route={{ key: 'tab_' + t.key, name: 'tab_' + t.key, params: { ...(t.params || {}), ...(tabParams[t.key] || {}) } }} />
               </RouteCtx.Provider>
-            </View>
+            </TabScene>
           ) : null
         )}
       </View>
@@ -220,6 +245,7 @@ export function Navigator({ tabs, screens, renderTabBar, onReady, insetTop = 0 }
 const s = StyleSheet.create({
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 32, borderTopRightRadius: 32, overflow: 'hidden' },
   grabZone: { position: 'absolute', top: 0, left: 80, right: 80, height: 34, alignItems: 'center', paddingTop: 9 },
+  closeRow: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   grab: { width: 42, height: 5, borderRadius: 3 },
   card: { shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: -4, height: 0 }, elevation: 8 },
   edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 22 },

@@ -12,19 +12,19 @@ function look(k) {
   const dark = getScheme() === 'dark';
   switch (k) {
     case 'a1': return { bg: dark ? '#2d2810' : '#fff5b3', ink: C.k, box: dark ? '#3d3615' : '#ffffff', ic: C.k, go: 'rgba(0,0,0,.07)', rings: dark ? 'rgba(255,221,0,.06)' : 'rgba(0,0,0,.035)' };
-    case 'a2': return { bg: dark ? '#1d1d1b' : '#f0f0ed', ink: C.k, box: dark ? '#2a2a27' : '#ffffff', ic: C.k, go: dark ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.07)', rings: dark ? 'rgba(255,255,255,.03)' : 'rgba(0,0,0,.035)' };
+    case 'a2': return { bg: C.card, ink: C.k, box: dark ? '#2a2a27' : '#fff5b3', ic: C.k, go: dark ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.06)', rings: dark ? 'rgba(255,255,255,.03)' : 'rgba(0,0,0,.03)', border: C.line };
     case 'a3': return { bg: '#0a0a0a', ink: '#ffffff', box: '#ffdd00', ic: '#141414', go: 'rgba(255,255,255,.14)', border: dark ? '#2a2a27' : null };
     case 'a5': return { bg: '#ffdd00', ink: '#141414', box: '#0a0a0a', ic: '#ffdd00', go: 'rgba(0,0,0,.08)' };
-    default: return { bg: dark ? '#1a1a18' : '#f4f4f1', ink: C.k, box: dark ? '#2a2a27' : '#ffffff', ic: C.k, go: dark ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.07)' };
+    default: return { bg: C.card, ink: C.k, box: dark ? '#2a2a27' : '#fff5b3', ic: C.k, go: dark ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.06)', border: C.line };
   }
 }
 
 export function Tile({ k, icon, name, desc, onPress, width, height, lg }) {
   const L = look(k);
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={name} style={({ pressed }) => [s.tile, { width, height, backgroundColor: L.bg }, L.border && { borderWidth: 1, borderColor: L.border }, pressed && { transform: [{ scale: 0.98 }] }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={name} style={({ pressed }) => [s.tile, { width, height, backgroundColor: L.bg }, L.border && { borderWidth: 1, borderColor: L.border }, shadow(), pressed && { transform: [{ scale: 0.98 }] }]}>
       {lg ? <View style={[s.rings, { borderColor: L.rings }]} /> : null}
-      <View style={[s.box, { backgroundColor: L.box }, shadow()]}>
+      <View style={[s.box, { backgroundColor: L.box }]}>
         <Icon name={icon || 'grid'} size={22} color={L.ic} width={1.7} />
       </View>
       <View style={[s.go, { backgroundColor: L.go }]}>

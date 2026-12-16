@@ -17,6 +17,7 @@ import { useCategories } from '../data';
 import { AdCard, AdPhoto, BannerCard, Button, Chip, Glass, Icon, IconButton, LOGO, Section, Skel, T, toast, useBottomGap } from '../ui';
 import TopBar, { useTopGap } from '../ui/TopBar';
 import CategoryTiles from '../ui/CategoryTiles';
+import { NotifSheet } from '../ui/forms';
 
 const ND = Platform.OS !== 'web';
 
@@ -90,44 +91,12 @@ export function Slides({ placement, width }) {
   );
 }
 
-/* ------------------------------------------------------------------ search bar with rolling words */
-const ROLL = ['Search cars, homes, phones…', 'Find a flat in Kathmandu…', 'Search scooters and bikes…', 'Search jobs near you…', 'Find furniture and more…'];
-function RollingSearch({ onPress }) {
-  const [i, setI] = useState(0);
-  const a = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    const id = setInterval(() => {
-      Animated.timing(a, { toValue: 1, duration: 420, useNativeDriver: ND }).start(() => {
-        setI((x) => (x + 1) % ROLL.length);
-        a.setValue(0);
-      });
-    }, 2800);
-    return () => clearInterval(id);
-  }, [a]);
-  const cur = t(ROLL[i]);
-  const next = t(ROLL[(i + 1) % ROLL.length]);
-  return (
-    <Pressable onPress={onPress} style={({ pressed }) => [s0.search, { backgroundColor: C.card, borderColor: C.line }, shadow(), pressed && { opacity: 0.9 }]} accessibilityRole="search" accessibilityLabel={t('Search')}>
-      <Icon name="search" size={19} color={C.g2} />
-      <View style={{ flex: 1, height: 24, overflow: 'hidden' }}>
-        <Animated.View style={{ transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [0, -24] }) }] }}>
-          <T size={15} color={C.g2} lines={1} style={{ height: 24, lineHeight: 24 }}>{cur}</T>
-          <T size={15} color={C.g2} lines={1} style={{ height: 24, lineHeight: 24 }}>{next}</T>
-        </Animated.View>
-      </View>
-      <View style={[s0.sbtn, { backgroundColor: C.y }]}>
-        <Icon name="search" size={20} color={C.yInk} width={2.1} />
-      </View>
-    </Pressable>
-  );
-}
-
 /* ------------------------------------------------------------------ live listings: stacked cards you swipe */
 function LiveStack({ ads, loading, width, onOpen }) {
   const n = ads.length;
-  const cw = Math.min(width * 0.74, 330);
-  const ch = cw * 1.22;
-  const off = cw * 0.3;
+  const cw = Math.min(width * 0.72, 320);
+  const ch = cw * 1.24;
+  const off = cw * 0.16; // the cards behind show only a slim edge on each side
   const pos = useRef(new Animated.Value(0)).current;
   const [idx, setIdx] = useState(0);
   const idxRef = useRef(0);
@@ -150,7 +119,7 @@ function LiveStack({ ads, loading, width, onOpen }) {
       PanResponder.create({
         onMoveShouldSetPanResponder: (e, g) => Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy),
         onPanResponderGrant: () => (dragging.current = true),
-        onPanResponderMove: (e, g) => pos.setValue(idxRef.current - g.dx / (off * 2)),
+        onPanResponderMove: (e, g) => pos.setValue(idxRef.current - g.dx / (cw * 0.7)),
         onPanResponderRelease: (e, g) => {
           dragging.current = false;
           goTo(idxRef.current + (g.dx < -40 || g.vx < -0.4 ? 1 : g.dx > 40 || g.vx > 0.4 ? -1 : 0));
@@ -164,7 +133,7 @@ function LiveStack({ ads, loading, width, onOpen }) {
   );
   if (!n && loading) return <View style={{ height: ch, alignItems: 'center' }}><Skel w={cw} h={ch} r={28} /></View>;
   if (!n) return <View style={{ marginHorizontal: 18, padding: 22, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.card }}><T size={14} color={C.g} center>{t('No ads found')}</T></View>;
-  const vs = [idx - 2, idx - 1, idx, idx + 1, idx + 2];
+  const vs = n > 2 ? [idx - 2, idx - 1, idx, idx + 1, idx + 2] : [idx - 1, idx, idx + 1];
   return (
     <View style={{ height: ch + 8, alignItems: 'center' }} {...pan.panHandlers}>
       {vs
@@ -173,8 +142,8 @@ function LiveStack({ ads, loading, width, onOpen }) {
         .map((v) => {
           const ad = ads[((v % n) + n) % n];
           const tx = pos.interpolate({ inputRange: [v - 2, v - 1, v, v + 1, v + 2], outputRange: [off * 2, off, 0, -off, -off * 2], extrapolate: 'clamp' });
-          const sc = pos.interpolate({ inputRange: [v - 2, v - 1, v, v + 1, v + 2], outputRange: [0.78, 0.88, 1, 0.88, 0.78], extrapolate: 'clamp' });
-          const op = pos.interpolate({ inputRange: [v - 2, v - 1.4, v, v + 1.4, v + 2], outputRange: [0, 1, 1, 1, 0], extrapolate: 'clamp' });
+          const sc = pos.interpolate({ inputRange: [v - 2, v - 1, v, v + 1, v + 2], outputRange: [0.82, 0.91, 1, 0.91, 0.82], extrapolate: 'clamp' });
+          const op = pos.interpolate({ inputRange: [v - 2, v - 1, v, v + 1, v + 2], outputRange: [0, 0.75, 1, 0.75, 0], extrapolate: 'clamp' });
           const front = v === idx;
           return (
             <Animated.View key={v} style={[s0.live, { width: cw, height: ch, opacity: op, transform: [{ translateX: tx }, { scale: sc }] }, shadow()]}>
@@ -236,6 +205,7 @@ export default function Home({ navigation }) {
   const [where, setWhere] = useState(place ? 'near' : '');
   const [seller, setSeller] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
   const [locating, setLocating] = useState(false);
 
   // Shown at once from the phone's memory, refreshed quietly (one request shared by every screen).
@@ -325,8 +295,6 @@ export default function Home({ navigation }) {
       >
         <Announcement />
         {banners && banners.placements ? <Slides placement={banners.placements.home_slides} width={W} /> : B.loading ? <View style={{ marginHorizontal: 18 }}><Skel h={(inner - 16) * 0.5625 + 16} r={28} /></View> : null}
-
-        <RollingSearch onPress={() => goTab('listings', { focus: Date.now() })} />
 
         <Section title={t('Live listings')} live action={t('See all')} onAction={() => goTab('listings', { key: Date.now() })}>
           <LiveStack ads={live} loading={latest === null} width={W} onOpen={open} />
@@ -424,9 +392,10 @@ export default function Home({ navigation }) {
           <T size={12.5} color={C.g} lines={1}>{name ? t('Namaste, %s', name) : t('Namaste')}</T>
           <T w="b" size={18} lines={1} style={{ letterSpacing: -0.3 }}>SajiloWay</T>
         </View>
-        <IconButton name="bell" bg="soft" onPress={() => goTab('settings', { open: 'notif', key: Date.now() })} label={t('Notifications')} />
-        <IconButton name="search" bg="soft" onPress={() => goTab('listings', { focus: Date.now() })} label={t('Search')} />
+        <IconButton name="bell" bg="soft" onPress={() => setNotifOpen(true)} label={t('Notifications')} />
+        <IconButton name="search" bg="soft" onPress={() => navigation.navigate('Search')} label={t('Search')} />
       </TopBar>
+      <NotifSheet open={notifOpen} onClose={() => setNotifOpen(false)} />
     </View>
   );
 }

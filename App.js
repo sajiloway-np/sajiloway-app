@@ -1,7 +1,7 @@
 // SajiloWay app – start here.
 // Screens, the floating menu bar, pop-ups, light / dark / auto look, notification taps and re-asking.
 import React, { useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,6 +27,7 @@ import Saved from './src/screens/Saved';
 import Categories from './src/screens/Categories';
 import WebTab from './src/screens/WebTab';
 import Login from './src/screens/Login';
+import SearchPop from './src/screens/SearchPop';
 import Onboarding from './src/screens/Onboarding';
 
 // Every page that can sit in the menu bar (older names kept so old links still work).
@@ -47,6 +48,7 @@ const SCREENS = {
 const PAGES = {
   Ad: { component: Ad, modal: true },
   Login: { component: Login, modal: true },
+  Search: { component: SearchPop, modal: true },
   Saved: { component: Saved },
   Categories: { component: Categories },
 };
@@ -61,17 +63,7 @@ function TabBar({ tabs, active, onPress }) {
   const leftTabs = mid > -1 ? tabs.slice(0, mid) : tabs.slice(0, Math.ceil(tabs.length / 2));
   const rightTabs = mid > -1 ? tabs.slice(mid + 1) : tabs.slice(Math.ceil(tabs.length / 2));
   const plus = mid > -1 ? tabs[mid] : null;
-  const item = (tab) => {
-    const on = tab.key === active;
-    return (
-      <Pressable key={tab.key} onPress={() => onPress(tab.key)} style={({ pressed }) => [s.item, pressed && { opacity: 0.7 }]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.label} hitSlop={4}>
-        <View style={[s.ic, on && { backgroundColor: 'rgba(255,255,255,.12)' }]}>
-          <Icon name={tab.icon || 'grid'} size={22} color={on ? '#ffffff' : C.dkSoft} fill={on && (tab.icon === 'home' || tab.icon === 'heart')} width={on ? 2 : 1.7} />
-        </View>
-        <View style={[s.dot, { backgroundColor: on ? C.y : 'transparent' }]} />
-      </Pressable>
-    );
-  };
+  const item = (tab) => <TabItem key={tab.key} tab={tab} on={tab.key === active} onPress={() => onPress(tab.key)} />;
   return (
     <View pointerEvents="box-none" style={[s.wrap, { paddingBottom: Math.max(insets.bottom, 12) }]}>
       <LinearGradient pointerEvents="none" colors={[C.bg + '00', C.bg + 'e6', C.bg]} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
@@ -85,6 +77,23 @@ function TabBar({ tabs, active, onPress }) {
         <View style={[s.pill, { backgroundColor: C.dk }, shadow()]}>{rightTabs.map(item)}</View>
       </View>
     </View>
+  );
+}
+
+/** One menu icon: the chosen one lifts, its soft highlight and yellow dot fade in. */
+function TabItem({ tab, on, onPress }) {
+  const a = React.useRef(new Animated.Value(on ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.spring(a, { toValue: on ? 1 : 0, useNativeDriver: Platform.OS !== 'web', speed: 16, bounciness: 9 }).start();
+  }, [on, a]);
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [s.item, pressed && { opacity: 0.7 }]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.label} hitSlop={4}>
+      <Animated.View style={[s.ic, { transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [0, -2] }) }, { scale: a.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) }] }]}>
+        <Animated.View style={[StyleSheet.absoluteFill, { borderRadius: 18, backgroundColor: 'rgba(255,255,255,.13)', opacity: a, transform: [{ scaleX: a.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }]} />
+        <Icon name={tab.icon || 'grid'} size={22} color={on ? '#ffffff' : C.dkSoft} fill={on && (tab.icon === 'home' || tab.icon === 'heart')} width={on ? 2 : 1.7} />
+      </Animated.View>
+      <Animated.View style={[s.dot, { backgroundColor: C.y, opacity: a, transform: [{ scale: a }] }]} />
+    </Pressable>
   );
 }
 
