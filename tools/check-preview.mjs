@@ -22,8 +22,9 @@ page.on('response', (r) => {
   if (r.url().includes('/wp-json/')) note(`${r.status()} ${r.url().replace(/^https:\/\/[^/]+\/wp-json\/umc\/v1/, '').slice(0, 90)}`);
 });
 await page.addInitScript(() => {
-  localStorage.setItem('sw_site', 'https://sajiloway.com'); // the live website
-  if (!sessionStorage.getItem('first')) { sessionStorage.setItem('first', '1'); }
+  try {
+    if (location.hostname === 'localhost') localStorage.setItem('sw_site', 'https://sajiloway.com'); // the live website (app page only)
+  } catch (e) {}
 });
 
 const shot = async (name, wait) => {

@@ -229,6 +229,7 @@ const NE = {
   "Answers to common questions": "सामान्य प्रश्नका उत्तर",
   "Advertise": "विज्ञापन गर्नुहोस्",
   "Reach buyers across Nepal": "नेपालभरका खरिदकर्तासम्म पुग्नुहोस्",
+  "Open in browser": "ब्राउजरमा खोल्नुहोस्",
 };
 
 let LANG = 'en';

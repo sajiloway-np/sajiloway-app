@@ -54,6 +54,8 @@ export default function WebPage({ route, navigation, onBack }) {
         <TopPill style={{ paddingLeft: 16 }}>
           <T w="b" size={17} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.4 }}>{p.title || 'SajiloWay'}</T>
         </TopPill>
+        <View style={{ flex: 1 }} />
+        <TopBtn name="globe" onPress={() => WebBrowser.openBrowserAsync(src).catch(() => {})} label={t('Open in browser')} />
       </TopBar>
     </View>
   );
