@@ -98,7 +98,7 @@ export default function LiveStack({ ads, loading, width, onOpen, onSave, compact
                 ) : null}
                 <View style={[s.foot, compact && { left: 8, right: 8, bottom: 8 }]}>
                   {/* the details in a rounded glass box (no dark shade over the photo) */}
-                  <Glass intensity={30} style={[s.box, compact && { padding: 9, borderRadius: 18 }]}>
+                  <Glass intensity={30} tint="dark" style={[s.box, compact && { padding: 9, borderRadius: 18 }]}>
                     <View style={[s.where, compact && { height: 20, paddingHorizontal: 7 }]}>
                       <Icon name="pin" size={big ? 12 : 10} color="#141414" width={2} />
                       <T w="s" size={big ? 12 : 10} color="#141414" lines={1} style={{ flexShrink: 1 }}>{ad.l || 'Nepal'}</T>

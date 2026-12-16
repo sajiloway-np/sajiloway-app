@@ -35,7 +35,7 @@ export function T({ w = 'r', size = 15, color, style, children, lines, center, .
 }
 
 /** Frosted glass (header, menu, buttons over photos). Android: a soft see-through colour. */
-export function Glass({ style, children, intensity = 60, solid, pointerEvents }) {
+export function Glass({ style, children, intensity = 60, solid, pointerEvents, tint }) {
   if (Platform.OS === 'android' || solid) {
     return (
       <View pointerEvents={pointerEvents} style={[{ backgroundColor: C.glassSolid }, style]}>
@@ -44,7 +44,7 @@ export function Glass({ style, children, intensity = 60, solid, pointerEvents })
     );
   }
   return (
-    <BlurView pointerEvents={pointerEvents} intensity={intensity} tint={getScheme() === 'dark' ? 'dark' : 'light'} style={[{ overflow: 'hidden', backgroundColor: C.glass }, style]}>
+    <BlurView pointerEvents={pointerEvents} intensity={intensity} tint={tint || (getScheme() === 'dark' ? 'dark' : 'light')} style={[{ overflow: 'hidden', backgroundColor: C.glass }, style]}>
       {children}
     </BlurView>
   );

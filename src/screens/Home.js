@@ -125,7 +125,7 @@ function PhotoTile({ img, title, sub, index, width, onPress, star }) {
               <Icon name="star" size={13} color="#141414" fill />
             </View>
           ) : null}
-          <Glass style={s0.placeFoot} intensity={34}>
+          <Glass style={s0.placeFoot} intensity={34} tint="dark">
             <View style={{ flex: 1 }}>
               <T w="b" size={14.5} color="#ffffff" lines={1}>{title}</T>
               {sub ? <T size={11.5} color="rgba(255,255,255,.85)" lines={1}>{sub}</T> : null}
