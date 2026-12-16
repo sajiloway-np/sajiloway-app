@@ -5,8 +5,8 @@ The SajiloWay phone app (iPhone and Android), made with Expo. It reads everythin
 the welcome screens, the announcement and notifications (SajiloWay → Website → App).
 
 ## Try it on your iPhone
-1. Open https://snack.expo.dev → "Import git repository" → paste `https://github.com/sajiloway-np/sajiloway-app`.
-2. Open the Expo Go app on the iPhone and scan the QR code that Snack shows.
+Open **https://sajiloway-np.github.io/sajiloway-app/** in Safari → Share → Add to Home Screen.
+It updates by itself about 3 minutes after every change saved here (GitHub → Actions → "Preview link").
 
 ## What is in it (release 1)
 Welcome screens · home · all ads with search, category, place, sort and filters · ad page (photos, details,
