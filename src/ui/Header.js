@@ -2,7 +2,7 @@
 import React from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation } from '../navigator';
 import { C } from '../theme';
 import { T, IconButton } from './index';
 import { t } from '../i18n';

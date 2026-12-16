@@ -1,8 +1,8 @@
 // Moving between screens from anywhere. A part that is not in the bottom bar (the dashboard decides the bar)
 // opens as a normal page with a back button instead.
-import { createNavigationContainerRef } from '@react-navigation/native';
+import { navRef } from './navigator';
 
-export const navRef = createNavigationContainerRef();
+export { navRef };
 let TAB_KEYS = [];
 export function setTabKeys(keys) {
   TAB_KEYS = keys;
@@ -11,7 +11,7 @@ export function setTabKeys(keys) {
 /** goTab('search', { cat: 4 }) */
 export function goTab(key, params) {
   if (!navRef.isReady()) return;
-  if (TAB_KEYS.indexOf(key) > -1) navRef.navigate('Main', { screen: 'tab_' + key, params });
+  if (TAB_KEYS.indexOf(key) > -1) navRef.navigate('tab_' + key, params);
   else navRef.navigate('S_' + key, Object.assign({ stacked: 1 }, params));
 }
 
@@ -23,4 +23,4 @@ export function go(screen, params) {
 }
 
 /** A navigation object for helpers (links, notifications). */
-export const nav = { navigate: go, push: (s, p) => navRef.isReady() && navRef.dispatch({ type: 'PUSH', payload: { name: s, params: p } }) };
+export const nav = { navigate: go, push: (s, p) => navRef.isReady() && navRef.push(s, p) };

@@ -3,9 +3,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
 import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
@@ -15,6 +12,7 @@ import { t } from './src/i18n';
 import { post } from './src/api';
 import { follow } from './src/links';
 import { navRef, nav, setTabKeys } from './src/nav';
+import { Navigator } from './src/navigator';
 import { locationState, notifState, locate, askNotifications } from './src/device';
 import * as store from './src/storage';
 import { Button, Icon, Loading, T, ToastHost } from './src/ui';
@@ -28,8 +26,6 @@ import Categories from './src/screens/Categories';
 import WebTab from './src/screens/WebTab';
 import Onboarding from './src/screens/Onboarding';
 
-const Stack = createNativeStackNavigator();
-const Tabs = createBottomTabNavigator();
 
 const SCREENS = {
   home: [Home],
@@ -43,34 +39,27 @@ const SCREENS = {
 };
 
 /** The bottom bar: a yellow pill slides to the chosen tab; "Post" is a round yellow button. */
-function TabBar({ state, navigation, tabs }) {
+function TabBar({ tabs, active, onPress }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const barW = Math.min(width, 640);
-  const n = state.routes.length;
+  const n = Math.max(1, tabs.length);
   const itemW = barW / n;
-  const x = useRef(new Animated.Value(state.index * itemW)).current;
+  const index = Math.max(0, tabs.findIndex((x) => x.key === active));
+  const x = useRef(new Animated.Value(index * itemW)).current;
   useEffect(() => {
-    Animated.spring(x, { toValue: state.index * itemW, useNativeDriver: Platform.OS !== 'web', speed: 18, bounciness: 6 }).start();
-  }, [state.index, itemW, x]);
-  const activeKey = state.routes[state.index].name.replace('tab_', '');
+    Animated.spring(x, { toValue: index * itemW, useNativeDriver: Platform.OS !== 'web', speed: 18, bounciness: 6 }).start();
+  }, [index, itemW, x]);
+  const pillW = Math.min(64, itemW - 8);
   return (
     <View style={[s.bar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-      <View style={{ width: barW, alignSelf: 'center', flexDirection: 'row' }}>
-        {activeKey !== 'post' ? (
-          <Animated.View pointerEvents="none" style={[s.pill, { width: Math.min(64, itemW - 8), left: (itemW - Math.min(64, itemW - 8)) / 2, transform: [{ translateX: x }] }]} />
-        ) : null}
-        {state.routes.map((r, i) => {
-          const key = r.name.replace('tab_', '');
-          const tab = tabs.find((x) => x.key === key) || {};
-          const on = state.index === i;
-          const press = () => {
-            const e = navigation.emit({ type: 'tabPress', target: r.key, canPreventDefault: true });
-            if (!on && !e.defaultPrevented) navigation.navigate(r.name);
-          };
-          const big = key === 'post';
+      <View style={{ width: barW, alignSelf: 'center', flexDirection: 'row' }} accessibilityRole="tablist">
+        {active !== 'post' ? <Animated.View pointerEvents="none" style={[s.pill, { width: pillW, left: (itemW - pillW) / 2, transform: [{ translateX: x }] }]} /> : null}
+        {tabs.map((tab) => {
+          const on = tab.key === active;
+          const big = tab.key === 'post';
           return (
-            <Pressable key={r.key} onPress={press} style={s.item} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.label}>
+            <Pressable key={tab.key} onPress={() => onPress(tab.key)} style={s.item} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.label}>
               {big ? (
                 <View style={s.post}>
                   <Icon name={tab.icon || 'plus'} size={24} width={2.2} />
@@ -91,19 +80,27 @@ function TabBar({ state, navigation, tabs }) {
   );
 }
 
-function MainTabs() {
+const PAGES = {
+  Ad: { component: Ad },
+  Saved: { component: Saved },
+  Categories: { component: Categories },
+};
+Object.keys(SCREENS).forEach((k) => {
+  PAGES['S_' + k] = { component: SCREENS[k][0], params: Object.assign({ stacked: 1 }, SCREENS[k][1]) };
+});
+
+function Main() {
   const { tabs } = useApp();
-  // A different set of tabs from the dashboard rebuilds the bar (key).
-  const sig = tabs.map((x) => x.key).join(',');
   setTabKeys(tabs.map((x) => x.key));
-  return (
-    <Tabs.Navigator key={sig} tabBar={(p) => <TabBar {...p} tabs={tabs} />} screenOptions={{ headerShown: false, lazy: true }} backBehavior="history">
-      {tabs.map((tab) => {
+  const list = React.useMemo(
+    () =>
+      tabs.map((tab) => {
         const sc = SCREENS[tab.key] || [WebTab, { page: 'post' }];
-        return <Tabs.Screen key={tab.key} name={'tab_' + tab.key} component={sc[0]} initialParams={sc[1]} />;
-      })}
-    </Tabs.Navigator>
+        return { key: tab.key, component: sc[0], params: sc[1] };
+      }),
+    [tabs.map((x) => x.key).join(',')] // eslint-disable-line react-hooks/exhaustive-deps
   );
+  return <Navigator tabs={list} screens={PAGES} renderTabBar={(p) => <TabBar {...p} tabs={tabs} />} />;
 }
 
 /** After the set number of days, kindly ask again for location / notifications if they were skipped. */
@@ -187,21 +184,11 @@ function Root() {
   if (!app.onboarded) return <Onboarding />;
   return (
     <>
-      <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }}>
-        <Stack.Screen name="Main" component={MainTabs} />
-        <Stack.Screen name="Ad" component={Ad} />
-        <Stack.Screen name="Saved" component={Saved} />
-        <Stack.Screen name="Categories" component={Categories} />
-        {Object.keys(SCREENS).map((k) => (
-          <Stack.Screen key={k} name={'S_' + k} component={SCREENS[k][0]} initialParams={Object.assign({ stacked: 1 }, SCREENS[k][1])} />
-        ))}
-      </Stack.Navigator>
+      <Main />
       <ReAsk />
     </>
   );
 }
-
-const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: C.bg, primary: C.k, card: C.card, text: C.k, border: C.line } };
 
 export default function App() {
   const [fonts] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
@@ -214,10 +201,8 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <AppProvider>
-        <NavigationContainer ref={navRef} theme={theme}>
-          <StatusBar style="dark" />
-          <Root />
-        </NavigationContainer>
+        <StatusBar style="dark" />
+        <Root />
         <ToastHost />
       </AppProvider>
     </SafeAreaProvider>

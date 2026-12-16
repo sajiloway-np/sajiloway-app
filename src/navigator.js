@@ -1,0 +1,204 @@
+// The app's own screen navigation (bottom bar tabs + pages that slide in from the right).
+// Built into the app so it needs no extra packages: works the same in Expo Go, Snack and the real app.
+// - navigation.navigate(name, params)  – a tab ('tab_home' …) or a page ('Ad', 'Saved' …)
+// - navigation.push(name, params)      – always a new page on top (e.g. a similar ad from an ad)
+// - navigation.goBack() / canGoBack()
+// - iPhone: swipe from the left edge to go back · Android: the phone's back button goes back
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, BackHandler, Dimensions, PanResponder, Platform, StyleSheet, View } from 'react-native';
+import { C } from './theme';
+
+const RouteCtx = createContext(null);
+const ND = Platform.OS !== 'web';
+let CONTROLLER = null;
+let uid = 0;
+
+/** The current screen's navigation (inside any screen or its parts). */
+export function useNavigation() {
+  const c = useContext(RouteCtx);
+  return c ? c.navigation : CONTROLLER;
+}
+export function useRoute() {
+  const c = useContext(RouteCtx);
+  return c ? c.route : null;
+}
+
+/** For code outside screens (links, notifications). */
+export const navRef = {
+  isReady: () => !!CONTROLLER,
+  navigate: (n, p) => CONTROLLER && CONTROLLER.navigate(n, p),
+  push: (n, p) => CONTROLLER && CONTROLLER.push(n, p),
+  goBack: () => CONTROLLER && CONTROLLER.goBack(),
+};
+
+/** A page sliding in from the right; swipe from the left edge (iPhone) to close. */
+function Card({ route, top, onClosed, children, goBack }) {
+  const W = Dimensions.get('window').width;
+  const x = useRef(new Animated.Value(route.instant ? 0 : W)).current;
+  useEffect(() => {
+    if (!route.instant) Animated.timing(x, { toValue: 0, duration: 260, useNativeDriver: ND }).start();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (route.closing) Animated.timing(x, { toValue: W, duration: 220, useNativeDriver: ND }).start(() => onClosed(route.key));
+  }, [route.closing]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (e, g) => g.dx > 8 && Math.abs(g.dy) < 20,
+        onPanResponderMove: (e, g) => x.setValue(Math.max(0, g.dx)),
+        onPanResponderRelease: (e, g) => {
+          if (g.dx > W * 0.33 || g.vx > 0.6) goBack();
+          else Animated.spring(x, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start();
+        },
+        onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start(),
+      }),
+    [] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, s.card, { transform: [{ translateX: x }] }]} pointerEvents={top && !route.closing ? 'auto' : 'none'}>
+      {children}
+      {Platform.OS === 'ios' && top ? <View style={s.edge} {...pan.panHandlers} /> : null}
+    </Animated.View>
+  );
+}
+
+/**
+ * tabs:    [{ key, component, params }]           – the bottom bar pages (from the dashboard)
+ * screens: { Name: { component, params } }         – pages that open on top
+ * renderTabBar({ tabs, active, onPress })
+ */
+export function Navigator({ tabs, screens, renderTabBar, onReady }) {
+  const first = tabs[0] ? tabs[0].key : 'home';
+  const [active, setActive] = useState(first);
+  const [mounted, setMounted] = useState(() => ({ [first]: true }));
+  const [tabParams, setTabParams] = useState({});
+  const [stack, setStack] = useState([]);
+  const hist = useRef([first]);
+  const st = useRef({});
+  st.current = { active, stack, tabs };
+
+  // The dashboard can change the bar: if the open tab was removed, go to the first one.
+  useEffect(() => {
+    if (!tabs.some((t) => t.key === active) && tabs[0]) {
+      setActive(tabs[0].key);
+      setMounted((m) => ({ ...m, [tabs[0].key]: true }));
+      hist.current = [tabs[0].key];
+    }
+  }, [tabs]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const open = (key, params) => {
+    if (params !== undefined) setTabParams((p) => ({ ...p, [key]: params }));
+    setMounted((m) => (m[key] ? m : { ...m, [key]: true }));
+    if (st.current.active !== key) {
+      hist.current = hist.current.filter((k) => k !== key).concat([key]);
+      setActive(key);
+    }
+  };
+
+  const closeAll = () => setStack((x) => x.filter((r) => !r.closing).map((r, i, a) => (i === a.length - 1 ? { ...r, closing: true } : null)).filter(Boolean));
+
+  const ctl = useMemo(() => {
+    const c = {
+      navigate(name, params) {
+        if (name === 'Main') return params && params.screen ? c.navigate(params.screen, params.params) : st.current.stack.length && closeAll();
+        if (name.indexOf('tab_') === 0) {
+          const key = name.slice(4);
+          if (!st.current.tabs.some((t) => t.key === key)) return;
+          if (st.current.stack.length) closeAll();
+          open(key, params);
+          return;
+        }
+        if (!screens[name]) return;
+        const live = st.current.stack.filter((r) => !r.closing);
+        const at = live.map((r) => r.name).lastIndexOf(name);
+        if (at > -1) {
+          // Already open: go back to it (like the website's back), with the new details if given.
+          setStack((x) => {
+            const l = x.filter((r) => !r.closing);
+            const keep = l.slice(0, at + 1).map((r, i) => (i === at && params ? { ...r, params: { ...(screens[name].params || {}), ...params } } : r));
+            const gone = l.slice(at + 1).map((r, i, a) => (i === a.length - 1 ? { ...r, closing: true } : null)).filter(Boolean);
+            return keep.concat(gone);
+          });
+          return;
+        }
+        c.push(name, params);
+      },
+      push(name, params) {
+        if (!screens[name]) return;
+        setStack((x) => x.concat([{ key: 'r' + ++uid, name, params: { ...(screens[name].params || {}), ...(params || {}) } }]));
+      },
+      goBack() {
+        const live = st.current.stack.filter((r) => !r.closing);
+        if (live.length) {
+          const k = live[live.length - 1].key;
+          setStack((x) => x.map((r) => (r.key === k ? { ...r, closing: true } : r)));
+          return true;
+        }
+        if (hist.current.length > 1) {
+          hist.current = hist.current.slice(0, -1);
+          setActive(hist.current[hist.current.length - 1]);
+          return true;
+        }
+        return false;
+      },
+      canGoBack() {
+        return st.current.stack.some((r) => !r.closing) || hist.current.length > 1;
+      },
+      addListener() {
+        return () => {};
+      },
+    };
+    return c;
+  }, [screens]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    CONTROLLER = ctl;
+    onReady && onReady();
+    return () => {
+      if (CONTROLLER === ctl) CONTROLLER = null;
+    };
+  }, [ctl]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Android: the phone's back button.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => ctl.goBack());
+    return () => sub.remove();
+  }, [ctl]);
+
+  const removeRoute = useCallback((key) => setStack((x) => x.filter((r) => r.key !== key)), []);
+  const live = stack.filter((r) => !r.closing);
+  const topKey = live.length ? live[live.length - 1].key : null;
+
+  return (
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <View style={{ flex: 1 }}>
+        {tabs.map((t) =>
+          mounted[t.key] ? (
+            <View key={t.key} style={[StyleSheet.absoluteFill, { display: t.key === active ? 'flex' : 'none' }]}>
+              <RouteCtx.Provider value={{ navigation: ctl, route: { key: 'tab_' + t.key, name: 'tab_' + t.key, params: { ...(t.params || {}), ...(tabParams[t.key] || {}) } } }}>
+                <t.component navigation={ctl} route={{ key: 'tab_' + t.key, name: 'tab_' + t.key, params: { ...(t.params || {}), ...(tabParams[t.key] || {}) } }} />
+              </RouteCtx.Provider>
+            </View>
+          ) : null
+        )}
+      </View>
+      {renderTabBar({ tabs, active, onPress: (key) => open(key) })}
+      {stack.map((r) => {
+        const Comp = screens[r.name].component;
+        const route = { key: r.key, name: r.name, params: r.params };
+        return (
+          <Card key={r.key} route={r} top={r.key === topKey} onClosed={removeRoute} goBack={ctl.goBack}>
+            <RouteCtx.Provider value={{ navigation: ctl, route }}>
+              <Comp navigation={ctl} route={route} />
+            </RouteCtx.Provider>
+          </Card>
+        );
+      })}
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  card: { backgroundColor: C.bg, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: -4, height: 0 }, elevation: 8 },
+  edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 22 },
+});
