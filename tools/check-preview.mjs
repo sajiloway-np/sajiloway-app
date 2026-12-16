@@ -21,6 +21,18 @@ page.on('requestfailed', (r) => note('FAILED: ' + r.url().slice(0, 120) + ' ' + 
 page.on('response', (r) => {
   if (r.url().includes('/wp-json/')) note(`${r.status()} ${r.url().replace(/^https:\/\/[^/]+\/wp-json\/umc\/v1/, '').slice(0, 90)}`);
 });
+// Which picture the first ads use (helps spot the website's "no photo" picture).
+let imgsNoted = false;
+page.on('response', async (r) => {
+  if (imgsNoted || !/\/listings\?per_page=14/.test(r.url())) return;
+  imgsNoted = true;
+  try {
+    const d = await r.json();
+    (d.items || []).slice(0, 6).forEach((it) => note(`IMG ${it.id} img=${String(it.img || '').slice(0, 140)} ims=${(it.ims || []).length}`));
+  } catch (e) {
+    note('IMG could not read');
+  }
+});
 await page.addInitScript(() => {
   localStorage.setItem('sw_site', 'https://sajiloway.com'); // the live website
   if (!sessionStorage.getItem('first')) { sessionStorage.setItem('first', '1'); }
