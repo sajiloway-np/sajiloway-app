@@ -213,6 +213,7 @@ const NE = {
   "Job": "जागिर",
   "How SajiloWay works": "SajiloWay कसरी चल्छ",
   "Watch a short video on buying and selling.": "किनबेच सम्बन्धी छोटो भिडियो हेर्नुहोस्।",
+  "Other ways to sign in": "साइन इन गर्ने अन्य तरिका",
 };
 
 let LANG = 'en';

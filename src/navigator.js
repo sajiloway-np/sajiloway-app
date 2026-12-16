@@ -12,6 +12,7 @@ import { CloseX } from './ui';
 import { getScheme } from './theme';
 
 const RouteCtx = createContext(null);
+const SheetCtx = createContext(null);
 const ND = Platform.OS !== 'web';
 let CONTROLLER = null;
 let uid = 0;
@@ -21,6 +22,10 @@ let LAST_TAB = null; // the open tab, kept when the look (light/dark) changes
 export function useNavigation() {
   const c = useContext(RouteCtx);
   return c ? c.navigation : CONTROLLER;
+}
+/** Inside a pop-up: { half, expand(), collapse(), close() } – a "half" pop-up opens at 3/4 of the screen and grows to full when scrolled. */
+export function useSheet() {
+  return useContext(SheetCtx);
 }
 export function useRoute() {
   const c = useContext(RouteCtx);
@@ -39,7 +44,7 @@ export const navRef = {
  * A page sliding in from the right (swipe from the left edge to go back on iPhone),
  * or – for pop-ups (modal) – a card sliding up over a dimmed page (swipe down to close).
  */
-function Card({ route, top, onClosed, children, goBack, modal, ownClose, insetTop, insetBottom }) {
+function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, insetTop, insetBottom }) {
   const D = Dimensions.get('window');
   const far = modal ? D.height : D.width;
   const x = useRef(new Animated.Value(route.instant ? 0 : far)).current;
@@ -64,6 +69,30 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, insetTo
       }),
     [] // eslint-disable-line react-hooks/exhaustive-deps
   );
+  // Half pop-up: the card starts at 25% from the top (3/4 of the screen) and grows to full height when its content is scrolled.
+  const fullTop = insetTop + 34;
+  const halfTop = Math.max(fullTop, Math.round(D.height * 0.25));
+  const topV = useRef(new Animated.Value(half ? halfTop : fullTop)).current;
+  const expanded = useRef(!half);
+  const sheet = useMemo(
+    () => ({
+      half: !!half,
+      expand: () => {
+        if (expanded.current) return;
+        expanded.current = true;
+        Animated.spring(topV, { toValue: fullTop, useNativeDriver: false, speed: 16, bounciness: 0 }).start();
+      },
+      collapse: () => {
+        if (!half || !expanded.current) return false;
+        expanded.current = false;
+        Animated.spring(topV, { toValue: halfTop, useNativeDriver: false, speed: 16, bounciness: 0 }).start();
+        return true;
+      },
+      isExpanded: () => expanded.current,
+      close: goBack,
+    }),
+    [half, fullTop, halfTop] // eslint-disable-line react-hooks/exhaustive-deps
+  );
   if (modal) {
     const fade = x.interpolate({ inputRange: [0, far], outputRange: [1, 0] });
     return (
@@ -76,17 +105,17 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, insetTo
         </Animated.View>
         <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateY: x }] }]} pointerEvents="box-none">
           {/* grab bar above the card – swipe it down to close */}
-          <View style={[s.grabTop, { top: insetTop + 4 }]} {...pan.panHandlers}>
+          <Animated.View style={[s.grabTop, { top: Animated.add(topV, -30) }]} {...pan.panHandlers}>
             <View style={[s.grab, { backgroundColor: 'rgba(255,255,255,.92)' }]} />
-          </View>
-          <View style={[s.sheet, { top: insetTop + 34, backgroundColor: C.bg }]}>
-            {children}
+          </Animated.View>
+          <Animated.View style={[s.sheet, { top: topV, backgroundColor: C.bg }]}>
+            <SheetCtx.Provider value={sheet}>{children}</SheetCtx.Provider>
             {!ownClose ? (
               <View style={[s.closeBottom, { bottom: Math.max(insetBottom, 14) }]} pointerEvents="box-none">
                 <CloseX onPress={goBack} />
               </View>
             ) : null}
-          </View>
+          </Animated.View>
         </Animated.View>
       </View>
     );
@@ -105,12 +134,12 @@ function TabScene({ active, children }) {
   useEffect(() => {
     if (active) {
       a.setValue(0);
-      Animated.timing(a, { toValue: 1, duration: 240, useNativeDriver: ND }).start();
+      Animated.timing(a, { toValue: 1, duration: 150, useNativeDriver: ND }).start();
     }
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Animated.View
-      style={[StyleSheet.absoluteFill, { display: active ? 'flex' : 'none', opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }]}
+      style={[StyleSheet.absoluteFill, { display: active ? 'flex' : 'none', opacity: a.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }), transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [3, 0] }) }] }]}
     >
       {children}
     </Animated.View>
@@ -243,7 +272,7 @@ export function Navigator({ tabs, screens, renderTabBar, onReady, insetTop = 0, 
         const Comp = screens[r.name].component;
         const route = { key: r.key, name: r.name, params: r.params };
         return (
-          <Card key={r.key} route={r} top={r.key === topKey} onClosed={removeRoute} goBack={ctl.goBack} modal={!!screens[r.name].modal} ownClose={!!screens[r.name].ownClose} insetTop={insetTop} insetBottom={insetBottom}>
+          <Card key={r.key} route={r} top={r.key === topKey} onClosed={removeRoute} goBack={ctl.goBack} modal={!!screens[r.name].modal} ownClose={!!screens[r.name].ownClose} half={!!screens[r.name].half} insetTop={insetTop} insetBottom={insetBottom}>
             <RouteCtx.Provider value={{ navigation: ctl, route }}>
               <Comp navigation={ctl} route={route} />
             </RouteCtx.Provider>

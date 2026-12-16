@@ -378,13 +378,15 @@ export const AdCard = memo(function AdCard({ ad, width, onPress, saved, onSave, 
 
   if (look === 'mini') {
     return (
-      <Pressable onPress={onPress} style={({ pressed }) => [{ width }, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel={ad.t}>
-        <View style={{ borderRadius: 16, overflow: 'hidden' }}>
+      <Pressable onPress={onPress} style={({ pressed }) => [s.ad, { width, padding: 5, borderRadius: 18 }, pressed && { opacity: 0.88, transform: [{ scale: 0.98 }] }]} accessibilityRole="button" accessibilityLabel={ad.t}>
+        <View style={{ borderRadius: 13, overflow: 'hidden' }}>
           <AdPhoto uri={ad.img} rk={String(ad.id)} style={{ width: '100%', aspectRatio: 1 }} />
           {badges}
         </View>
-        <View style={{ marginTop: 6 }}>{price(13)}</View>
-        <T size={11.5} color={C.g} lines={1}>{ad.t}</T>
+        <View style={{ paddingHorizontal: 4, paddingTop: 6, paddingBottom: 4 }}>
+          {price(13)}
+          <T size={11.5} color={C.g} lines={1}>{ad.t}</T>
+        </View>
       </Pressable>
     );
   }

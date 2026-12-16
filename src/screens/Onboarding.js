@@ -152,7 +152,7 @@ export default function Onboarding() {
         </View>
         {/* back – below the card */}
         <View style={{ height: 64, flexDirection: 'row', alignItems: 'center', paddingTop: 12 }}>
-          {i > 0 ? <IconButton name="back" bg="rgba(255,255,255,.75)" color="#141414" size={50} label={t('Back')} onPress={back} /> : null}
+          {i > 0 ? <IconButton name="back" bg="#ffffff" color="#141414" size={50} label={t('Back')} onPress={back} /> : null}
         </View>
       </Animated.View>
     </View>

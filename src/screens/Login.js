@@ -1,54 +1,16 @@
-// Sign in / join (pop-up, and the last welcome screen): live ads fanned out on top, then the choices.
-import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+// Sign in / join (pop-up, and the last welcome screen): the logo and live ads on top, then the choices.
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, shadow } from '../theme';
 import { getLang, t } from '../i18n';
 import { useData } from '../cache';
 import { useApp } from '../state';
-import { AdPhoto, Button, LiveDot, LOGO, T, toast } from '../ui';
+import { Button, LiveDot, LOGO, T, toast } from '../ui';
 import { SignInForm } from '../ui/forms';
 import { GOOGLE_G } from '../ui/googleMark';
-
-/** Three live ads, side by side like a little hand of cards (the middle one on top). */
-export function LiveFan({ width, small }) {
-  // Same list as the home page's live listings (already on the phone – no extra wait).
-  const N = useData('/listings', { per_page: 14, sort: 'new' }, { ttl: 60 * 1000 });
-  const ads = N.data && N.data.items ? N.data.items.slice(0, 3) : [];
-  const cw = Math.min(width * (small ? 0.27 : 0.4), small ? 118 : 180);
-  const ch = cw * 1.22;
-  const pose = [
-    { rotate: '-8deg', translateX: -cw * 0.66, translateY: 12 },
-    { rotate: '8deg', translateX: cw * 0.66, translateY: 12 },
-    { rotate: '0deg', translateX: 0, translateY: -4 },
-  ];
-  return (
-    <View style={{ height: ch + 44, alignItems: 'center', justifyContent: 'center' }}>
-      {[0, 1, 2].map((k) => {
-        const ad = ads[k === 2 ? 0 : k + 1] || ads[0];
-        const p = pose[k];
-        return (
-          <View key={k} style={[s.card, { width: cw, height: ch, borderColor: C.card, transform: [{ translateX: p.translateX }, { translateY: p.translateY }, { rotate: p.rotate }] }, shadow()]}>
-            {ad ? <AdPhoto uri={ad.img} rk={'fan' + ad.id} style={StyleSheet.absoluteFill} /> : <View style={[StyleSheet.absoluteFill, { backgroundColor: C.ySoft }]} />}
-            <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,.72)']} locations={[0.45, 1]} style={StyleSheet.absoluteFill} />
-            {ad ? (
-              <View style={{ position: 'absolute', left: 10, right: 10, bottom: 10 }}>
-                <T w="b" size={small ? 11 : 13} color="#fff" lines={2}>{ad.t}</T>
-                <T size={small ? 10 : 11.5} color="rgba(255,255,255,.85)" lines={1}>{ad.pf || ad.p}</T>
-              </View>
-            ) : null}
-          </View>
-        );
-      })}
-      <View style={[s.live, { backgroundColor: C.card }, shadow()]}>
-        <LiveDot />
-        <T w="s" size={12}>{t('Live on SajiloWay')}</T>
-      </View>
-    </View>
-  );
-}
+import LiveStack from '../ui/LiveStack';
 
 /** Sign in with Google (works in the real app once Google is connected on the website). */
 export function GoogleButton({ style }) {
@@ -67,38 +29,77 @@ export function GoogleButton({ style }) {
   );
 }
 
-/** Everything on the login page (also the 4th welcome screen). onDone: after signing in. onBrowse: "Browse first". */
+/** The live ads at the top of the login screen – the same cards as on the home page, a little smaller. */
+function LiveTop({ width }) {
+  // Same list as the home page's live listings (already on the phone – no extra wait).
+  const N = useData('/listings', { per_page: 14, sort: 'new' }, { ttl: 60 * 1000 });
+  const ads = useMemo(() => (N.data && N.data.items ? N.data.items.slice(0, 8) : []), [N.data]);
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <LiveStack ads={ads} loading={!N.data && !N.error} width={width} compact />
+      {ads.length ? (
+        <View style={[s.live, { backgroundColor: C.card }, shadow()]}>
+          <LiveDot />
+          <T w="s" size={12}>{t('Live on SajiloWay')}</T>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * Everything on the login page (also the 4th welcome screen). onDone: after signing in. onBrowse: "Browse first".
+ * The logo and the live ads stay at the top; the part below changes (choices → log in → create account) with a short slide.
+ */
 export function LoginBody({ width, mode, setMode, onDone, onBrowse }) {
+  const a = useRef(new Animated.Value(1)).current;
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    a.setValue(0);
+    Animated.timing(a, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web' }).start();
+  }, [mode, a]);
+  const ne = getLang() === 'ne';
   return (
     <View>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
         <Image source={LOGO} style={{ width: 34, height: 34 }} contentFit="contain" />
         <T w="b" size={22} style={{ letterSpacing: -0.4 }}>SajiloWay</T>
       </View>
-      <LiveFan width={width} small={!!mode} />
-      <T w="b" size={mode ? 26 : 29} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.8, marginTop: 8 }}>
-        {mode === 'up' ? t('Create your account') : mode === 'in' ? t('Welcome back') : t('Join SajiloWay.\nBuy and sell anything in Nepal!')}
-      </T>
-      <T size={15} color={C.g} style={{ marginTop: 8 }}>
-        {mode ? t('Post ads, chat with buyers and save your favourites.') : t('A marketplace to buy, sell and connect with people near you.')}
-      </T>
-      <View style={{ marginTop: 22 }}>
-        {mode ? (
-          <SignInForm startMode={mode} onMode={setMode} onDone={onDone} />
-        ) : (
-          <>
-            <Button kind="dk" icon="doc" title={t('Sign up with email')} onPress={() => setMode('up')} />
-            <GoogleButton style={{ marginTop: 10 }} />
-            <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 18 }}>
-              <T size={14} color={C.g}>{t('Already have an account?')}</T>
-              <Pressable onPress={() => setMode('in')} hitSlop={8}>
-                <T w="s" size={14} color={C.blue}>{t('Log in')}</T>
-              </Pressable>
-            </View>
-            {onBrowse ? <Button kind="link" title={t('Browse first')} onPress={onBrowse} style={{ marginTop: 6 }} /> : null}
-          </>
-        )}
+      <View style={{ marginTop: 10 }}>
+        <LiveTop width={width} />
       </View>
+      <Animated.View style={{ opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }}>
+        <T w="b" size={mode ? 26 : 29} style={{ letterSpacing: ne ? 0 : -0.8, marginTop: 14 }}>
+          {mode === 'up' ? t('Create your account') : mode === 'in' ? t('Welcome back') : t('Join SajiloWay.\nBuy and sell anything in Nepal!')}
+        </T>
+        <T size={15} color={C.g} style={{ marginTop: 8 }}>
+          {mode ? t('Post ads, chat with buyers and save your favourites.') : t('A marketplace to buy, sell and connect with people near you.')}
+        </T>
+        <View style={{ marginTop: 22 }}>
+          {mode ? (
+            <>
+              <SignInForm key={mode} startMode={mode} onMode={setMode} onDone={onDone} />
+              <Button kind="link" icon="back" title={t('Other ways to sign in')} onPress={() => setMode('')} style={{ marginTop: 6 }} />
+            </>
+          ) : (
+            <>
+              <Button kind="dk" icon="user" title={t('Log in')} onPress={() => setMode('in')} />
+              <GoogleButton style={{ marginTop: 10 }} />
+              <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 18 }}>
+                <T size={14} color={C.g}>{t('New to SajiloWay?')}</T>
+                <Pressable onPress={() => setMode('up')} hitSlop={8} accessibilityRole="button">
+                  <T w="s" size={14} color={C.blue}>{t('Create account')}</T>
+                </Pressable>
+              </View>
+              {onBrowse ? <Button kind="link" title={t('Browse first')} onPress={onBrowse} style={{ marginTop: 6 }} /> : null}
+            </>
+          )}
+        </View>
+      </Animated.View>
     </View>
   );
 }
@@ -120,7 +121,6 @@ export default function Login({ navigation, route }) {
 }
 
 const s = StyleSheet.create({
-  card: { position: 'absolute', borderRadius: 24, overflow: 'hidden', borderWidth: 3 },
-  live: { position: 'absolute', bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 8, height: 32, paddingHorizontal: 13, borderRadius: 16 },
+  live: { marginTop: -6, flexDirection: 'row', alignItems: 'center', gap: 8, height: 32, paddingHorizontal: 13, borderRadius: 16 },
   google: { height: 52, borderRadius: 999, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
 });

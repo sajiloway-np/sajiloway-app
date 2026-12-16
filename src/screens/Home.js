@@ -17,6 +17,7 @@ import { useCategories } from '../data';
 import { AdCard, AdPhoto, BannerCard, Button, Chip, Glass, Icon, IconButton, LOGO, Section, Skel, T, toast, useBottomGap } from '../ui';
 import TopBar, { useTopGap } from '../ui/TopBar';
 import CategoryTiles from '../ui/CategoryTiles';
+import LiveStack from '../ui/LiveStack';
 import { NotifSheet } from '../ui/forms';
 
 const ND = Platform.OS !== 'web';
@@ -87,95 +88,6 @@ export function Slides({ placement, width }) {
           ))}
         </View>
       ) : null}
-    </View>
-  );
-}
-
-/* ------------------------------------------------------------------ live listings (like the reference) */
-// A big card in the middle; the cards before and after peek out on both sides, slightly turned (3D). Swipe them.
-function LiveStack({ ads, loading, width, onOpen }) {
-  const n = ads.length;
-  const cw = Math.min(width * 0.74, 330);
-  const ch = cw * 1.2;
-  const pos = useRef(new Animated.Value(0)).current;
-  const [idx, setIdx] = useState(0);
-  const idxRef = useRef(0);
-  const dragging = useRef(false);
-  const goTo = useCallback(
-    (v) => {
-      idxRef.current = v;
-      setIdx(v);
-      Animated.spring(pos, { toValue: v, useNativeDriver: ND, speed: 13, bounciness: 3 }).start();
-    },
-    [pos]
-  );
-  useEffect(() => {
-    idxRef.current = 0;
-    setIdx(0);
-    pos.setValue(0);
-  }, [ads]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (n < 2) return;
-    const id = setInterval(() => !dragging.current && goTo(idxRef.current + 1), 5000);
-    return () => clearInterval(id);
-  }, [n, goTo]);
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (e, g) => Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy),
-        onPanResponderGrant: () => (dragging.current = true),
-        onPanResponderMove: (e, g) => pos.setValue(idxRef.current - g.dx / cw),
-        onPanResponderRelease: (e, g) => {
-          dragging.current = false;
-          goTo(idxRef.current + (g.dx < -40 || g.vx < -0.4 ? 1 : g.dx > 40 || g.vx > 0.4 ? -1 : 0));
-        },
-        onPanResponderTerminate: () => {
-          dragging.current = false;
-          goTo(idxRef.current);
-        },
-      }),
-    [goTo, cw, pos]
-  );
-  if (!n && loading) return <View style={{ height: ch + 20, alignItems: 'center' }}><Skel w={cw} h={ch} r={30} /></View>;
-  if (!n) return <View style={{ marginHorizontal: 18, padding: 22, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.card }}><T size={14} color={C.g} center>{t('No ads found')}</T></View>;
-  const peek = (width - cw) / 2 - 8; // how far the side cards stick out
-  const vs = [idx - 1, idx, idx + 1, idx + 2, idx - 2];
-  return (
-    <View style={{ height: ch + 20, alignItems: 'center', justifyContent: 'center' }} {...pan.panHandlers}>
-      {vs
-        .slice()
-        .sort((a, b) => Math.abs(b - idx) - Math.abs(a - idx))
-        .map((v) => {
-          const ad = ads[((v % n) + n) % n];
-          const r = [v - 2, v - 1, v, v + 1, v + 2];
-          const tx = pos.interpolate({ inputRange: r, outputRange: [peek * 2, peek + 22, 0, -(peek + 22), -peek * 2], extrapolate: 'clamp' });
-          const sc = pos.interpolate({ inputRange: r, outputRange: [0.82, 0.9, 1, 0.9, 0.82], extrapolate: 'clamp' });
-          const ry = pos.interpolate({ inputRange: r, outputRange: ['-30deg', '-22deg', '0deg', '22deg', '30deg'], extrapolate: 'clamp' });
-          const op = pos.interpolate({ inputRange: r, outputRange: [0, 0.95, 1, 0.95, 0], extrapolate: 'clamp' });
-          const front = v === idx;
-          return (
-            <Animated.View key={v} style={[s0.live, { width: cw, height: ch, opacity: op, transform: [{ perspective: 900 }, { translateX: tx }, { rotateY: ry }, { scale: sc }] }, shadow()]}>
-              <Pressable disabled={!front} onPress={() => onOpen(ad)} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel={ad.t}>
-                <AdPhoto uri={ad.img} rk={'live' + ad.id} style={StyleSheet.absoluteFill} />
-                <LinearGradient colors={['rgba(0,0,0,.68)', 'rgba(0,0,0,.3)', 'rgba(0,0,0,0)', 'rgba(0,0,0,.72)']} locations={[0, 0.3, 0.5, 1]} style={StyleSheet.absoluteFill} />
-                <View style={{ alignItems: 'center', paddingTop: 18, paddingHorizontal: 18 }}>
-                  <Glass style={s0.place} intensity={30}>
-                    <Icon name="pin" size={13} color="#141414" />
-                    <T w="s" size={12.5} color="#141414" lines={1}>{ad.l || 'Nepal'}</T>
-                  </Glass>
-                  <T w="b" size={22} color="#fff" center lines={2} style={[s0.liveTitle, { letterSpacing: getLang() === 'ne' ? 0 : -0.5 }]}>{ad.t}</T>
-                </View>
-                <View style={s0.liveFoot}>
-                  <View style={{ flex: 1 }}>
-                    <T w="b" size={20} color="#fff" lines={1}>{ad.pf || ad.p}</T>
-                    <T size={12.5} color="rgba(255,255,255,.85)" lines={1}>{[ad.pu ? ad.pu.replace(/^\/\s*/, '') : '', ad.cn, ad.w].filter(Boolean).join(' · ')}</T>
-                  </View>
-                  <View style={s0.explore}><T w="s" size={14} color="#141414">{t('View')}</T></View>
-                </View>
-              </Pressable>
-            </Animated.View>
-          );
-        })}
     </View>
   );
 }
@@ -322,7 +234,7 @@ export default function Home({ navigation }) {
               <Chip key={c.id} label={c.name} on={liveCat === c.id} kind="soft" onPress={() => setLiveCat(c.id)} />
             ))}
           </ScrollView>
-          <LiveStack ads={liveAds} loading={liveLoading} width={W} onOpen={open} />
+          <LiveStack ads={liveAds} loading={liveLoading} width={W} onOpen={open} onSave={save} />
         </Section>
 
         <Section title={t('Explore SajiloWay')} sub={t("Find what you're looking for.")} action={t('See all')} onAction={() => navigation.navigate('Categories')}>

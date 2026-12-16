@@ -17,7 +17,7 @@ import { navRef, nav, setTabKeys } from './src/nav';
 import { Navigator } from './src/navigator';
 import { locationState, notifState, locate, askNotifications } from './src/device';
 import * as store from './src/storage';
-import { Button, Icon, Loading, SoftBlur, T, ToastHost } from './src/ui';
+import { Button, Glass, Icon, Loading, T, ToastHost } from './src/ui';
 import Sheet from './src/ui/Sheet';
 import Home from './src/screens/Home';
 import Listings from './src/screens/Listings';
@@ -46,7 +46,7 @@ const SCREENS = {
 
 // Pages that open on top. modal = pop-up that slides up (closed with ✕ or a swipe down).
 const PAGES = {
-  Ad: { component: Ad, modal: true, ownClose: true },
+  Ad: { component: Ad, modal: true, ownClose: true, half: true },
   Login: { component: Login, modal: true },
   Search: { component: SearchPop, modal: true },
   Saved: { component: Saved },
@@ -66,7 +66,8 @@ function TabBar({ tabs, active, onPress }) {
   const item = (tab) => <TabItem key={tab.key} tab={tab} on={tab.key === active} onPress={() => onPress(tab.key)} />;
   return (
     <View pointerEvents="box-none" style={[s.wrap, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-      <SoftBlur dir="up" height={130} style={StyleSheet.absoluteFill} />
+      {/* glass only behind the menu bar itself (no blur reaching up into the page) */}
+      <Glass intensity={40} style={StyleSheet.absoluteFill} pointerEvents="none" />
       <View style={s.row} accessibilityRole="tablist">
         <View style={[s.pill, { backgroundColor: C.dk }, shadow()]}>{leftTabs.map(item)}</View>
         {plus ? (
@@ -220,7 +221,7 @@ export default function App() {
 }
 
 const s = StyleSheet.create({
-  wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 34, alignItems: 'center' },
+  wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 10, alignItems: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   pill: { flexDirection: 'row', height: 60, borderRadius: 30, paddingHorizontal: 8, alignItems: 'center' },
   item: { width: 56, height: 60, alignItems: 'center', justifyContent: 'center' },
