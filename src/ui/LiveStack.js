@@ -5,10 +5,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Image } from 'expo-image';
 import { C, shadow } from '../theme';
 import { getLang, t } from '../i18n';
 import { useApp } from '../state';
-import { AdPhoto, Glass, Icon, Skel, T } from './index';
+import { AdPhoto, Glass, Icon, LOGO, Skel, T } from './index';
 
 const ND = Platform.OS !== 'web';
 
@@ -83,8 +84,15 @@ export default function LiveStack({ ads, loading, width, onOpen, onSave, compact
           return (
             <Animated.View key={v} style={[s.card, { width: cw, height: ch, borderRadius: big ? 34 : 28, opacity: op, transform: [{ perspective: 900 }, { translateX: tx }, { rotateY: ry }, { scale: sc }] }, shadow()]}>
               <Pressable disabled={!front} onPress={() => onOpen && onOpen(ad)} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel={ad.t}>
-                <AdPhoto uri={ad.img} rk={'live' + ad.id} style={StyleSheet.absoluteFill} />
-                <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,.18)', 'rgba(0,0,0,.78)']} locations={[0.3, 0.5, 1]} style={StyleSheet.absoluteFill} />
+                {ad.img ? (
+                  <AdPhoto uri={ad.img} rk={'live' + ad.id} style={StyleSheet.absoluteFill} />
+                ) : (
+                  // No photo: the logo sits in the upper part, so it never runs into the title.
+                  <View style={[StyleSheet.absoluteFill, { backgroundColor: '#fff3b0', alignItems: 'center', paddingTop: ch * 0.14 }]}>
+                    <Image source={LOGO} style={{ width: cw * 0.34, height: cw * 0.34 }} contentFit="contain" />
+                  </View>
+                )}
+                <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,.25)', 'rgba(0,0,0,.84)']} locations={[0.34, 0.52, 1]} style={StyleSheet.absoluteFill} />
                 {big && onSave ? (
                   <Pressable onPress={() => onSave(ad.id)} hitSlop={8} style={s.heartWrap} accessibilityRole="button" accessibilityLabel={t('Save')}>
                     <Glass style={s.heart} intensity={30}>
