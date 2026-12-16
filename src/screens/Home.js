@@ -400,7 +400,7 @@ const s0 = StyleSheet.create({
   videoPlay: { width: 54, height: 54, borderRadius: 27, backgroundColor: '#ffdd00', alignItems: 'center', justifyContent: 'center' },
   placeArt: { position: 'absolute', right: -24, top: -10 },
   star: { position: 'absolute', top: 10, left: 10, width: 26, height: 26, borderRadius: 13, backgroundColor: '#ffdd00', alignItems: 'center', justifyContent: 'center' },
-  placeFoot: { position: 'absolute', left: 8, right: 8, bottom: 8, borderRadius: 20, flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 6, paddingVertical: 8, gap: 8, backgroundColor: 'rgba(20,20,20,.48)', borderWidth: 1, borderColor: 'rgba(255,255,255,.16)', overflow: 'hidden' },
+  placeFoot: { position: 'absolute', left: 8, right: 8, bottom: 8, borderRadius: 20, flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 6, paddingVertical: 8, gap: 8, backgroundColor: 'rgba(20,20,20,.6)', borderWidth: 1, borderColor: 'rgba(255,255,255,.16)', overflow: 'hidden' },
   placeGo: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center' },
   nearCard: { aspectRatio: 0.78, borderRadius: 26, borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', padding: 12 },
   nearIc: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
