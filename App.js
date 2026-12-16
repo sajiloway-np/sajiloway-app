@@ -17,7 +17,7 @@ import { navRef, nav, setTabKeys } from './src/nav';
 import { Navigator } from './src/navigator';
 import { locationState, notifState, locate, askNotifications } from './src/device';
 import * as store from './src/storage';
-import { Button, Glass, Icon, Loading, T, ToastHost } from './src/ui';
+import { Button, Icon, Loading, T, ToastHost } from './src/ui';
 import Sheet from './src/ui/Sheet';
 import Home from './src/screens/Home';
 import Listings from './src/screens/Listings';
@@ -66,8 +66,6 @@ function TabBar({ tabs, active, onPress }) {
   const item = (tab) => <TabItem key={tab.key} tab={tab} on={tab.key === active} onPress={() => onPress(tab.key)} />;
   return (
     <View pointerEvents="box-none" style={[s.wrap, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-      {/* glass only behind the menu bar itself (no blur reaching up into the page) */}
-      <Glass intensity={40} style={StyleSheet.absoluteFill} pointerEvents="none" />
       <View style={s.row} accessibilityRole="tablist">
         <View style={[s.pill, { backgroundColor: C.dk }, shadow()]}>{leftTabs.map(item)}</View>
         {plus ? (

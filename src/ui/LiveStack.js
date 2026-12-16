@@ -4,12 +4,11 @@
 // the price, and a glass "View" bar with a white round arrow. Used on the home page and the login screen.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
 import { C, shadow } from '../theme';
 import { getLang, t } from '../i18n';
 import { useApp } from '../state';
-import { AdPhoto, Glass, Icon, LOGO, Skel, T } from './index';
+import { AdPhoto, Glass, GoArrow, Icon, LOGO, Skel, T } from './index';
 
 const ND = Platform.OS !== 'web';
 
@@ -92,36 +91,35 @@ export default function LiveStack({ ads, loading, width, onOpen, onSave, compact
                     <Image source={LOGO} style={{ width: cw * 0.34, height: cw * 0.34 }} contentFit="contain" />
                   </View>
                 )}
-                <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,.5)', 'rgba(0,0,0,.9)']} locations={[0.26, 0.5, 0.86]} style={StyleSheet.absoluteFill} />
                 {big && onSave ? (
-                  <Pressable onPress={() => onSave(ad.id)} hitSlop={8} style={s.heartWrap} accessibilityRole="button" accessibilityLabel={t('Save')}>
-                    <Glass style={s.heart} intensity={30}>
-                      <Icon name="heart" size={19} color={saved ? C.red : '#ffffff'} fill={saved} width={1.9} />
-                    </Glass>
+                  <Pressable onPress={() => onSave(ad.id)} hitSlop={8} style={({ pressed }) => [s.heart, shadow(), pressed && { transform: [{ scale: 0.9 }] }]} accessibilityRole="button" accessibilityLabel={t('Save')}>
+                    <Icon name="heart" size={20} color={saved ? C.red : '#141414'} fill={saved} width={2} />
                   </Pressable>
                 ) : null}
-                <View style={[s.foot, compact && { left: 12, right: 12, bottom: 12 }]}>
-                  <View style={s.where}>
-                    <Icon name="pin" size={big ? 13 : 11} color="rgba(255,255,255,.9)" />
-                    <T w="m" size={big ? 13 : 11} color="rgba(255,255,255,.9)" lines={1} style={{ flexShrink: 1 }}>{ad.l || 'Nepal'}</T>
-                  </View>
-                  <T w="b" size={big ? 23 : 15} color="#fff" lines={2} style={[s.title, { letterSpacing: getLang() === 'ne' ? 0 : big ? -0.6 : -0.3 }]}>{ad.t}</T>
-                  <View style={s.row}>
-                    <View style={[s.price, !big && { height: 24, paddingHorizontal: 9 }]}>
-                      <T w="b" size={big ? 14 : 11.5} color="#fff" lines={1}>{ad.pf || ad.p}</T>
+                <View style={[s.foot, compact && { left: 8, right: 8, bottom: 8 }]}>
+                  {/* the details in a rounded glass box (no dark shade over the photo) */}
+                  <Glass intensity={30} style={[s.box, compact && { padding: 9, borderRadius: 18 }]}>
+                    <View style={[s.where, compact && { height: 20, paddingHorizontal: 7 }]}>
+                      <Icon name="pin" size={big ? 12 : 10} color="#141414" width={2} />
+                      <T w="s" size={big ? 12 : 10} color="#141414" lines={1} style={{ flexShrink: 1 }}>{ad.l || 'Nepal'}</T>
                     </View>
-                    {big && meta ? <T size={12.5} color="rgba(255,255,255,.75)" lines={1} style={{ flex: 1 }}>{meta}</T> : null}
-                  </View>
+                    <T w="b" size={big ? 20 : 13.5} color="#fff" lines={1} style={[s.title, { letterSpacing: getLang() === 'ne' ? 0 : big ? -0.5 : -0.2 }]}>{ad.t}</T>
+                    <View style={s.row}>
+                      <T w="b" size={big ? 15 : 12} color="#fff" lines={1}>{ad.pf || ad.p}</T>
+                      {big && meta ? <T size={12} color="rgba(255,255,255,.78)" lines={1} style={{ flex: 1 }}>{meta}</T> : null}
+                    </View>
+                  </Glass>
                   {big ? (
-                    <Glass style={s.bar} intensity={34}>
-                      <View style={StyleSheet.absoluteFill} pointerEvents="none">
-                        <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(20,20,20,.35)' }]} />
-                      </View>
-                      <T w="s" size={15} color="#fff" style={{ flex: 1, textAlign: 'center', marginLeft: 46 }}>{t('View')}</T>
-                      <View style={s.go}>
-                        <Icon name="arrow" size={18} color="#141414" width={2.1} />
-                      </View>
-                    </Glass>
+                    <Pressable onPress={() => onOpen && onOpen(ad)} disabled={!front} style={({ pressed }) => [s.bar, pressed && { transform: [{ scale: 0.98 }] }]} accessibilityRole="button" accessibilityLabel={t('View')}>
+                      {({ pressed }) => (
+                        <>
+                          <T w="s" size={15} color="#141414" style={{ flex: 1, textAlign: 'center', marginLeft: 42 }}>{t('View')}</T>
+                          <View style={s.go}>
+                            <GoArrow pressed={pressed} size={17} color="#ffffff" />
+                          </View>
+                        </>
+                      )}
+                    </Pressable>
                   ) : null}
                 </View>
               </Pressable>
@@ -135,13 +133,12 @@ export default function LiveStack({ ads, loading, width, onOpen, onSave, compact
 const s = StyleSheet.create({
   card: { position: 'absolute', overflow: 'hidden', backgroundColor: '#222' },
   empty: { marginHorizontal: 18, padding: 22, borderRadius: 22, borderWidth: 1 },
-  heartWrap: { position: 'absolute', top: 14, right: 14 },
-  heart: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,.35)' },
-  foot: { position: 'absolute', left: 14, right: 14, bottom: 14 },
-  where: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 4 },
-  title: { marginTop: 3, marginLeft: 4, textShadowColor: 'rgba(0,0,0,.35)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8, marginLeft: 2 },
-  price: { height: 30, paddingHorizontal: 12, borderRadius: 15, justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,.55)' },
-  bar: { marginTop: 12, height: 58, borderRadius: 29, flexDirection: 'row', alignItems: 'center', paddingRight: 6, overflow: 'hidden' },
-  go: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center' },
+  heart: { position: 'absolute', top: 14, right: 14, width: 44, height: 44, borderRadius: 22, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center' },
+  foot: { position: 'absolute', left: 12, right: 12, bottom: 12 },
+  box: { borderRadius: 24, padding: 12, overflow: 'hidden', backgroundColor: 'rgba(20,20,20,.5)', borderWidth: 1, borderColor: 'rgba(255,255,255,.16)' },
+  where: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, height: 24, paddingHorizontal: 9, borderRadius: 12, backgroundColor: '#ffdd00', maxWidth: '100%' },
+  title: { marginTop: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3 },
+  bar: { marginTop: 8, height: 54, borderRadius: 27, flexDirection: 'row', alignItems: 'center', paddingRight: 5, backgroundColor: '#ffdd00' },
+  go: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#141414', alignItems: 'center', justifyContent: 'center' },
 });

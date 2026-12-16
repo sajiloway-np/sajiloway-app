@@ -15,7 +15,7 @@ import { goTab } from '../nav';
 import { follow, openWeb } from '../links';
 import { AdCard, AdPhoto, BannerCard, Button, CloseX, Empty, Glass, Icon, IconButton, Input, Skel, T, toast } from '../ui';
 import Sheet from '../ui/Sheet';
-import { useSheet } from '../navigator';
+import { useSheet, useSheetScroll } from '../navigator';
 
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“' };
 /** The ad's description (simple HTML from the website) as plain text with line breaks and bullets. */
@@ -65,6 +65,8 @@ export default function Ad({ navigation, route }) {
   const [photo, setPhoto] = useState(0);
   const [ratio, setRatio] = useState(0); // width ÷ height of the first photo
   const sheetCtl = useSheet(); // opens at 3/4 of the screen; grows to full when scrolled up
+  // Scrolled up: the pop-up grows to full height. At the top, dragging down anywhere closes it.
+  const sheetScroll = useSheetScroll({ onScroll: (e) => sheetCtl && e.nativeEvent.contentOffset.y > 4 && sheetCtl.expand() });
   const [big, setBig] = useState(-1); // full-screen photo viewer (index) or -1
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState('');
@@ -191,14 +193,10 @@ export default function Ad({ navigation, route }) {
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        scrollEventThrottle={16}
-        alwaysBounceVertical
-        onScroll={(e) => {
-          if (sheetCtl && e.nativeEvent.contentOffset.y > 4) sheetCtl.expand();
-        }}
+        {...sheetScroll}
         onScrollEndDrag={(e) => {
-          // Pulled down at the top: back to 3/4, or closed when it is already there.
-          if (sheetCtl && e.nativeEvent.contentOffset.y < -60 && !sheetCtl.collapse()) sheetCtl.close();
+          // iPhone: pulled down past the top closes the pop-up.
+          if (sheetCtl && e.nativeEvent.contentOffset.y < -70) sheetCtl.close();
         }}
         contentContainerStyle={{ paddingBottom: 120 + insets.bottom, width: W, alignSelf: 'center' }}
       >

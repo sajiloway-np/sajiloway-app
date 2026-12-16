@@ -23,9 +23,27 @@ export function useNavigation() {
   const c = useContext(RouteCtx);
   return c ? c.navigation : CONTROLLER;
 }
-/** Inside a pop-up: { half, expand(), collapse(), close() } – a "half" pop-up opens at 3/4 of the screen and grows to full when scrolled. */
+/** Inside a pop-up: { half, expand(), collapse(), close(), track(y) } – a "half" pop-up opens at 3/4 of the screen and grows to full when scrolled. */
 export function useSheet() {
   return useContext(SheetCtx);
+}
+
+/**
+ * Props for the main scrolling list of a pop-up page, so the pop-up knows when it is scrolled to the top:
+ * then dragging down anywhere moves the whole pop-up and closes it (like iPhone sheets).
+ * extra.onScroll is still called.
+ */
+export function useSheetScroll(extra) {
+  const sh = useContext(SheetCtx);
+  const onScroll = extra && extra.onScroll;
+  return {
+    scrollEventThrottle: 16,
+    onScroll: (e) => {
+      if (sh) sh.track(e.nativeEvent.contentOffset.y);
+      if (onScroll) onScroll(e);
+    },
+    style: Platform.OS === 'web' ? { overscrollBehavior: 'none' } : undefined,
+  };
 }
 export function useRoute() {
   const c = useContext(RouteCtx);
@@ -69,11 +87,26 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
       }),
     [] // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const cardPan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (e, g) => !!modal && atTop.current && g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.3,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderMove: (e, g) => x.setValue(Math.max(0, g.dy)),
+        onPanResponderRelease: (e, g) => {
+          if (g.dy > Math.min(160, D.height * 0.16) || g.vy > 0.55) goBack();
+          else Animated.spring(x, { toValue: 0, useNativeDriver: ND, bounciness: 0, speed: 16 }).start();
+        },
+        onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start(),
+      }),
+    [] // eslint-disable-line react-hooks/exhaustive-deps
+  );
   // Half pop-up: the card starts at 25% from the top (3/4 of the screen) and grows to full height when its content is scrolled.
   const fullTop = insetTop + 34;
   const halfTop = Math.max(fullTop, Math.round(D.height * 0.25));
   const topV = useRef(new Animated.Value(half ? halfTop : fullTop)).current;
   const expanded = useRef(!half);
+  const atTop = useRef(true); // the pop-up's list is scrolled to the very top
   const sheet = useMemo(
     () => ({
       half: !!half,
@@ -90,6 +123,9 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
       },
       isExpanded: () => expanded.current,
       close: goBack,
+      track: (y) => {
+        atTop.current = y <= 1;
+      },
     }),
     [half, fullTop, halfTop] // eslint-disable-line react-hooks/exhaustive-deps
   );
@@ -108,7 +144,7 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
           <Animated.View style={[s.grabTop, { top: Animated.add(topV, -30) }]} {...pan.panHandlers}>
             <View style={[s.grab, { backgroundColor: 'rgba(255,255,255,.92)' }]} />
           </Animated.View>
-          <Animated.View style={[s.sheet, { top: topV, backgroundColor: C.bg }]}>
+          <Animated.View style={[s.sheet, { top: topV, backgroundColor: C.bg }]} {...cardPan.panHandlers}>
             <SheetCtx.Provider value={sheet}>{children}</SheetCtx.Provider>
             {!ownClose ? (
               <View style={[s.closeBottom, { bottom: Math.max(insetBottom, 14) }]} pointerEvents="box-none">

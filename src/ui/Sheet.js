@@ -19,11 +19,25 @@ export default function Sheet({ open, onClose, title, children, left, right, scr
     if (open) {
       setShown(true);
       drag.setValue(0);
+      atTop.current = true;
       Animated.timing(a, { toValue: 1, duration: 240, useNativeDriver: ND }).start();
     } else if (shown) {
       Animated.timing(a, { toValue: 0, duration: 190, useNativeDriver: ND }).start(() => setShown(false));
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const atTop = useRef(true); // the list inside is scrolled to the very top
+  // Like iPhone sheets: once the list is at the top, dragging down anywhere moves the pop-up and closes it.
+  const cardPan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (e, g) => atTop.current && g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.3,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderMove: (e, g) => drag.setValue(Math.max(0, g.dy)),
+        onPanResponderRelease: (e, g) => (g.dy > 110 || g.vy > 0.55 ? onClose() : Animated.spring(drag, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start()),
+        onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start(),
+      }),
+    [onClose] // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const pan = useMemo(
     () =>
       PanResponder.create({
@@ -51,6 +65,7 @@ export default function Sheet({ open, onClose, title, children, left, right, scr
           <View style={[s.grab, { backgroundColor: 'rgba(255,255,255,.92)' }]} />
         </View>
         <View
+          {...cardPan.panHandlers}
           style={[
             s.sheet,
             { backgroundColor: C.card, maxHeight: H * (tall ? 0.9 : 0.84), paddingBottom: Math.max(insets.bottom, 14) },
@@ -64,7 +79,10 @@ export default function Sheet({ open, onClose, title, children, left, right, scr
               </T>
             ) : null}
           </View>
-          <Body style={tall ? { flex: 1 } : undefined} contentContainerStyle={scroll ? { paddingHorizontal: 20, paddingBottom: 16 } : undefined} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <Body
+            style={[tall ? { flex: 1 } : null, scroll && Platform.OS === 'web' ? { overscrollBehavior: 'none' } : null]}
+            {...(scroll ? { scrollEventThrottle: 16, onScroll: (e) => (atTop.current = e.nativeEvent.contentOffset.y <= 1) } : {})}
+            contentContainerStyle={scroll ? { paddingHorizontal: 20, paddingBottom: 16 } : undefined} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             {children}
           </Body>
           <View style={s.foot}>

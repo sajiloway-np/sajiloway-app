@@ -10,7 +10,7 @@ import { SITE, APP_VERSION } from '../config';
 import { openWeb } from '../links';
 import { Button, Icon, Segmented, StackBack, T, useBottomGap } from '../ui';
 import { NotifSheet } from '../ui/forms';
-import TopBar, { useTopGap } from '../ui/TopBar';
+import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
 
 function Row({ icon, label, sub, onPress, right, danger, last }) {
   return (
@@ -147,7 +147,9 @@ export default function Settings({ navigation, route }) {
       </ScrollView>
 
       <TopBar>
-        <T w="b" size={22} style={{ flex: 1, letterSpacing: getLang() === 'ne' ? 0 : -0.5 }}>{t('Settings')}</T>
+        <TopPill style={{ paddingLeft: 16 }}>
+          <T w="b" size={18} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.5 }}>{t('Settings')}</T>
+        </TopPill>
       </TopBar>
       <NotifSheet open={notifOpen} onClose={() => setNotifOpen(false)} />
     </View>

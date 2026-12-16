@@ -214,6 +214,11 @@ const NE = {
   "How SajiloWay works": "SajiloWay कसरी चल्छ",
   "Watch a short video on buying and selling.": "किनबेच सम्बन्धी छोटो भिडियो हेर्नुहोस्।",
   "Other ways to sign in": "साइन इन गर्ने अन्य तरिका",
+  "Guest": "अतिथि",
+  "Ads that stand out on SajiloWay.": "SajiloWay मा छुट्टै देखिने विज्ञापन।",
+  "Promote your ad": "आफ्नो विज्ञापन प्रवर्द्धन गर्नुहोस्",
+  "Promote your ad to reach more buyers.": "धेरै खरिदकर्तासम्म पुग्न आफ्नो विज्ञापन प्रवर्द्धन गर्नुहोस्।",
+  "Play video": "भिडियो चलाउनुहोस्",
 };
 
 let LANG = 'en';

@@ -14,7 +14,7 @@ import { locate } from '../device';
 import { AdCard, BannerCard, Button, CardSkel, Chip, Empty, Icon, IconButton, Input, StackBack, T, toast, useBottomGap } from '../ui';
 import Sheet from '../ui/Sheet';
 import TreePicker from '../ui/TreePicker';
-import TopBar, { useTopGap } from '../ui/TopBar';
+import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
 
 const SORTS = [
   ['new', 'Newest'],
@@ -283,11 +283,14 @@ export default function Listings({ navigation, route }) {
       />
 
       <TopBar>
-        <View style={{ flex: 1 }}>
-          <T w="b" size={20} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.4 }}>{t('All listings')}</T>
-          <T size={12} color={C.g} lines={1}>{res ? t('%s ads available', String(total)) : t('Loading…')}</T>
-        </View>
-        <IconButton name="heart" bg="soft" onPress={() => goTab('saved')} label={t('Saved ads')} />
+        <TopPill style={{ paddingLeft: 16, paddingVertical: 4 }}>
+          <View style={{ flexShrink: 1 }}>
+            <T w="b" size={17} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.4 }}>{t('All listings')}</T>
+            <T size={11.5} color={C.g} lines={1}>{res ? t('%s ads available', String(total)) : t('Loading…')}</T>
+          </View>
+        </TopPill>
+        <View style={{ flex: 1 }} />
+        <TopBtn name="heart" onPress={() => goTab('saved')} label={t('Saved ads')} />
       </TopBar>
 
       <TreePicker

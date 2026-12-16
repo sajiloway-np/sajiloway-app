@@ -95,9 +95,9 @@ export default function Onboarding() {
   ];
   const move = { opacity: slide.interpolate({ inputRange: [-1, 0, 1], outputRange: [0, 1, 0] }), transform: [{ translateX: slide.interpolate({ inputRange: [-1, 0, 1], outputRange: [-width * 0.35, 0, width * 0.35] }) }] };
   const dots = (
-    <View style={s.dots}>
+    <View style={s.dots} pointerEvents="none">
       {[0, 1, 2, 3].map((k) => (
-        <View key={k} style={[s.dot, { backgroundColor: i === 3 ? C.line2 : 'rgba(20,20,20,.25)' }, k === i && { width: 22, backgroundColor: i === 3 ? C.k : '#141414' }]} />
+        <View key={k} pointerEvents="none" style={[s.dot, { backgroundColor: i === 3 ? C.line2 : 'rgba(20,20,20,.25)' }, k === i && { width: 22, backgroundColor: i === 3 ? C.k : '#141414' }]} />
       ))}
     </View>
   );
@@ -112,19 +112,17 @@ export default function Onboarding() {
     return (
       <View style={{ flex: 1, backgroundColor: C.bg }} {...pan.panHandlers}>
         <View style={[s.top, { paddingTop: insets.top + 10 }]}>
+          <IconButton name="back" bg="soft" size={44} label={t('Back')} onPress={back} />
           {dots}
           {langBtn}
         </View>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
           <Animated.View style={[{ flex: 1 }, move]}>
-            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 22, paddingTop: 6, paddingBottom: insets.bottom + 90, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 22, paddingTop: 6, paddingBottom: insets.bottom + 30, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
               <LoginBody width={Math.min(width, 560) - 44} mode={form} setMode={setForm} onDone={finishOnboarding} onBrowse={finishOnboarding} />
             </ScrollView>
           </Animated.View>
         </KeyboardAvoidingView>
-        <View style={[s.backRow, { bottom: insets.bottom + 18 }]} pointerEvents="box-none">
-          <IconButton name="back" bg="soft" size={50} label={t('Back')} onPress={back} />
-        </View>
       </View>
     );
   }
@@ -133,10 +131,11 @@ export default function Onboarding() {
   return (
     <View style={{ flex: 1, backgroundColor: C.y }} {...pan.panHandlers}>
       <View style={[s.top, { paddingTop: insets.top + 10 }]}>
+        {i > 0 ? <IconButton name="back" bg="#ffffff" color="#141414" size={44} label={t('Back')} onPress={back} /> : <View style={{ width: 44, height: 44 }} />}
         {dots}
         {langBtn}
       </View>
-      <Animated.View style={[{ flex: 1, paddingHorizontal: 16, paddingBottom: insets.bottom + 14 }, move]}>
+      <Animated.View style={[{ flex: 1, paddingHorizontal: 16, paddingBottom: insets.bottom + 20 }, move]}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           <View style={s.hero}>
             {i === 0 ? <Image source={LOGO} style={{ width: 92, height: 92 }} contentFit="contain" /> : <Icon name={ICONS[i]} size={60} color="#141414" width={1.4} />}
@@ -150,21 +149,16 @@ export default function Onboarding() {
             {pg.alt ? <Button title={pg.alt[0]} kind="link" onPress={pg.alt[1]} /> : null}
           </View>
         </View>
-        {/* back – below the card */}
-        <View style={{ height: 64, flexDirection: 'row', alignItems: 'center', paddingTop: 12 }}>
-          {i > 0 ? <IconButton name="back" bg="#ffffff" color="#141414" size={50} label={t('Back')} onPress={back} /> : null}
-        </View>
       </Animated.View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 22, paddingBottom: 6, minHeight: 44 },
-  dots: { flex: 1, flexDirection: 'row', gap: 6 },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingBottom: 6, minHeight: 50 },
+  dots: { position: 'absolute', left: 0, right: 0, bottom: 6, height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   lang: { height: 38, paddingHorizontal: 14, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   hero: { width: 156, height: 156, borderRadius: 78, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center' },
   panel: { borderRadius: 32, padding: 24 },
-  backRow: { position: 'absolute', left: 22 },
 });

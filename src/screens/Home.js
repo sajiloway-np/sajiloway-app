@@ -14,11 +14,12 @@ import { useNavigation } from '../navigator';
 import { follow, openWeb } from '../links';
 import { locate } from '../device';
 import { useCategories } from '../data';
-import { AdCard, AdPhoto, BannerCard, Button, Chip, Glass, Icon, IconButton, LOGO, Section, Skel, T, toast, useBottomGap } from '../ui';
-import TopBar, { useTopGap } from '../ui/TopBar';
+import { AdCard, AdPhoto, BannerCard, Button, Chip, Glass, GoArrow, Icon, IconButton, LOGO, Section, Skel, T, toast, useBottomGap } from '../ui';
+import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
 import CategoryTiles from '../ui/CategoryTiles';
 import LiveStack from '../ui/LiveStack';
 import { NotifSheet } from '../ui/forms';
+import VideoSheet from '../ui/VideoSheet';
 
 const ND = Platform.OS !== 'web';
 
@@ -31,8 +32,12 @@ export function Announcement() {
   const pal = { yellow: [C.y, '#141414'], dark: [C.dk, '#fff'], red: [C.red, '#fff'], green: [C.green, '#fff'], blue: [C.blue, '#fff'], light: [C.card, C.k] }[a.color] || [C.y, '#141414'];
   return (
     <Pressable onPress={a.link ? () => follow(nav, a.link, a.app) : undefined} style={[s0.ann, { backgroundColor: pal[0] }]} accessibilityRole={a.link ? 'link' : 'text'}>
+      {({ pressed }) => (
+        <>
       <T w="s" size={13.5} color={pal[1]} center style={{ flex: 1 }}>{a.text}</T>
-      {a.link ? <Icon name="arrow" size={15} color={pal[1]} width={2} /> : null}
+      {a.link ? <GoArrow pressed={pressed} size={15} color={pal[1]} /> : null}
+        </>
+      )}
     </Pressable>
   );
 }
@@ -101,26 +106,36 @@ const PLACE_TONES = [
   ['#ffe58a', '#f5b700'],
   ['#4a4945', '#22221f'],
 ];
-function PlaceCard({ place, region, index, width, onPress }) {
+/** A tall photo card with a glass panel at the bottom (white text) and a round arrow. Popular places and featured ads. */
+function PhotoTile({ img, title, sub, index, width, onPress, star }) {
   const tone = PLACE_TONES[index % PLACE_TONES.length];
   const dark = index % 2 === 1;
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [{ width, aspectRatio: 0.78, borderRadius: 26, overflow: 'hidden' }, pressed && { transform: [{ scale: 0.98 }] }]} accessibilityRole="button" accessibilityLabel={place.name}>
-      {place.img ? <Image source={{ uri: place.img }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <LinearGradient colors={tone} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />}
-      {!place.img ? (
-        <View style={s0.placeArt} pointerEvents="none">
-          <Icon name="pin" size={width * 0.62} color={dark ? 'rgba(255,221,0,.16)' : 'rgba(20,20,20,.08)'} width={1.2} />
-        </View>
-      ) : null}
-      <Glass style={s0.placeFoot} intensity={40}>
-        <View style={{ flex: 1 }}>
-          <T w="b" size={15} color="#141414" lines={1}>{place.name}</T>
-          {region ? <T size={11.5} color="rgba(20,20,20,.7)" lines={1}>{region}</T> : null}
-        </View>
-        <View style={s0.placeGo}>
-          <Icon name="arrow" size={15} color="#141414" width={2} />
-        </View>
-      </Glass>
+    <Pressable onPress={onPress} style={({ pressed }) => [{ width, aspectRatio: 0.78, borderRadius: 26, overflow: 'hidden' }, pressed && { transform: [{ scale: 0.98 }] }]} accessibilityRole="button" accessibilityLabel={title}>
+      {({ pressed }) => (
+        <>
+          {img ? <Image source={{ uri: img }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <LinearGradient colors={tone} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />}
+          {!img ? (
+            <View style={s0.placeArt} pointerEvents="none">
+              <Icon name="pin" size={width * 0.62} color={dark ? 'rgba(255,221,0,.16)' : 'rgba(20,20,20,.08)'} width={1.2} />
+            </View>
+          ) : null}
+          {star ? (
+            <View style={s0.star}>
+              <Icon name="star" size={13} color="#141414" fill />
+            </View>
+          ) : null}
+          <Glass style={s0.placeFoot} intensity={34}>
+            <View style={{ flex: 1 }}>
+              <T w="b" size={14.5} color="#ffffff" lines={1}>{title}</T>
+              {sub ? <T size={11.5} color="rgba(255,255,255,.85)" lines={1}>{sub}</T> : null}
+            </View>
+            <View style={s0.placeGo}>
+              <GoArrow pressed={pressed} size={15} color="#141414" />
+            </View>
+          </Glass>
+        </>
+      )}
     </Pressable>
   );
 }
@@ -131,7 +146,8 @@ export default function Home({ navigation }) {
   const W = Math.min(width, 760);
   const inner = W - 36;
   const app = useApp();
-  const { lang, place, savePlace, isSaved, toggleSaved, me, config } = app;
+  const { lang, changeLang, place, savePlace, isSaved, toggleSaved, me, config } = app;
+  const mine = me && me.me ? me.me : null; // the signed-in person (name, photo)
   const cats = useCategories();
   const top = useTopGap(8);
   const bottom = useBottomGap(10);
@@ -144,7 +160,9 @@ export default function Home({ navigation }) {
   // Shown at once from the phone's memory, refreshed quietly (one request shared by every screen).
   const B = useData('/banners', null, { ttl: 5 * 60 * 1000 });
   const N = useData('/listings', { per_page: 14, sort: 'new' }, { ttl: 60 * 1000 });
-  const FE = useData('/listings', { feat: 1, per_page: 1 }, { ttl: 5 * 60 * 1000 });
+  const FE = useData('/listings', { feat: 1, per_page: 10 }, { ttl: 5 * 60 * 1000 });
+  const featured = FE.data ? FE.data.items || [] : null;
+  const [playing, setPlaying] = useState(false); // the "How SajiloWay works" video pop-up
   const banners = B.data || null;
   const latest = N.data ? N.data.items || [] : N.error ? [] : null;
   const err = N.error && !N.data ? N.error : '';
@@ -203,6 +221,12 @@ export default function Home({ navigation }) {
     toast(on ? t('Saved to your favourites') : t('Removed from saved'));
   };
   const open = (ad) => navigation.navigate('Ad', { id: ad.id, card: ad });
+  // "Promote your ad": the website's promote page when it sends one, otherwise My ads (where an ad is promoted).
+  const promote = () => {
+    const l = config && config.links && config.links.promote;
+    if (l && l !== '#') openWeb(l);
+    else openWeb('/account/#ads');
+  };
 
   const tops = (cats.list || []).filter((c) => !+c.parent);
   // The website's "Show on homepage" categories (sent by the website since 1.9.58); otherwise the first main categories.
@@ -249,32 +273,9 @@ export default function Home({ navigation }) {
           </View>
         </Section>
 
-        <Section title={t('New on SajiloWay')} sub={t('Fresh ads from sellers around Nepal.')} action={t('See all')} onAction={() => goTab('listings', { key: Date.now() })}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 18, rowGap: 16 }}>
-            {fresh && !fresh.length ? <T size={14} color={C.g}>{t('No ads found')}</T> : fresh ? fresh.map((ad) => <AdCard key={ad.id} ad={ad} look="mini" width={miniW} onPress={() => open(ad)} />) : [0, 1, 2, 3, 4, 5].map((k) => <Skel key={k} w={miniW} h={miniW + 34} r={16} />)}
-          </View>
-        </Section>
-
-        <Section title={t('Popular places')} sub={t('Find ads where you are.')} action={t('See all')} onAction={() => goTab('listings', { key: Date.now() })}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18, gap: 12 }}>
-            {place ? (
-              <PlaceCard place={{ name: placeName }} region={t('Near me')} index={0} width={Math.min(168, W * 0.42)} onPress={() => goTab('listings', { loc: place.id, key: Date.now() })} />
-            ) : (
-              <Pressable onPress={nearMe} style={[s0.nearCard, { width: Math.min(168, W * 0.42), borderColor: C.line2, backgroundColor: C.card }]} accessibilityRole="button">
-                <View style={[s0.nearIc, { backgroundColor: C.y }]}><Icon name="locate" size={26} color="#141414" /></View>
-                <T w="b" size={15} center style={{ marginTop: 12 }}>{locating ? t('Loading…') : t('Near me')}</T>
-                <T size={12} color={C.g} center style={{ marginTop: 2 }}>{t('Ads around you')}</T>
-              </Pressable>
-            )}
-            {cities.map((c, k) => (
-              <PlaceCard key={c.id} place={c} region={c.region || (cats.locById && cats.locById[c.parent] ? cats.locById[c.parent].name : '')} index={k + 1} width={Math.min(168, W * 0.42)} onPress={() => goTab('listings', { loc: c.id, key: Date.now() })} />
-            ))}
-          </ScrollView>
-        </Section>
-
         {video ? (
           <View style={{ paddingHorizontal: 18, marginTop: 26 }}>
-            <Pressable onPress={() => openWeb(video.url)} style={({ pressed }) => [s0.video, shadow(), pressed && { transform: [{ scale: 0.985 }] }]} accessibilityRole="button" accessibilityLabel={t('How SajiloWay works')}>
+            <Pressable onPress={() => setPlaying(true)} style={({ pressed }) => [s0.video, shadow(), pressed && { transform: [{ scale: 0.985 }] }]} accessibilityRole="button" accessibilityLabel={t('How SajiloWay works')}>
               <View style={s0.videoRing} />
               <View style={s0.videoPlay}>
                 <Icon name="play" size={22} color="#141414" />
@@ -286,6 +287,42 @@ export default function Home({ navigation }) {
             </Pressable>
           </View>
         ) : null}
+
+        {featured && featured.length ? (
+          <Section title={t('Featured ads')} sub={t('Ads that stand out on SajiloWay.')} action={t('See all')} onAction={() => goTab('listings', { feat: 1, key: Date.now() })}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18, gap: 12 }}>
+              {featured.map((ad, k) => (
+                <PhotoTile key={ad.id} img={ad.img} title={ad.t} sub={ad.pf || ad.p} index={k} width={Math.min(168, W * 0.42)} star onPress={() => open(ad)} />
+              ))}
+            </ScrollView>
+            <View style={{ paddingHorizontal: 18, marginTop: 14 }}>
+              <Button kind="y" icon="star" iconRight="arrow" title={t('Promote your ad')} onPress={promote} />
+            </View>
+          </Section>
+        ) : null}
+
+        <Section title={t('New on SajiloWay')} sub={t('Fresh ads from sellers around Nepal.')} action={t('See all')} onAction={() => goTab('listings', { key: Date.now() })}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 18, rowGap: 16 }}>
+            {fresh && !fresh.length ? <T size={14} color={C.g}>{t('No ads found')}</T> : fresh ? fresh.map((ad) => <AdCard key={ad.id} ad={ad} look="mini" width={miniW} onPress={() => open(ad)} />) : [0, 1, 2, 3, 4, 5].map((k) => <Skel key={k} w={miniW} h={miniW + 34} r={16} />)}
+          </View>
+        </Section>
+
+        <Section title={t('Popular places')} sub={t('Find ads where you are.')} action={t('See all')} onAction={() => goTab('listings', { key: Date.now() })}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18, gap: 12 }}>
+            {place ? (
+              <PhotoTile title={placeName} sub={t('Near me')} index={0} width={Math.min(168, W * 0.42)} onPress={() => goTab('listings', { loc: place.id, key: Date.now() })} />
+            ) : (
+              <Pressable onPress={nearMe} style={[s0.nearCard, { width: Math.min(168, W * 0.42), borderColor: C.line2, backgroundColor: C.card }]} accessibilityRole="button">
+                <View style={[s0.nearIc, { backgroundColor: C.y }]}><Icon name="locate" size={26} color="#141414" /></View>
+                <T w="b" size={15} center style={{ marginTop: 12 }}>{locating ? t('Loading…') : t('Near me')}</T>
+                <T size={12} color={C.g} center style={{ marginTop: 2 }}>{t('Ads around you')}</T>
+              </Pressable>
+            )}
+            {cities.map((c, k) => (
+              <PhotoTile key={c.id} img={c.img} title={c.name} sub={c.region || (cats.locById && cats.locById[c.parent] ? cats.locById[c.parent].name : '')} index={k + 1} width={Math.min(168, W * 0.42)} onPress={() => goTab('listings', { loc: c.id, key: Date.now() })} />
+            ))}
+          </ScrollView>
+        </Section>
 
         {seller ? (
           <Section title={t('Seller of the Week')} sub={t('Community spotlight')}>
@@ -328,15 +365,22 @@ export default function Home({ navigation }) {
       </ScrollView>
 
       <TopBar>
-        <Image source={LOGO} style={{ width: 40, height: 40 }} contentFit="contain" accessibilityLabel="SajiloWay" />
-        <View style={{ flex: 1 }}>
-          <T size={12.5} color={C.g} lines={1}>{name ? t('Namaste, %s', name) : t('Namaste')}</T>
-          <T w="b" size={18} lines={1} style={{ letterSpacing: -0.3 }}>SajiloWay</T>
-        </View>
-        <IconButton name="bell" bg="soft" onPress={() => setNotifOpen(true)} label={t('Notifications')} />
-        <IconButton name="search" bg="soft" onPress={() => navigation.navigate('Search')} label={t('Search')} />
+        <TopPill onPress={() => goTab('settings')} label={t('Settings')}>
+          <View style={[s0.av, { backgroundColor: mine ? '#141414' : C.y }]}>
+            {mine && mine.avatar ? <Image source={{ uri: mine.avatar }} style={{ width: 36, height: 36 }} /> : mine ? <T w="b" size={14} color="#fff">{mine.initials || (mine.name || '?').slice(0, 1).toUpperCase()}</T> : <Icon name="user" size={18} color="#141414" width={1.9} />}
+          </View>
+          <View style={{ flexShrink: 1 }}>
+            <T size={11.5} color={C.g} lines={1}>{t('Namaste')}</T>
+            <T w="b" size={15.5} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.3 }}>{mine && mine.name ? mine.name : t('Guest')}</T>
+          </View>
+        </TopPill>
+        <View style={{ flex: 1 }} />
+        <TopBtn text={lang === 'ne' ? 'EN' : 'ने'} onPress={() => changeLang(lang === 'ne' ? 'en' : 'ne')} label={lang === 'ne' ? 'English' : 'नेपाली'} />
+        <TopBtn name="bell" onPress={() => setNotifOpen(true)} label={t('Notifications')} />
+        <TopBtn name="search" onPress={() => navigation.navigate('Search')} label={t('Search')} />
       </TopBar>
       <NotifSheet open={notifOpen} onClose={() => setNotifOpen(false)} />
+      <VideoSheet open={playing} video={video} onClose={() => setPlaying(false)} />
     </View>
   );
 }
@@ -349,13 +393,15 @@ const s0 = StyleSheet.create({
   search: { marginHorizontal: 18, marginTop: 16, height: 60, borderRadius: 999, borderWidth: 1, flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 6, gap: 10 },
   sbtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   live: { position: 'absolute', borderRadius: 32, overflow: 'hidden', backgroundColor: '#222' },
+  av: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   liveTitle: { marginTop: 8, textShadowColor: 'rgba(0,0,0,.45)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 8 },
   video: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18, borderRadius: 26, backgroundColor: '#141414', overflow: 'hidden' },
   videoRing: { position: 'absolute', right: -40, top: -50, width: 170, height: 170, borderRadius: 85, borderWidth: 26, borderColor: 'rgba(255,221,0,.12)' },
   videoPlay: { width: 54, height: 54, borderRadius: 27, backgroundColor: '#ffdd00', alignItems: 'center', justifyContent: 'center' },
   placeArt: { position: 'absolute', right: -24, top: -10 },
-  placeFoot: { position: 'absolute', left: 8, right: 8, bottom: 8, borderRadius: 20, flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 6, paddingVertical: 8, gap: 8 },
-  placeGo: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,.7)', alignItems: 'center', justifyContent: 'center' },
+  star: { position: 'absolute', top: 10, left: 10, width: 26, height: 26, borderRadius: 13, backgroundColor: '#ffdd00', alignItems: 'center', justifyContent: 'center' },
+  placeFoot: { position: 'absolute', left: 8, right: 8, bottom: 8, borderRadius: 20, flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 6, paddingVertical: 8, gap: 8, backgroundColor: 'rgba(20,20,20,.48)', borderWidth: 1, borderColor: 'rgba(255,255,255,.16)', overflow: 'hidden' },
+  placeGo: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center' },
   nearCard: { aspectRatio: 0.78, borderRadius: 26, borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', padding: 12 },
   nearIc: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
   place: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, height: 28, borderRadius: 14 },

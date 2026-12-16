@@ -7,7 +7,7 @@ import { getLang, t } from '../i18n';
 import { SITE } from '../config';
 import { openWeb } from '../links';
 import { Button, Icon, StackBack, T, useBottomGap } from '../ui';
-import TopBar, { useTopGap } from '../ui/TopBar';
+import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
 
 const PAGES = {
   post: { icon: 'plus', title: 'Post an ad', text: 'Sell anything in minutes – it is free.', path: '/account/#post' },
@@ -36,7 +36,9 @@ export default function WebTab({ route, navigation }) {
         <T size={12.5} color={C.g2} center style={{ marginTop: 14, paddingHorizontal: 20 }}>{t('Opens on the website for now – it moves into the app in the next updates.')}</T>
       </ScrollView>
       <TopBar>
-        <T w="b" size={22} style={{ flex: 1, letterSpacing: getLang() === 'ne' ? 0 : -0.5 }}>{t(p.title)}</T>
+        <TopPill style={{ paddingLeft: 16 }}>
+          <T w="b" size={18} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.5 }}>{t(p.title)}</T>
+        </TopPill>
       </TopBar>
     </View>
   );

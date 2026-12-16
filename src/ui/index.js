@@ -51,33 +51,22 @@ export function Glass({ style, children, intensity = 60, solid, pointerEvents })
 }
 
 /**
- * Glass that fades out softly: several thin layers of blur, each a little weaker, so there is no hard edge.
- * dir 'down' = strong at the top, fading downwards (under a header) · 'up' = strong at the bottom (behind the menu).
+ * An arrow (↗ or →) that nudges forward while its button is pressed.
+ * Use inside a Pressable's children function: {({ pressed }) => <GoArrow pressed={pressed} />}
  */
-export function SoftBlur({ height = 90, dir = 'up', style }) {
-  const bands = 6;
-  const h = height / bands;
-  const layers = Array.from({ length: bands }, (_, i) => {
-    const k = dir === 'up' ? i + 1 : bands - i; // 1 = weakest … bands = strongest
-    return { top: i * h, k };
-  });
-  if (Platform.OS === 'android') {
-    return (
-      <View pointerEvents="none" style={[{ height }, style]}>
-        {layers.map((l, i) => <View key={i} style={{ position: 'absolute', left: 0, right: 0, top: l.top, height: h + 1, backgroundColor: C.bg, opacity: (l.k / bands) * 0.85 }} />)}
-      </View>
-    );
-  }
+export function GoArrow({ pressed, name = 'arrow', size = 16, color, width = 2 }) {
+  const a = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.spring(a, { toValue: pressed ? 1 : 0, useNativeDriver: Platform.OS !== 'web', speed: 28, bounciness: pressed ? 4 : 10 }).start();
+  }, [pressed, a]);
+  const up = name === 'arrow'; // ↗ moves up and right; → moves right
   return (
-    <View pointerEvents="none" style={[{ height, overflow: 'hidden' }, style]}>
-      {layers.map((l, i) => (
-        <BlurView key={i} intensity={Math.round((l.k / bands) * 38)} tint={getScheme() === 'dark' ? 'dark' : 'light'} style={{ position: 'absolute', left: 0, right: 0, top: l.top, height: h + 1, backgroundColor: getScheme() === 'dark' ? `rgba(14,14,13,${(l.k / bands) * 0.25})` : `rgba(246,245,241,${(l.k / bands) * 0.25})` }} />
-      ))}
-    </View>
+    <Animated.View style={{ transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [0, 3] }) }, { translateY: a.interpolate({ inputRange: [0, 1], outputRange: [0, up ? -3 : 0] }) }, { scale: a.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] }) }] }}>
+      <Icon name={name} size={size} color={color || C.k} width={width} />
+    </Animated.View>
   );
 }
 
-/** Pill button. kind: 'y' yellow · 'dk' dark · 'o' outline · 'g' soft grey · 'link' text only */
 export const Button = memo(function Button({ title, onPress, kind = 'y', icon, iconRight, small, busy, disabled, style, full = true, color }) {
   const bg = { y: C.y, dk: C.dk, k: C.dk, o: C.card, g: C.soft, link: 'transparent', w: '#ffffff' }[kind];
   const fg = color || { y: C.yInk, dk: C.onDk, k: C.onDk, o: C.k, g: C.k, link: C.k, w: '#141414' }[kind];
@@ -96,17 +85,19 @@ export const Button = memo(function Button({ title, onPress, kind = 'y', icon, i
         style,
       ]}
     >
-      {busy ? (
-        <ActivityIndicator color={fg} />
-      ) : (
-        <>
-          {icon ? <Icon name={icon} size={small ? 17 : 19} color={fg} width={1.9} /> : null}
-          <T w="s" size={small ? 14 : 15.5} color={fg} lines={1} style={{ flexShrink: 1 }}>
-            {title}
-          </T>
-          {iconRight ? <Icon name={iconRight} size={small ? 16 : 18} color={fg} width={2} /> : null}
-        </>
-      )}
+      {({ pressed }) =>
+        busy ? (
+          <ActivityIndicator color={fg} />
+        ) : (
+          <>
+            {icon ? <Icon name={icon} size={small ? 17 : 19} color={fg} width={1.9} /> : null}
+            <T w="s" size={small ? 14 : 15.5} color={fg} lines={1} style={{ flexShrink: 1 }}>
+              {title}
+            </T>
+            {iconRight ? <GoArrow pressed={pressed} name={iconRight} size={small ? 16 : 18} color={fg} /> : null}
+          </>
+        )
+      }
     </Pressable>
   );
 });
@@ -218,10 +209,14 @@ export function Section({ title, sub, action, onAction, children, style, live })
         </View>
         {action ? (
           <Pressable onPress={onAction} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} accessibilityRole="button">
-            <T w="s" size={13.5} color={C.g}>
-              {action}
-            </T>
-            <Icon name="arrow" size={14} color={C.g} width={2} />
+            {({ pressed }) => (
+              <>
+                <T w="s" size={13.5} color={C.g}>
+                  {action}
+                </T>
+                <GoArrow pressed={pressed} size={14} color={C.g} />
+              </>
+            )}
           </Pressable>
         ) : null}
       </View>
@@ -443,6 +438,8 @@ export function BannerCard({ item, onPress, ratio = 16 / 9, style }) {
   if (item.type === 'banner' && item.img) {
     return (
       <Pressable onPress={tap} style={[{ aspectRatio: ratio, borderRadius: 20, overflow: 'hidden', backgroundColor: C.soft }, style]} accessibilityRole={item.link ? 'link' : 'image'} accessibilityLabel={item.title || 'Banner'}>
+        {({ pressed }) => (
+          <>
         <Image source={{ uri: item.img }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
         {item.showText && (item.title || item.text) ? (
           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, backgroundColor: 'rgba(0,0,0,.42)' }}>
@@ -450,7 +447,9 @@ export function BannerCard({ item, onPress, ratio = 16 / 9, style }) {
             {item.text ? <T size={13} color="#fff" lines={2}>{item.text}</T> : null}
           </View>
         ) : null}
-        {item.link ? <View style={[st0.center, st0.go, { backgroundColor: '#fff' }]}><Icon name="arrow" size={18} color="#141414" width={2} /></View> : null}
+        {item.link ? <View style={[st0.center, st0.go, { backgroundColor: '#fff' }]}><GoArrow pressed={pressed} size={18} color="#141414" /></View> : null}
+          </>
+        )}
       </Pressable>
     );
   }
@@ -458,6 +457,8 @@ export function BannerCard({ item, onPress, ratio = 16 / 9, style }) {
   const look = { yellow: [C.y, '#141414', 'rgba(20,20,20,.68)'], dark: ['#0a0a0a', '#fff', 'rgba(255,255,255,.72)'], light: ['#fff3a6', '#141414', 'rgba(20,20,20,.65)'], image: ['#0a0a0a', '#fff', 'rgba(255,255,255,.8)'] }[item.style] || [C.y, '#141414', 'rgba(20,20,20,.68)'];
   return (
     <Pressable onPress={tap} style={[{ aspectRatio: ratio, borderRadius: 20, overflow: 'hidden', backgroundColor: look[0], padding: 18, justifyContent: 'flex-end' }, style]} accessibilityRole={item.link ? 'link' : 'text'}>
+      {({ pressed }) => (
+        <>
       <View style={[st0.rings, { borderColor: item.style === 'dark' || item.style === 'image' ? 'rgba(255,221,0,.12)' : 'rgba(0,0,0,.05)' }]} />
       {item.style === 'image' && item.img ? (
         <>
@@ -479,8 +480,10 @@ export function BannerCard({ item, onPress, ratio = 16 / 9, style }) {
           <T w="s" size={13} color={item.style === 'yellow' ? '#fff' : '#141414'} lines={1}>{item.button}</T>
         </View>
       ) : item.link ? (
-        <View style={[st0.center, st0.go, { backgroundColor: '#fff' }]}><Icon name="arrow" size={18} color="#141414" width={2} /></View>
+        <View style={[st0.center, st0.go, { backgroundColor: '#fff' }]}><GoArrow pressed={pressed} size={18} color="#141414" /></View>
       ) : null}
+        </>
+      )}
     </Pressable>
   );
 }

@@ -1,4 +1,5 @@
 // Sign in / join (pop-up, and the last welcome screen): the logo and live ads on top, then the choices.
+import { useSheetScroll } from '../navigator';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
@@ -105,6 +106,7 @@ export function LoginBody({ width, mode, setMode, onDone, onBrowse }) {
 }
 
 export default function Login({ navigation, route }) {
+  const sheetScroll = useSheetScroll(); // at the top, dragging down closes the pop-up
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const W = Math.min(width, 560);
@@ -112,7 +114,7 @@ export default function Login({ navigation, route }) {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 30, paddingBottom: 40 + insets.bottom, width: W, alignSelf: 'center', paddingHorizontal: 22 }}>
+        <ScrollView {...sheetScroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 30, paddingBottom: 40 + insets.bottom, width: W, alignSelf: 'center', paddingHorizontal: 22 }}>
           <LoginBody width={W} mode={mode} setMode={setMode} onDone={() => navigation.goBack()} />
         </ScrollView>
       </KeyboardAvoidingView>

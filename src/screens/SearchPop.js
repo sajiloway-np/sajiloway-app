@@ -1,5 +1,6 @@
 // Search pop-up (from the search button in the header): results appear inside the pop-up while you type –
 // matching categories, places and ads. Tap an ad to open it; nothing jumps to another page.
+import { useSheetScroll } from '../navigator';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { C, getScheme } from '../theme';
@@ -13,6 +14,7 @@ import { AdCard, Chip, Icon, Skel, T } from '../ui';
 const POPULAR = ['Car', 'Flat', 'Scooter', 'iPhone', 'Land', 'Job'];
 
 export default function SearchPop({ navigation }) {
+  const sheetScroll = useSheetScroll(); // at the top, dragging down closes the pop-up
   const { width } = useWindowDimensions();
   const W = Math.min(width, 760);
   const cats = useCategories();
@@ -101,7 +103,7 @@ export default function SearchPop({ navigation }) {
         ) : null}
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 20, paddingBottom: 60 }}>
+      <ScrollView {...sheetScroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 20, paddingBottom: 60 }}>
         {!word && !cat ? (
           <>
             {recent.length ? (

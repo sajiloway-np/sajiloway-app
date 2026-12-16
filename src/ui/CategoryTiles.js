@@ -6,7 +6,7 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { C, getScheme, shadow } from '../theme';
 import { getLang, t } from '../i18n';
-import { Icon, T } from './index';
+import { GoArrow, Icon, T } from './index';
 
 function look(k) {
   const dark = getScheme() === 'dark';
@@ -23,12 +23,14 @@ export function Tile({ k, icon, name, desc, onPress, width, height, lg }) {
   const L = look(k);
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={name} style={({ pressed }) => [s.tile, { width, height, backgroundColor: L.bg }, L.border && { borderWidth: 1, borderColor: L.border }, shadow(), pressed && { transform: [{ scale: 0.98 }] }]}>
+      {({ pressed }) => (
+        <>
       {lg ? <View style={[s.rings, { borderColor: L.rings }]} /> : null}
       <View style={[s.box, { backgroundColor: L.box }]}>
         <Icon name={icon || 'grid'} size={22} color={L.ic} width={1.7} />
       </View>
       <View style={[s.go, { backgroundColor: L.go }]}>
-        <Icon name="arrow" size={15} color={L.ink} width={2} />
+        <GoArrow pressed={pressed} size={15} color={L.ink} />
       </View>
       <View style={{ marginTop: 'auto' }}>
         <T w="b" size={lg ? 17 : 15} color={L.ink} lines={2} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.3 }}>
@@ -40,6 +42,8 @@ export function Tile({ k, icon, name, desc, onPress, width, height, lg }) {
           </T>
         ) : null}
       </View>
+        </>
+      )}
     </Pressable>
   );
 }
