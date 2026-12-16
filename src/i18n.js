@@ -211,6 +211,8 @@ const NE = {
   "iPhone": "iPhone",
   "Land": "जग्गा",
   "Job": "जागिर",
+  "How SajiloWay works": "SajiloWay कसरी चल्छ",
+  "Watch a short video on buying and selling.": "किनबेच सम्बन्धी छोटो भिडियो हेर्नुहोस्।",
 };
 
 let LANG = 'en';

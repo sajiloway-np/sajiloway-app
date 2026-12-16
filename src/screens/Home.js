@@ -11,7 +11,7 @@ import { useData, fetchShared } from '../cache';
 import { useApp } from '../state';
 import { goTab } from '../nav';
 import { useNavigation } from '../navigator';
-import { follow } from '../links';
+import { follow, openWeb } from '../links';
 import { locate } from '../device';
 import { useCategories } from '../data';
 import { AdCard, AdPhoto, BannerCard, Button, Chip, Glass, Icon, IconButton, LOGO, Section, Skel, T, toast, useBottomGap } from '../ui';
@@ -157,13 +157,13 @@ function LiveStack({ ads, loading, width, onOpen }) {
             <Animated.View key={v} style={[s0.live, { width: cw, height: ch, opacity: op, transform: [{ perspective: 900 }, { translateX: tx }, { rotateY: ry }, { scale: sc }] }, shadow()]}>
               <Pressable disabled={!front} onPress={() => onOpen(ad)} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel={ad.t}>
                 <AdPhoto uri={ad.img} rk={'live' + ad.id} style={StyleSheet.absoluteFill} />
-                <LinearGradient colors={['rgba(0,0,0,.5)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,.7)']} locations={[0, 0.32, 0.55, 1]} style={StyleSheet.absoluteFill} />
+                <LinearGradient colors={['rgba(0,0,0,.68)', 'rgba(0,0,0,.3)', 'rgba(0,0,0,0)', 'rgba(0,0,0,.72)']} locations={[0, 0.3, 0.5, 1]} style={StyleSheet.absoluteFill} />
                 <View style={{ alignItems: 'center', paddingTop: 18, paddingHorizontal: 18 }}>
                   <Glass style={s0.place} intensity={30}>
                     <Icon name="pin" size={13} color="#141414" />
                     <T w="s" size={12.5} color="#141414" lines={1}>{ad.l || 'Nepal'}</T>
                   </Glass>
-                  <T w="b" size={22} color="#fff" center lines={2} style={{ marginTop: 8, letterSpacing: getLang() === 'ne' ? 0 : -0.5 }}>{ad.t}</T>
+                  <T w="b" size={22} color="#fff" center lines={2} style={[s0.liveTitle, { letterSpacing: getLang() === 'ne' ? 0 : -0.5 }]}>{ad.t}</T>
                 </View>
                 <View style={s0.liveFoot}>
                   <View style={{ flex: 1 }}>
@@ -293,7 +293,10 @@ export default function Home({ navigation }) {
   const open = (ad) => navigation.navigate('Ad', { id: ad.id, card: ad });
 
   const tops = (cats.list || []).filter((c) => !+c.parent);
-  const homeCats = tops.some((c) => c.home) ? tops.filter((c) => c.home) : tops;
+  // The website's "Show on homepage" categories (sent by the website since 1.9.58); otherwise the first main categories.
+  const siteCats = config && config.home && Array.isArray(config.home.cats) ? config.home.cats : [];
+  const homeCats = siteCats.length ? siteCats : tops.some((c) => c.home) ? tops.filter((c) => c.home) : tops;
+  const video = config && config.home && config.home.video && config.home.video.url ? config.home.video : null;
   const LC = useData('/listings', { cat: liveCat, per_page: 8, sort: 'new' }, { ttl: 60 * 1000, skip: !liveCat });
   const liveAds = liveCat ? (LC.data ? LC.data.items || [] : []) : latest ? latest.slice(0, 8) : [];
   const liveLoading = liveCat ? LC.loading : latest === null;
@@ -324,7 +327,7 @@ export default function Home({ navigation }) {
 
         <Section title={t('Explore SajiloWay')} sub={t("Find what you're looking for.")} action={t('See all')} onAction={() => navigation.navigate('Categories')}>
           <View style={{ paddingHorizontal: 18 }}>
-            {tops.length ? (
+            {homeCats.length ? (
               <CategoryTiles cats={homeCats} width={inner} onCat={(c) => goTab('listings', { cat: c.id, key: Date.now() })} onAll={() => navigation.navigate('Categories')} />
             ) : (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
@@ -352,10 +355,25 @@ export default function Home({ navigation }) {
               </Pressable>
             )}
             {cities.map((c, k) => (
-              <PlaceCard key={c.id} place={c} region={cats.locById && cats.locById[c.parent] ? cats.locById[c.parent].name : ''} index={k + 1} width={Math.min(168, W * 0.42)} onPress={() => goTab('listings', { loc: c.id, key: Date.now() })} />
+              <PlaceCard key={c.id} place={c} region={c.region || (cats.locById && cats.locById[c.parent] ? cats.locById[c.parent].name : '')} index={k + 1} width={Math.min(168, W * 0.42)} onPress={() => goTab('listings', { loc: c.id, key: Date.now() })} />
             ))}
           </ScrollView>
         </Section>
+
+        {video ? (
+          <View style={{ paddingHorizontal: 18, marginTop: 26 }}>
+            <Pressable onPress={() => openWeb(video.url)} style={({ pressed }) => [s0.video, shadow(), pressed && { transform: [{ scale: 0.985 }] }]} accessibilityRole="button" accessibilityLabel={t('How SajiloWay works')}>
+              <View style={s0.videoRing} />
+              <View style={s0.videoPlay}>
+                <Icon name="play" size={22} color="#141414" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <T w="b" size={17} color="#fff">{t('How SajiloWay works')}</T>
+                <T size={13} color="rgba(255,255,255,.72)" style={{ marginTop: 2 }}>{t('Watch a short video on buying and selling.')}</T>
+              </View>
+            </Pressable>
+          </View>
+        ) : null}
 
         {seller ? (
           <Section title={t('Seller of the Week')} sub={t('Community spotlight')}>
@@ -419,6 +437,10 @@ const s0 = StyleSheet.create({
   search: { marginHorizontal: 18, marginTop: 16, height: 60, borderRadius: 999, borderWidth: 1, flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 6, gap: 10 },
   sbtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   live: { position: 'absolute', borderRadius: 32, overflow: 'hidden', backgroundColor: '#222' },
+  liveTitle: { marginTop: 8, textShadowColor: 'rgba(0,0,0,.45)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 8 },
+  video: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18, borderRadius: 26, backgroundColor: '#141414', overflow: 'hidden' },
+  videoRing: { position: 'absolute', right: -40, top: -50, width: 170, height: 170, borderRadius: 85, borderWidth: 26, borderColor: 'rgba(255,221,0,.12)' },
+  videoPlay: { width: 54, height: 54, borderRadius: 27, backgroundColor: '#ffdd00', alignItems: 'center', justifyContent: 'center' },
   placeArt: { position: 'absolute', right: -24, top: -10 },
   placeFoot: { position: 'absolute', left: 8, right: 8, bottom: 8, borderRadius: 20, flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 6, paddingVertical: 8, gap: 8 },
   placeGo: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,.7)', alignItems: 'center', justifyContent: 'center' },
