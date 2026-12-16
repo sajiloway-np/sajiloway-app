@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -54,6 +54,15 @@ jobs:
           (cd /tmp/site && python3 -m http.server 8000 >/dev/null 2>&1 &)
           sleep 2
           node tools/check-preview.mjs
+      # Keep the check's screenshots in the project too (branch "preview-check"), so they can be looked at.
+      - name: Save check screenshots
+        continue-on-error: true
+        run: |
+          cd dist/check
+          git init -q && git checkout -q -b preview-check
+          git add -A && git -c user.name="SajiloWay check" -c user.email="sajiloway.np@gmail.com" commit -qm "Check for ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" preview-check
+          rm -rf .git
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
