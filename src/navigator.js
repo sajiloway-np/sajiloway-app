@@ -12,6 +12,7 @@ const RouteCtx = createContext(null);
 const ND = Platform.OS !== 'web';
 let CONTROLLER = null;
 let uid = 0;
+let LAST_TAB = null; // the open tab, kept when the look (light/dark) changes
 
 /** The current screen's navigation (inside any screen or its parts). */
 export function useNavigation() {
@@ -31,31 +32,48 @@ export const navRef = {
   goBack: () => CONTROLLER && CONTROLLER.goBack(),
 };
 
-/** A page sliding in from the right; swipe from the left edge (iPhone) to close. */
-function Card({ route, top, onClosed, children, goBack }) {
-  const W = Dimensions.get('window').width;
-  const x = useRef(new Animated.Value(route.instant ? 0 : W)).current;
+/**
+ * A page sliding in from the right (swipe from the left edge to go back on iPhone),
+ * or – for pop-ups (modal) – a card sliding up over a dimmed page (swipe down to close).
+ */
+function Card({ route, top, onClosed, children, goBack, modal, insetTop }) {
+  const D = Dimensions.get('window');
+  const far = modal ? D.height : D.width;
+  const x = useRef(new Animated.Value(route.instant ? 0 : far)).current;
   useEffect(() => {
-    if (!route.instant) Animated.timing(x, { toValue: 0, duration: 260, useNativeDriver: ND }).start();
+    if (!route.instant) Animated.timing(x, { toValue: 0, duration: modal ? 300 : 260, useNativeDriver: ND }).start();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (route.closing) Animated.timing(x, { toValue: W, duration: 220, useNativeDriver: ND }).start(() => onClosed(route.key));
+    if (route.closing) Animated.timing(x, { toValue: far, duration: 230, useNativeDriver: ND }).start(() => onClosed(route.key));
   }, [route.closing]); // eslint-disable-line react-hooks/exhaustive-deps
   const pan = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponder: (e, g) => g.dx > 8 && Math.abs(g.dy) < 20,
-        onPanResponderMove: (e, g) => x.setValue(Math.max(0, g.dx)),
+        onMoveShouldSetPanResponder: (e, g) => (modal ? g.dy > 8 && Math.abs(g.dx) < 24 : g.dx > 8 && Math.abs(g.dy) < 20),
+        onPanResponderMove: (e, g) => x.setValue(Math.max(0, modal ? g.dy : g.dx)),
         onPanResponderRelease: (e, g) => {
-          if (g.dx > W * 0.33 || g.vx > 0.6) goBack();
+          const d = modal ? g.dy : g.dx;
+          const v = modal ? g.vy : g.vx;
+          if (d > far * (modal ? 0.18 : 0.33) || v > 0.6) goBack();
           else Animated.spring(x, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start();
         },
         onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start(),
       }),
     [] // eslint-disable-line react-hooks/exhaustive-deps
   );
+  if (modal) {
+    return (
+      <View style={StyleSheet.absoluteFill} pointerEvents={top && !route.closing ? 'box-none' : 'none'}>
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: C.shade, opacity: x.interpolate({ inputRange: [0, far], outputRange: [1, 0] }) }]} />
+        <Animated.View style={[s.sheet, { top: insetTop + 8, backgroundColor: C.bg, transform: [{ translateY: x }] }]}>
+          {children}
+          {top ? <View style={s.grabZone} {...pan.panHandlers}><View style={[s.grab, { backgroundColor: 'rgba(255,255,255,.85)' }]} /></View> : null}
+        </Animated.View>
+      </View>
+    );
+  }
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, s.card, { transform: [{ translateX: x }] }]} pointerEvents={top && !route.closing ? 'auto' : 'none'}>
+    <Animated.View style={[StyleSheet.absoluteFill, s.card, { backgroundColor: C.bg, transform: [{ translateX: x }] }]} pointerEvents={top && !route.closing ? 'auto' : 'none'}>
       {children}
       {Platform.OS === 'ios' && top ? <View style={s.edge} {...pan.panHandlers} /> : null}
     </Animated.View>
@@ -67,8 +85,8 @@ function Card({ route, top, onClosed, children, goBack }) {
  * screens: { Name: { component, params } }         – pages that open on top
  * renderTabBar({ tabs, active, onPress })
  */
-export function Navigator({ tabs, screens, renderTabBar, onReady }) {
-  const first = tabs[0] ? tabs[0].key : 'home';
+export function Navigator({ tabs, screens, renderTabBar, onReady, insetTop = 0 }) {
+  const first = LAST_TAB && tabs.some((t) => t.key === LAST_TAB) ? LAST_TAB : tabs[0] ? tabs[0].key : 'home';
   const [active, setActive] = useState(first);
   const [mounted, setMounted] = useState(() => ({ [first]: true }));
   const [tabParams, setTabParams] = useState({});
@@ -76,6 +94,7 @@ export function Navigator({ tabs, screens, renderTabBar, onReady }) {
   const hist = useRef([first]);
   const st = useRef({});
   st.current = { active, stack, tabs };
+  LAST_TAB = active;
 
   // The dashboard can change the bar: if the open tab was removed, go to the first one.
   useEffect(() => {
@@ -187,7 +206,7 @@ export function Navigator({ tabs, screens, renderTabBar, onReady }) {
         const Comp = screens[r.name].component;
         const route = { key: r.key, name: r.name, params: r.params };
         return (
-          <Card key={r.key} route={r} top={r.key === topKey} onClosed={removeRoute} goBack={ctl.goBack}>
+          <Card key={r.key} route={r} top={r.key === topKey} onClosed={removeRoute} goBack={ctl.goBack} modal={!!screens[r.name].modal} insetTop={insetTop}>
             <RouteCtx.Provider value={{ navigation: ctl, route }}>
               <Comp navigation={ctl} route={route} />
             </RouteCtx.Provider>
@@ -199,6 +218,9 @@ export function Navigator({ tabs, screens, renderTabBar, onReady }) {
 }
 
 const s = StyleSheet.create({
-  card: { backgroundColor: C.bg, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: -4, height: 0 }, elevation: 8 },
+  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 32, borderTopRightRadius: 32, overflow: 'hidden' },
+  grabZone: { position: 'absolute', top: 0, left: 80, right: 80, height: 34, alignItems: 'center', paddingTop: 9 },
+  grab: { width: 42, height: 5, borderRadius: 3 },
+  card: { shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: -4, height: 0 }, elevation: 8 },
   edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 22 },
 });

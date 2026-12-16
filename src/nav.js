@@ -9,8 +9,10 @@ export function setTabKeys(keys) {
 }
 
 /** goTab('search', { cat: 4 }) */
+const ALIAS = { search: 'listings', account: 'settings' }; // older names → the new menu
 export function goTab(key, params) {
   if (!navRef.isReady()) return;
+  if (TAB_KEYS.indexOf(key) < 0 && ALIAS[key] && TAB_KEYS.indexOf(ALIAS[key]) > -1) key = ALIAS[key];
   if (TAB_KEYS.indexOf(key) > -1) navRef.navigate('tab_' + key, params);
   else navRef.navigate('S_' + key, Object.assign({ stacked: 1 }, params));
 }

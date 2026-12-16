@@ -1,0 +1,123 @@
+// Sign in / create account form, and the notification choices pop-up (used by Login, Settings, Onboarding).
+import React, { useEffect, useState } from 'react';
+import { Platform, Pressable, Switch, View } from 'react-native';
+import { C } from '../theme';
+import { t } from '../i18n';
+import { post } from '../api';
+import { useApp, TYPES } from '../state';
+import { SITE } from '../config';
+import { openWeb } from '../links';
+import { askNotifications, notifState, openSettings, testNotification } from '../device';
+import { Button, Icon, Input, T } from './index';
+import Sheet from './Sheet';
+
+const NOTIF_LABELS = {
+  chat: 'New messages',
+  my_ads: 'My ads (live, needs changes, expiring)',
+  comments: 'Comments on my ads',
+  saved: 'Saved ads (price drops, sold)',
+  near: 'New ads near me (once a day)',
+  news: 'Offers & news',
+};
+
+export function SignInForm({ onDone, startMode = 'in', onMode }) {
+  const app = useApp();
+  const [mode, setModeState] = useState(startMode);
+  const [v, setV] = useState({ login: '', password: '', name: '', email: '', phone: '', terms: false });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const set = (k) => (x) => setV({ ...v, [k]: x });
+  const setMode = (m) => {
+    setErr('');
+    setModeState(m);
+    onMode && onMode(m);
+  };
+
+  const go = async () => {
+    setErr('');
+    setBusy(true);
+    try {
+      const base = { device_id: app.deviceId(), platform: Platform.OS === 'ios' ? 'ios' : 'android' };
+      const r =
+        mode === 'in'
+          ? await post('/app/signin', { ...base, login: v.login.trim(), password: v.password })
+          : await post('/app/signup', { ...base, name: v.name.trim(), email: v.email.trim(), phone: v.phone.trim(), password: v.password, terms: v.terms ? 1 : 0 });
+      await app.signedIn(r.token, r.me);
+      onDone && onDone();
+    } catch (e) {
+      setErr(e.message);
+    }
+    setBusy(false);
+  };
+
+  return (
+    <View>
+      {mode === 'in' ? (
+        <>
+          <Input icon="user" placeholder={t('Email or phone')} value={v.login} onChangeText={set('login')} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="username" autoComplete="username" />
+          <Input icon="shield" placeholder={t('Password')} value={v.password} onChangeText={set('password')} secureTextEntry textContentType="password" autoComplete="password" style={{ marginTop: 10 }} onSubmitEditing={go} returnKeyType="go" />
+          <Pressable onPress={() => openWeb(SITE + '/signin/?action=lostpassword')} hitSlop={8} style={{ alignSelf: 'flex-end', marginTop: 10 }}>
+            <T w="s" size={13.5} color={C.g}>{t('Forgot password?')}</T>
+          </Pressable>
+        </>
+      ) : (
+        <>
+          <Input icon="user" placeholder={t('Full name')} value={v.name} onChangeText={set('name')} textContentType="name" autoComplete="name" />
+          <Input icon="doc" placeholder={t('Email')} value={v.email} onChangeText={set('email')} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress" autoComplete="email" style={{ marginTop: 10 }} />
+          <Input icon="call" placeholder={t('Phone')} value={v.phone} onChangeText={set('phone')} keyboardType="phone-pad" textContentType="telephoneNumber" autoComplete="tel" style={{ marginTop: 10 }} />
+          <Input icon="shield" placeholder={t('Password (at least 8 characters)')} value={v.password} onChangeText={set('password')} secureTextEntry textContentType="newPassword" autoComplete="new-password" style={{ marginTop: 10 }} />
+          <Pressable onPress={() => setV({ ...v, terms: !v.terms })} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 }} accessibilityRole="checkbox" accessibilityState={{ checked: v.terms }}>
+            <View style={[{ width: 24, height: 24, borderRadius: 7, borderWidth: 2, borderColor: C.line2, alignItems: 'center', justifyContent: 'center' }, v.terms && { backgroundColor: C.dk, borderColor: C.dk }]}>{v.terms ? <Icon name="check" size={15} color="#fff" width={2.4} /> : null}</View>
+            <T size={13.5} style={{ flex: 1 }}>
+              {t('I accept the terms and privacy policy')}{' '}
+              <T size={13.5} w="s" style={{ textDecorationLine: 'underline' }} onPress={() => openWeb(SITE + '/terms-of-service/')}>↗</T>
+            </T>
+          </Pressable>
+        </>
+      )}
+      {err ? (
+        <View style={{ marginTop: 12, backgroundColor: C.scheme === 'dark' ? '#3a1d1e' : '#fdecea', borderRadius: 14, padding: 12 }}>
+          <T w="m" size={13.5} color={C.red}>{err}</T>
+        </View>
+      ) : null}
+      <Button kind="dk" title={mode === 'in' ? t('Sign in') : t('Create account')} busy={busy} onPress={go} style={{ marginTop: 16 }} />
+      <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, marginTop: 14, flexWrap: 'wrap' }}>
+        <T size={14} color={C.g}>{mode === 'in' ? t('New to SajiloWay?') : t('Already have an account?')}</T>
+        <Pressable onPress={() => setMode(mode === 'in' ? 'up' : 'in')} hitSlop={8}>
+          <T w="s" size={14} style={{ textDecorationLine: 'underline' }}>{mode === 'in' ? t('Create account') : t('Sign in')}</T>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+/** Which notifications this phone gets (saved on the website for this phone). */
+export function NotifSheet({ open, onClose }) {
+  const { notif, setNotifPrefs } = useApp();
+  const [state, setState] = useState('');
+  useEffect(() => {
+    if (open) notifState().then(setState);
+  }, [open]);
+  return (
+    <Sheet open={open} onClose={onClose} title={t('Notifications')}>
+      <T size={14} color={C.g} center style={{ marginBottom: 6 }}>{t('Choose what this phone should tell you about.')}</T>
+      {state === 'denied' ? (
+        <View style={{ backgroundColor: C.ySoft, borderRadius: 18, padding: 14, marginVertical: 8 }}>
+          <T size={13.5}>{t('Notifications are off for this app. Turn them on in your phone settings.')}</T>
+          <Button small kind="dk" title={t('Open settings')} onPress={openSettings} full={false} style={{ marginTop: 10 }} />
+        </View>
+      ) : state === 'prompt' ? (
+        <Button small icon="bell" title={t('Turn on notifications')} onPress={async () => setState(await askNotifications())} style={{ marginVertical: 8 }} />
+      ) : null}
+      {TYPES.map((k) => (
+        <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, borderBottomWidth: 1, borderBottomColor: C.line }}>
+          <T w="m" style={{ flex: 1 }}>{t(NOTIF_LABELS[k])}</T>
+          <Switch value={!!notif[k]} onValueChange={(x) => setNotifPrefs({ ...notif, [k]: x })} trackColor={{ true: '#ffdd00', false: C.line2 }} thumbColor={Platform.OS === 'android' ? '#fff' : undefined} ios_backgroundColor={C.line2} />
+        </View>
+      ))}
+      {state === 'granted' ? (
+        <Button small kind="o" icon="bell" title={t('Send me a test')} full={false} style={{ marginTop: 14, alignSelf: 'center' }} onPress={() => testNotification('SajiloWay', t('This is how SajiloWay notifications look.'))} />
+      ) : null}
+    </Sheet>
+  );
+}

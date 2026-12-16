@@ -1,13 +1,13 @@
 // Parts that move into the app in the next updates (post an ad, chat, map, my ads):
-// a clear screen with a button that opens the same page of the website inside the app.
+// a clear page with a button that opens the same page of the website inside the app.
 import React from 'react';
 import { ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from '../theme';
-import { t } from '../i18n';
+import { getLang, t } from '../i18n';
 import { SITE } from '../config';
 import { openWeb } from '../links';
-import { Button, Card, Icon, T , StackBack } from '../ui';
+import { Button, Icon, StackBack, T, useBottomGap } from '../ui';
+import TopBar, { useTopGap } from '../ui/TopBar';
 
 const PAGES = {
   post: { icon: 'plus', title: 'Post an ad', text: 'Sell anything in minutes – it is free.', path: '/account/#post' },
@@ -17,21 +17,27 @@ const PAGES = {
 };
 
 export default function WebTab({ route, navigation }) {
-  const insets = useSafeAreaInsets();
+  const top = useTopGap(8);
+  const bottom = useBottomGap(10);
   const p = PAGES[(route.params && route.params.page) || 'post'] || PAGES.post;
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 18, paddingBottom: 120, width: '100%', maxWidth: 640, alignSelf: 'center' }}>
-      <StackBack route={route} navigation={navigation} />
-      <T w="b" size={26} style={{ marginBottom: 14 }}>{t(p.title)}</T>
-      <Card style={{ alignItems: 'center', paddingVertical: 34 }}>
-        <View style={{ width: 78, height: 78, borderRadius: 39, backgroundColor: C.y, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name={p.icon} size={34} width={1.8} />
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: top, paddingHorizontal: 18, paddingBottom: bottom, width: '100%', maxWidth: 640, alignSelf: 'center' }}>
+        <StackBack route={route} navigation={navigation} />
+        <View style={{ backgroundColor: '#0a0a0a', borderRadius: 30, padding: 24, alignItems: 'center', overflow: 'hidden' }}>
+          <View style={{ position: 'absolute', right: -60, top: -60, width: 200, height: 200, borderRadius: 100, borderWidth: 30, borderColor: 'rgba(255,221,0,.08)' }} />
+          <View style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: '#ffdd00', alignItems: 'center', justifyContent: 'center', marginTop: 8 }}>
+            <Icon name={p.icon} size={36} color="#141414" width={1.9} />
+          </View>
+          <T w="b" size={24} color="#fff" center style={{ marginTop: 18 }}>{t(p.title)}</T>
+          <T size={14.5} color="rgba(255,255,255,.72)" center style={{ marginTop: 6, maxWidth: 300 }}>{t(p.text)}</T>
+          <Button title={t('Open on the website')} iconRight="arrow" onPress={() => openWeb(SITE + p.path)} style={{ marginTop: 22, alignSelf: 'stretch' }} />
         </View>
-        <T w="b" size={19} center style={{ marginTop: 16 }}>{t(p.title)}</T>
-        <T size={14.5} color={C.g} center style={{ marginTop: 6, maxWidth: 300 }}>{t(p.text)}</T>
-        <Button title={t('Open on the website')} icon="next" onPress={() => openWeb(SITE + p.path)} style={{ marginTop: 20, alignSelf: 'stretch' }} />
-        <T size={12.5} color={C.g2} center style={{ marginTop: 12, maxWidth: 300 }}>{t('Opens on the website for now – it moves into the app in the next updates.')}</T>
-      </Card>
-    </ScrollView>
+        <T size={12.5} color={C.g2} center style={{ marginTop: 14, paddingHorizontal: 20 }}>{t('Opens on the website for now – it moves into the app in the next updates.')}</T>
+      </ScrollView>
+      <TopBar>
+        <T w="b" size={22} style={{ flex: 1, letterSpacing: getLang() === 'ne' ? 0 : -0.5 }}>{t(p.title)}</T>
+      </TopBar>
+    </View>
   );
 }

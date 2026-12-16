@@ -1,21 +1,24 @@
-// Shared building blocks in the SajiloWay style.
+// Shared building blocks in the SajiloWay style (light and dark).
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
+import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { C, F, R, shadow } from '../theme';
+import { C, F, R, shadow, themed, getScheme } from '../theme';
 import { getLang, t } from '../i18n';
 import Icon from './Icon';
 
 export { Icon };
 
 const DEVANAGARI = /[ऀ-ॿ]/;
+const ND = Platform.OS !== 'web';
+export const LOGO = require('../../assets/logo.png');
 
 /** Text in Inter; Nepali text uses the phone's Devanagari font, with room for the marks above and below. */
-export function T({ w = 'r', size = 15, color = C.k, style, children, lines, center, ...rest }) {
+export function T({ w = 'r', size = 15, color, style, children, lines, center, ...rest }) {
   const ne = typeof children === 'string' ? DEVANAGARI.test(children) : getLang() === 'ne';
   const s = [
-    { fontFamily: ne ? undefined : F[w], fontWeight: ne ? { r: '400', m: '500', s: '600', b: '700' }[w] : undefined, fontSize: size, color, lineHeight: Math.round(size * (ne ? 1.55 : 1.35)) },
+    { fontFamily: ne ? undefined : F[w], fontWeight: ne ? { r: '400', m: '500', s: '600', b: '700' }[w] : undefined, fontSize: size, color: color || C.k, lineHeight: Math.round(size * (ne ? 1.55 : 1.32)) },
     center && { textAlign: 'center' },
     style,
   ];
@@ -26,10 +29,26 @@ export function T({ w = 'r', size = 15, color = C.k, style, children, lines, cen
   );
 }
 
-/** Pill button. kind: 'y' (yellow) | 'k' (dark) | 'o' (outline) | 'g' (soft grey) | 'link' */
-export const Button = memo(function Button({ title, onPress, kind = 'y', icon, small, busy, disabled, style, full = true, color }) {
-  const bg = { y: C.y, k: C.k, o: C.card, g: C.soft, link: 'transparent' }[kind];
-  const fg = color || { y: C.k, k: '#fff', o: C.k, g: C.k, link: C.k }[kind];
+/** Frosted glass (header, menu, buttons over photos). Android: a soft see-through colour. */
+export function Glass({ style, children, intensity = 60, solid, pointerEvents }) {
+  if (Platform.OS === 'android' || solid) {
+    return (
+      <View pointerEvents={pointerEvents} style={[{ backgroundColor: C.glassSolid }, style]}>
+        {children}
+      </View>
+    );
+  }
+  return (
+    <BlurView pointerEvents={pointerEvents} intensity={intensity} tint={getScheme() === 'dark' ? 'dark' : 'light'} style={[{ overflow: 'hidden', backgroundColor: C.glass }, style]}>
+      {children}
+    </BlurView>
+  );
+}
+
+/** Pill button. kind: 'y' yellow · 'dk' dark · 'o' outline · 'g' soft grey · 'link' text only */
+export const Button = memo(function Button({ title, onPress, kind = 'y', icon, iconRight, small, busy, disabled, style, full = true, color }) {
+  const bg = { y: C.y, dk: C.dk, k: C.dk, o: C.card, g: C.soft, link: 'transparent', w: '#ffffff' }[kind];
+  const fg = color || { y: C.yInk, dk: C.onDk, k: C.onDk, o: C.k, g: C.k, link: C.k, w: '#141414' }[kind];
   return (
     <Pressable
       accessibilityRole="button"
@@ -37,11 +56,11 @@ export const Button = memo(function Button({ title, onPress, kind = 'y', icon, s
       disabled={disabled || busy}
       onPress={onPress}
       style={({ pressed }) => [
-        st.btn,
+        st0.btn,
         { backgroundColor: bg, height: small ? 40 : 52, paddingHorizontal: small ? 16 : 22, alignSelf: full ? 'stretch' : 'flex-start' },
         kind === 'o' && { borderWidth: 1.5, borderColor: C.line2 },
         (disabled || busy) && { opacity: 0.55 },
-        pressed && { transform: [{ scale: 0.98 }], opacity: 0.9 },
+        pressed && { transform: [{ scale: 0.97 }], opacity: 0.92 },
         style,
       ]}
     >
@@ -49,63 +68,88 @@ export const Button = memo(function Button({ title, onPress, kind = 'y', icon, s
         <ActivityIndicator color={fg} />
       ) : (
         <>
-          {icon ? <Icon name={icon} size={small ? 17 : 20} color={fg} width={1.9} /> : null}
+          {icon ? <Icon name={icon} size={small ? 17 : 19} color={fg} width={1.9} /> : null}
           <T w="s" size={small ? 14 : 15.5} color={fg} lines={1} style={{ flexShrink: 1 }}>
             {title}
           </T>
+          {iconRight ? <Icon name={iconRight} size={small ? 16 : 18} color={fg} width={2} /> : null}
         </>
       )}
     </Pressable>
   );
 });
 
-/** Round icon button (back, share, heart …). */
-export function IconButton({ name, onPress, size = 42, color = C.k, bg = C.card, label, fill, border = true, style }) {
+/** Round icon button (back, share, heart …). bg: 'card' | 'soft' | 'glass' | 'dk' | 'y' | colour */
+export function IconButton({ name, onPress, size = 42, color, bg = 'card', label, fill, border, style, width = 1.8 }) {
+  const glass = bg === 'glass';
+  const bgc = { card: C.card, soft: C.soft, dk: C.dk, y: C.y, glass: 'transparent' }[bg] || bg;
+  const fg = color || (bg === 'dk' ? C.onDk : bg === 'y' ? C.yInk : C.k);
+  const inner = <Icon name={name} size={size * 0.46} color={fg} fill={fill} width={width} />;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label || name}
-      onPress={onPress}
-      hitSlop={6}
-      style={({ pressed }) => [
-        { width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' },
-        border && { borderWidth: 1, borderColor: C.line },
-        pressed && { opacity: 0.7 },
-        style,
-      ]}
-    >
-      <Icon name={name} size={size * 0.48} color={color} fill={fill} width={1.8} />
+    <Pressable accessibilityRole="button" accessibilityLabel={label || name} onPress={onPress} hitSlop={6} style={({ pressed }) => [{ width: size, height: size, borderRadius: size / 2 }, pressed && { opacity: 0.7, transform: [{ scale: 0.95 }] }, style]}>
+      {glass ? (
+        <Glass style={[st0.center, { width: size, height: size, borderRadius: size / 2 }]}>{inner}</Glass>
+      ) : (
+        <View style={[st0.center, { width: size, height: size, borderRadius: size / 2, backgroundColor: bgc }, (border || bg === 'card') && { borderWidth: 1, borderColor: C.line }]}>{inner}</View>
+      )}
     </Pressable>
   );
 }
 
-/** Small pill choice (filters, sort, categories). */
-export function Chip({ label, on, onPress, icon, onClear, style }) {
+/** The round dark ✕ that closes pop-ups. */
+export function CloseX({ onPress, size = 56, style }) {
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected: !!on }}
-      style={({ pressed }) => [st.chip, on && { backgroundColor: C.k, borderColor: C.k }, pressed && { opacity: 0.8 }, style]}
-    >
-      {icon ? <Icon name={icon} size={16} color={on ? '#fff' : C.k} width={1.8} /> : null}
-      <T w="m" size={13.5} color={on ? '#fff' : C.k} lines={1} style={{ maxWidth: 190 }}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t('Close')} hitSlop={8} style={({ pressed }) => [st0.center, { width: size, height: size, borderRadius: size / 2, backgroundColor: C.dk }, shadow(), pressed && { transform: [{ scale: 0.94 }] }, style]}>
+      <Icon name="close" size={size * 0.38} color={C.onDk} width={2.2} />
+    </Pressable>
+  );
+}
+
+/** Small pill choice (filters, sort, places). */
+export function Chip({ label, on, onPress, icon, onClear, style, kind }) {
+  const s = st();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: !!on }} style={({ pressed }) => [s.chip, on && { backgroundColor: C.dk, borderColor: C.dk }, kind === 'soft' && !on && { backgroundColor: C.soft, borderColor: C.soft }, pressed && { opacity: 0.8 }, style]}>
+      {icon ? <Icon name={icon} size={16} color={on ? C.onDk : C.k} width={1.8} /> : null}
+      <T w="m" size={13.5} color={on ? C.onDk : C.k} lines={1} style={{ maxWidth: 200 }}>
         {label}
       </T>
-      {onClear && on ? <Icon name="close" size={14} color="#fff" width={2} /> : null}
+      {onClear && on ? <Icon name="close" size={14} color={C.onDk} width={2} /> : null}
     </Pressable>
+  );
+}
+
+/** Choose one of a few (Light / Dark / Auto, English / नेपाली). */
+export function Segmented({ items, value, onChange, style }) {
+  return (
+    <View style={[{ flexDirection: 'row', backgroundColor: C.soft, borderRadius: R.pill, padding: 4, gap: 4 }, style]} accessibilityRole="radiogroup">
+      {items.map((it) => {
+        const on = it.value === value;
+        return (
+          <Pressable key={it.value} onPress={() => onChange(it.value)} accessibilityRole="radio" accessibilityState={{ checked: on }} style={[st0.center, { flex: 1, flexDirection: 'row', gap: 6, height: 38, borderRadius: R.pill, paddingHorizontal: 10 }, on && [{ backgroundColor: C.card }, shadow()]]}>
+            {it.icon ? <Icon name={it.icon} size={16} color={on ? C.k : C.g} width={1.9} /> : null}
+            <T w={on ? 's' : 'm'} size={13} color={on ? C.k : C.g} lines={1}>
+              {it.label}
+            </T>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
 export function Input({ icon, style, inputStyle, right, inputRef, ...rest }) {
+  const s = st();
   const [focus, setFocus] = useState(false);
   return (
-    <View style={[st.input, focus && { borderColor: C.k }, style]}>
+    <View style={[s.input, focus && { borderColor: C.k }, style]}>
       {icon ? <Icon name={icon} size={19} color={C.g} /> : null}
       <TextInput
         ref={inputRef}
         placeholderTextColor={C.g3}
-        style={[st.inputText, Platform.OS === 'web' && { outlineStyle: 'none' }, inputStyle]}
+        keyboardAppearance={getScheme()}
+        selectionColor={C.k}
+        style={[s.inputText, Platform.OS === 'web' && { outlineStyle: 'none' }, inputStyle]}
         onFocus={() => setFocus(true)}
         onBlur={() => setFocus(false)}
         {...rest}
@@ -116,21 +160,35 @@ export function Input({ icon, style, inputStyle, right, inputRef, ...rest }) {
 }
 
 export function Card({ style, children, pad = 18 }) {
-  return <View style={[st.card, { padding: pad }, style]}>{children}</View>;
+  const s = st();
+  return <View style={[s.card, { padding: pad }, style]}>{children}</View>;
 }
 
-export function Section({ title, action, onAction, children, style }) {
+/** Section title with "See all ↗". */
+export function Section({ title, sub, action, onAction, children, style, live }) {
+  const s = st();
   return (
-    <View style={[{ marginTop: 26 }, style]}>
-      <View style={st.secHead}>
-        <T w="b" size={19} style={{ flex: 1 }}>
-          {title}
-        </T>
+    <View style={[{ marginTop: 30 }, style]}>
+      <View style={s.secHead}>
+        <View style={{ flex: 1 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            {live ? <LiveDot /> : null}
+            <T w="b" size={20} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.4 }}>
+              {title}
+            </T>
+          </View>
+          {sub ? (
+            <T size={13} color={C.g} style={{ marginTop: 2 }}>
+              {sub}
+            </T>
+          ) : null}
+        </View>
         {action ? (
-          <Pressable onPress={onAction} hitSlop={8}>
-            <T w="s" size={14} color={C.g}>
+          <Pressable onPress={onAction} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} accessibilityRole="button">
+            <T w="s" size={13.5} color={C.g}>
               {action}
             </T>
+            <Icon name="arrow" size={14} color={C.g} width={2} />
           </Pressable>
         ) : null}
       </View>
@@ -139,16 +197,27 @@ export function Section({ title, action, onAction, children, style }) {
   );
 }
 
+/** A small red "live" dot that gently pulses. */
+export function LiveDot() {
+  const a = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(Animated.timing(a, { toValue: 1, duration: 1400, useNativeDriver: ND }));
+    loop.start();
+    return () => loop.stop();
+  }, [a]);
+  return (
+    <View style={{ width: 10, height: 10, alignItems: 'center', justifyContent: 'center' }}>
+      <Animated.View style={{ position: 'absolute', width: 10, height: 10, borderRadius: 5, backgroundColor: C.red, opacity: a.interpolate({ inputRange: [0, 1], outputRange: [0.5, 0] }), transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [1, 2.4] }) }] }} />
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.red }} />
+    </View>
+  );
+}
+
 /** Grey shimmering placeholder while loading. */
 export function Skel({ w = '100%', h = 14, r = 8, style }) {
   const a = useRef(new Animated.Value(0.5)).current;
   useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(a, { toValue: 1, duration: 650, useNativeDriver: Platform.OS !== 'web' }),
-        Animated.timing(a, { toValue: 0.5, duration: 650, useNativeDriver: Platform.OS !== 'web' }),
-      ])
-    );
+    const loop = Animated.loop(Animated.sequence([Animated.timing(a, { toValue: 1, duration: 650, useNativeDriver: ND }), Animated.timing(a, { toValue: 0.5, duration: 650, useNativeDriver: ND })]));
     loop.start();
     return () => loop.stop();
   }, [a]);
@@ -156,13 +225,14 @@ export function Skel({ w = '100%', h = 14, r = 8, style }) {
 }
 
 export function CardSkel({ width }) {
+  const s = st();
   return (
-    <View style={[st.ad, { width }]}>
-      <Skel h={width * 0.75} r={0} />
+    <View style={[s.ad, { width }]}>
+      <Skel h={width * 0.78} r={0} />
       <View style={{ padding: 12, gap: 8 }}>
+        <Skel w="40%" h={10} />
         <Skel w="85%" />
-        <Skel w="55%" h={16} />
-        <Skel w="40%" h={11} />
+        <Skel w="55%" h={12} />
       </View>
     </View>
   );
@@ -172,8 +242,8 @@ export function CardSkel({ width }) {
 export function Empty({ icon = 'search', title, text, button, onPress, style }) {
   return (
     <View style={[{ alignItems: 'center', paddingVertical: 48, paddingHorizontal: 28 }, style]}>
-      <View style={st.emptyIc}>
-        <Icon name={icon} size={30} color={C.k} />
+      <View style={[st0.center, { width: 72, height: 72, borderRadius: 36, backgroundColor: C.y }]}>
+        <Icon name={icon} size={30} color={C.yInk} />
       </View>
       <T w="b" size={18} center style={{ marginTop: 16 }}>
         {title}
@@ -190,107 +260,166 @@ export function Empty({ icon = 'search', title, text, button, onPress, style }) 
 
 export function Loading({ style }) {
   return (
-    <View style={[{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40 }, style]}>
+    <View style={[{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40, backgroundColor: C.bg }, style]}>
       <ActivityIndicator color={C.k} />
     </View>
   );
 }
 
-/** One ad in a grid (same card as the website). */
-export const AdCard = memo(function AdCard({ ad, width, onPress, saved, onSave }) {
-  const sold = !!ad.so;
+/** Photo of an ad, or the soft-yellow SajiloWay placeholder (like the website) when it has none. */
+export function AdPhoto({ uri, style, rk }) {
+  if (uri) return <Image source={{ uri }} style={[{ backgroundColor: C.soft }, style]} contentFit="cover" transition={150} recyclingKey={rk} />;
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [st.ad, { width }, pressed && { opacity: 0.92 }]} accessibilityRole="button" accessibilityLabel={ad.t}>
-      <View>
-        {ad.img ? (
-          <Image source={{ uri: ad.img }} style={{ width: '100%', aspectRatio: 4 / 3, backgroundColor: C.soft }} contentFit="cover" transition={150} recyclingKey={String(ad.id)} />
-        ) : (
-          <View style={{ width: '100%', aspectRatio: 4 / 3, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="camera" size={30} color={C.g3} />
+    <View style={[st0.center, { backgroundColor: C.ySoft }, style]}>
+      <Image source={LOGO} style={{ width: '34%', aspectRatio: 1, opacity: 0.9 }} contentFit="contain" />
+    </View>
+  );
+}
+
+function Heart({ saved, onSave }) {
+  return (
+    <Pressable onPress={onSave} hitSlop={8} style={[st0.center, st0.heart, { backgroundColor: C.card }, shadow()]} accessibilityRole="button" accessibilityLabel={t('Save')} accessibilityState={{ selected: !!saved }}>
+      <Icon name="heart" size={17} color={saved ? C.red : C.k} fill={saved} width={1.9} />
+    </Pressable>
+  );
+}
+
+/**
+ * One ad, like the website's cards.
+ * look: 'grid' (2 columns) · 'list' (photo left) · 'mini' (New on SajiloWay 3×2)
+ */
+export const AdCard = memo(function AdCard({ ad, width, onPress, saved, onSave, look = 'grid' }) {
+  const s = st();
+  const sold = !!ad.so;
+  const many = ad.ims && ad.ims.length > 1;
+  const badges = (
+    <>
+      {ad.f ? (
+        <View style={[s.badge, { backgroundColor: C.y }]}>
+          <Icon name="star" size={11} color={C.yInk} fill width={1.4} />
+        </View>
+      ) : null}
+      {sold ? (
+        <View style={[s.badge, { backgroundColor: C.dk, left: ad.f ? 36 : 8 }]}>
+          <T w="s" size={10.5} color={C.onDk}>{t('Sold')}</T>
+        </View>
+      ) : null}
+    </>
+  );
+  const price = (size) => (
+    <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+      <T w="b" size={size} lines={1} style={{ flexShrink: 1 }}>{ad.pf || ad.p}</T>
+      {ad.pu ? <T size={11.5} color={C.g} lines={1}>{' ' + ad.pu}</T> : null}
+    </View>
+  );
+
+  if (look === 'mini') {
+    return (
+      <Pressable onPress={onPress} style={({ pressed }) => [{ width }, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel={ad.t}>
+        <View style={{ borderRadius: 16, overflow: 'hidden' }}>
+          <AdPhoto uri={ad.img} rk={String(ad.id)} style={{ width: '100%', aspectRatio: 1 }} />
+          {badges}
+        </View>
+        <View style={{ marginTop: 6 }}>{price(13)}</View>
+        <T size={11.5} color={C.g} lines={1}>{ad.t}</T>
+      </Pressable>
+    );
+  }
+
+  if (look === 'list') {
+    return (
+      <Pressable onPress={onPress} style={({ pressed }) => [s.ad, { width, flexDirection: 'row', padding: 8, gap: 12 }, pressed && { opacity: 0.92 }]} accessibilityRole="button" accessibilityLabel={ad.t}>
+        <View style={{ width: 118, borderRadius: 14, overflow: 'hidden' }}>
+          <AdPhoto uri={ad.img} rk={String(ad.id)} style={{ width: 118, height: 118 }} />
+          {badges}
+        </View>
+        <View style={{ flex: 1, paddingVertical: 4, paddingRight: 34 }}>
+          {ad.cn ? <T w="b" size={10.5} color={C.g2} lines={1} style={s.cat}>{ad.cn}</T> : null}
+          <T w="s" size={14} lines={2} style={{ marginTop: 2 }}>{ad.t}</T>
+          {ad.s ? <T size={12} color={C.g} lines={1} style={{ marginTop: 2 }}>{ad.s}</T> : null}
+          <View style={{ marginTop: 'auto' }}>{price(15)}</View>
+          <View style={s.where}>
+            <Icon name="pin" size={12} color={C.g2} />
+            <T size={11.5} color={C.g2} lines={1} style={{ flexShrink: 1 }}>{[ad.l, ad.w].filter(Boolean).join(' · ')}</T>
           </View>
-        )}
-        {ad.f ? (
-          <View style={[st.badge, { backgroundColor: C.y }]}>
-            <T w="s" size={11}>★</T>
-          </View>
-        ) : null}
-        {sold ? (
-          <View style={[st.badge, { backgroundColor: C.k, left: ad.f ? 38 : 8 }]}>
-            <T w="s" size={11} color="#fff">{t('Sold')}</T>
-          </View>
-        ) : null}
-        {onSave ? (
-          <Pressable onPress={onSave} hitSlop={8} style={st.heart} accessibilityRole="button" accessibilityLabel={t('Save')} accessibilityState={{ selected: !!saved }}>
-            <Icon name="heart" size={18} color={saved ? C.red : C.k} fill={saved} width={1.8} />
-          </Pressable>
-        ) : null}
-      </View>
-      <View style={{ padding: 11, paddingTop: 9 }}>
-        <T w="m" size={13.5} lines={2} style={{ minHeight: 36 }}>
-          {ad.t}
-        </T>
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', marginTop: 4, flexWrap: 'nowrap' }}>
-          <T w="b" size={15} lines={1} style={{ flexShrink: 1 }}>
-            {ad.pf || ad.p}
-          </T>
-          {ad.pu ? (
-            <T size={12} color={C.g} lines={1}>
-              {' ' + ad.pu}
-            </T>
+        </View>
+        {onSave ? <View style={{ position: 'absolute', top: 10, right: 10 }}><Heart saved={saved} onSave={onSave} /></View> : null}
+      </Pressable>
+    );
+  }
+
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [s.ad, { width }, pressed && { opacity: 0.92, transform: [{ scale: 0.99 }] }]} accessibilityRole="button" accessibilityLabel={ad.t}>
+      <View style={{ padding: 6, paddingBottom: 0 }}>
+        <View style={{ borderRadius: 15, overflow: 'hidden' }}>
+          <AdPhoto uri={ad.img} rk={String(ad.id)} style={{ width: '100%', aspectRatio: 1.08 }} />
+          {badges}
+          {many ? (
+            <View style={s.dots}>
+              {ad.ims.slice(0, 4).map((_, k) => <View key={k} style={[s.dot, k === 0 && { width: 12, backgroundColor: '#fff' }]} />)}
+            </View>
           ) : null}
         </View>
-        <T size={11.5} color={C.g2} lines={1} style={{ marginTop: 3 }}>
-          {[ad.l, ad.w].filter(Boolean).join(' · ')}
-        </T>
+        {onSave ? <View style={{ position: 'absolute', top: 14, right: 14 }}><Heart saved={saved} onSave={onSave} /></View> : null}
+      </View>
+      <View style={{ padding: 11, paddingTop: 9 }}>
+        {ad.cn ? <T w="b" size={10.5} color={C.g2} lines={1} style={s.cat}>{ad.cn}</T> : null}
+        <T w="s" size={13.5} lines={2} style={{ marginTop: 3, minHeight: 36 }}>{ad.t}</T>
+        {ad.s ? <T size={11.5} color={C.g} lines={1} style={{ marginTop: 2 }}>{ad.s}</T> : null}
+        <View style={{ marginTop: 6 }}>{price(15)}</View>
+        <View style={s.where}>
+          <Icon name="pin" size={12} color={C.g2} />
+          <T size={11.5} color={C.g2} lines={1} style={{ flexShrink: 1 }}>{[ad.l, ad.w].filter(Boolean).join(' · ')}</T>
+        </View>
       </View>
     </Pressable>
   );
 });
 
 /** Banner / advertise card (home slides, listings and ad banners from the dashboard). */
-export function BannerCard({ item, onPress, height = 150, style }) {
+export function BannerCard({ item, onPress, ratio = 16 / 9, style }) {
   if (!item) return null;
+  const tap = item.link ? onPress : undefined;
   if (item.type === 'banner' && item.img) {
     return (
-      <Pressable onPress={item.link ? onPress : undefined} style={[{ height, borderRadius: R.card, overflow: 'hidden', backgroundColor: C.soft }, style]} accessibilityRole={item.link ? 'link' : 'image'} accessibilityLabel={item.title || 'Banner'}>
+      <Pressable onPress={tap} style={[{ aspectRatio: ratio, borderRadius: 20, overflow: 'hidden', backgroundColor: C.soft }, style]} accessibilityRole={item.link ? 'link' : 'image'} accessibilityLabel={item.title || 'Banner'}>
         <Image source={{ uri: item.img }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
         {item.showText && (item.title || item.text) ? (
-          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 14, backgroundColor: 'rgba(20,20,20,.45)' }}>
-            {item.title ? <T w="b" size={16} color="#fff" lines={1}>{item.title}</T> : null}
+          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, backgroundColor: 'rgba(0,0,0,.42)' }}>
+            {item.title ? <T w="b" size={17} color="#fff" lines={2}>{item.title}</T> : null}
             {item.text ? <T size={13} color="#fff" lines={2}>{item.text}</T> : null}
           </View>
         ) : null}
+        {item.link ? <View style={[st0.center, st0.go, { backgroundColor: '#fff' }]}><Icon name="arrow" size={18} color="#141414" width={2} /></View> : null}
       </Pressable>
     );
   }
-  const theme = { yellow: [C.y, C.k, 'rgba(20,20,20,.65)'], dark: [C.k, '#fff', 'rgba(255,255,255,.7)'], light: [C.card, C.k, C.g], image: [C.k, '#fff', 'rgba(255,255,255,.8)'] }[item.style] || [C.y, C.k, C.g];
+  // Same looks as the website's slides: yellow, dark, light, image.
+  const look = { yellow: [C.y, '#141414', 'rgba(20,20,20,.68)'], dark: ['#0a0a0a', '#fff', 'rgba(255,255,255,.72)'], light: ['#fff3a6', '#141414', 'rgba(20,20,20,.65)'], image: ['#0a0a0a', '#fff', 'rgba(255,255,255,.8)'] }[item.style] || [C.y, '#141414', 'rgba(20,20,20,.68)'];
   return (
-    <Pressable onPress={item.link ? onPress : undefined} style={[{ minHeight: height, borderRadius: R.card, overflow: 'hidden', backgroundColor: theme[0], padding: 20, justifyContent: 'center' }, item.style === 'light' && { borderWidth: 1, borderColor: C.line }, style]} accessibilityRole={item.link ? 'link' : 'text'}>
+    <Pressable onPress={tap} style={[{ aspectRatio: ratio, borderRadius: 20, overflow: 'hidden', backgroundColor: look[0], padding: 18, justifyContent: 'flex-end' }, style]} accessibilityRole={item.link ? 'link' : 'text'}>
+      <View style={[st0.rings, { borderColor: item.style === 'dark' || item.style === 'image' ? 'rgba(255,221,0,.12)' : 'rgba(0,0,0,.05)' }]} />
       {item.style === 'image' && item.img ? (
         <>
           <Image source={{ uri: item.img }} style={StyleSheet.absoluteFill} contentFit="cover" />
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(20,20,20,.45)' }]} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,.42)' }]} />
         </>
       ) : null}
       {item.eyebrow ? (
-        <T w="s" size={12} color={theme[2]} style={{ textTransform: getLang() === 'ne' ? 'none' : 'uppercase', letterSpacing: getLang() === 'ne' ? 0 : 0.6 }} lines={1}>
+        <T w="b" size={11} color={look[2]} style={{ textTransform: getLang() === 'ne' ? 'none' : 'uppercase', letterSpacing: getLang() === 'ne' ? 0 : 0.8, marginBottom: 6 }} lines={1}>
           {item.eyebrow}
         </T>
       ) : null}
-      <T w="b" size={19} color={theme[1]} lines={3} style={{ marginTop: 4, maxWidth: 420 }}>
+      <T w="b" size={21} color={look[1]} lines={3} style={{ maxWidth: '80%', letterSpacing: getLang() === 'ne' ? 0 : -0.4 }}>
         {item.title}
       </T>
-      {item.text ? (
-        <T size={13.5} color={theme[2]} lines={2} style={{ marginTop: 4 }}>
-          {item.text}
-        </T>
-      ) : null}
+      {item.text ? <T size={13} color={look[2]} lines={2} style={{ marginTop: 4, maxWidth: '80%' }}>{item.text}</T> : null}
       {item.button && item.link ? (
-        <View style={[st.bannerBtn, { backgroundColor: item.style === 'yellow' ? C.k : C.y }]}>
-          <T w="s" size={13} color={item.style === 'yellow' ? '#fff' : C.k} lines={1}>
-            {item.button}
-          </T>
+        <View style={[st0.bannerBtn, { backgroundColor: item.style === 'yellow' ? '#141414' : C.y }]}>
+          <T w="s" size={13} color={item.style === 'yellow' ? '#fff' : '#141414'} lines={1}>{item.button}</T>
         </View>
+      ) : item.link ? (
+        <View style={[st0.center, st0.go, { backgroundColor: '#fff' }]}><Icon name="arrow" size={18} color="#141414" width={2} /></View>
       ) : null}
     </Pressable>
   );
@@ -310,8 +439,8 @@ export function ToastHost() {
     toastFn = (m) => {
       setMsg(m);
       if (timer.current) clearTimeout(timer.current);
-      Animated.timing(a, { toValue: 1, duration: 180, useNativeDriver: Platform.OS !== 'web' }).start();
-      timer.current = setTimeout(() => Animated.timing(a, { toValue: 0, duration: 180, useNativeDriver: Platform.OS !== 'web' }).start(() => setMsg('')), 2500);
+      Animated.timing(a, { toValue: 1, duration: 180, useNativeDriver: ND }).start();
+      timer.current = setTimeout(() => Animated.timing(a, { toValue: 0, duration: 180, useNativeDriver: ND }).start(() => setMsg('')), 2500);
     };
     return () => {
       toastFn = null;
@@ -319,31 +448,46 @@ export function ToastHost() {
   }, [a]);
   if (!msg) return null;
   return (
-    <Animated.View pointerEvents="none" style={[st.toast, { bottom: insets.bottom + 96, opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }]}>
-      <T w="m" size={14} color="#fff" center>
-        {msg}
-      </T>
+    <Animated.View pointerEvents="none" style={[st0.toast, { backgroundColor: C.dk, bottom: insets.bottom + 104, opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }, shadow()]}>
+      <T w="m" size={14} color={C.onDk} center>{msg}</T>
     </Animated.View>
   );
 }
 
-export const st = StyleSheet.create({
-  btn: { borderRadius: R.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  chip: { height: 38, paddingHorizontal: 15, borderRadius: R.pill, borderWidth: 1, borderColor: C.line2, backgroundColor: C.card, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  input: { height: 52, borderRadius: R.pill, borderWidth: 1.5, borderColor: C.line2, backgroundColor: C.card, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, gap: 10 },
-  inputText: { flex: 1, height: '100%', fontFamily: F.r, fontSize: 15.5, color: C.k },
-  card: { backgroundColor: C.card, borderRadius: R.card, borderWidth: 1, borderColor: C.line },
-  secHead: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, marginBottom: 12 },
-  emptyIc: { width: 72, height: 72, borderRadius: 36, backgroundColor: C.y, alignItems: 'center', justifyContent: 'center' },
-  ad: { backgroundColor: C.card, borderRadius: 18, overflow: 'hidden', borderWidth: 1, borderColor: C.line },
-  badge: { position: 'absolute', top: 8, left: 8, height: 24, minWidth: 24, paddingHorizontal: 7, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  heart: { position: 'absolute', top: 8, right: 8, width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,.94)', alignItems: 'center', justifyContent: 'center', ...shadow },
-  bannerBtn: { alignSelf: 'flex-start', marginTop: 12, height: 36, paddingHorizontal: 16, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center' },
-  toast: { position: 'absolute', alignSelf: 'center', maxWidth: '86%', backgroundColor: C.k, paddingHorizontal: 18, paddingVertical: 12, borderRadius: R.pill, ...shadow },
-});
-
-/** Back button shown when a bottom-bar page is opened as a normal page (it is not in the bar). */
+/** Back button shown when a menu-bar page is opened as a normal page. */
 export function StackBack({ route, navigation, style }) {
   if (!route || !route.params || !route.params.stacked || !navigation.canGoBack()) return null;
   return <IconButton name="back" onPress={() => navigation.goBack()} label={t('Back')} style={[{ marginBottom: 10 }, style]} />;
 }
+
+/** Space at the bottom so the floating menu never covers the last item. */
+export function useBottomGap(extra = 0) {
+  const insets = useSafeAreaInsets();
+  return Math.max(insets.bottom, 10) + 96 + extra;
+}
+
+// Styles without colours (same in both looks).
+export const st0 = StyleSheet.create({
+  center: { alignItems: 'center', justifyContent: 'center' },
+  btn: { borderRadius: R.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  heart: { width: 34, height: 34, borderRadius: 17 },
+  go: { position: 'absolute', right: 14, bottom: 14, width: 40, height: 40, borderRadius: 20 },
+  rings: { position: 'absolute', right: -60, top: -70, width: 210, height: 210, borderRadius: 105, borderWidth: 34 },
+  bannerBtn: { alignSelf: 'flex-start', marginTop: 12, height: 38, paddingHorizontal: 18, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center' },
+  toast: { position: 'absolute', alignSelf: 'center', maxWidth: '86%', paddingHorizontal: 18, paddingVertical: 12, borderRadius: R.pill },
+});
+
+// Styles with colours (made once for light and once for dark).
+export const st = themed((C) => ({
+  chip: { height: 38, paddingHorizontal: 15, borderRadius: R.pill, borderWidth: 1, borderColor: C.line2, backgroundColor: C.card, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  input: { height: 52, borderRadius: R.pill, borderWidth: 1.5, borderColor: C.line2, backgroundColor: C.card, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, gap: 10 },
+  inputText: { flex: 1, height: '100%', fontFamily: F.r, fontSize: 15.5, color: C.k },
+  card: { backgroundColor: C.card, borderRadius: R.card, borderWidth: 1, borderColor: C.line },
+  secHead: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 18, marginBottom: 14, gap: 10 },
+  ad: { backgroundColor: C.card, borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: C.line },
+  badge: { position: 'absolute', top: 8, left: 8, height: 24, minWidth: 24, paddingHorizontal: 7, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  cat: { textTransform: 'uppercase', letterSpacing: 0.6 },
+  where: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 5 },
+  dots: { position: 'absolute', bottom: 8, alignSelf: 'center', flexDirection: 'row', gap: 4, backgroundColor: 'rgba(0,0,0,.28)', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 4 },
+  dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,.6)' },
+}));

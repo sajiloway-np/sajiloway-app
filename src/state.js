@@ -1,7 +1,8 @@
 // What the whole app shares: language, signed-in member, the website's app settings, saved ads, city,
 // this phone's id and its registration with the website (SajiloWay → Website → App → Phones).
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, AppState } from 'react-native';
+import { Platform, AppState, useColorScheme } from 'react-native';
+import { applyScheme } from './theme';
 import * as Localization from 'expo-localization';
 import Constants from 'expo-constants';
 import * as store from './storage';
@@ -14,17 +15,24 @@ const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 
 export const TYPES = ['chat', 'my_ads', 'comments', 'saved', 'near', 'news'];
+// The app's menu bar (new design): Home · All listings · Post · Saved · Settings.
+// The dashboard's menu settings (SajiloWay → Website → App) come back when the design is connected to the website.
+const DASHBOARD_TABS = false;
 const STD_TABS = [
   { key: 'home', label: 'Home', icon: 'home', on: true },
-  { key: 'search', label: 'Search', icon: 'search', on: true },
+  { key: 'listings', label: 'All listings', icon: 'listings', on: true },
   { key: 'post', label: 'Post', icon: 'plus', on: true },
-  { key: 'chat', label: 'Chat', icon: 'chat', on: true },
-  { key: 'account', label: 'Account', icon: 'user', on: true },
+  { key: 'saved', label: 'Saved', icon: 'heart', on: true },
+  { key: 'settings', label: 'Settings', icon: 'settings', on: true },
 ];
-const STD_TABS_NE = { home: 'होम', search: 'खोज', post: 'पोस्ट', chat: 'च्याट', account: 'खाता' };
+const STD_TABS_NE = { home: 'होम', listings: 'सबै विज्ञापन', post: 'पोस्ट', saved: 'सेभ', settings: 'सेटिङ' };
 
 export function AppProvider({ children }) {
   const [ready, setReady] = useState(false);
+  const [themeMode, setThemeModeState] = useState('auto'); // 'light' | 'dark' | 'auto' (follows the phone)
+  const sys = useColorScheme();
+  const scheme = themeMode === 'auto' ? (sys === 'dark' ? 'dark' : 'light') : themeMode;
+  applyScheme(scheme); // Before anything is drawn, so every screen gets the right colours.
   const [lang, setLangState] = useState('en');
   const [token, setToken] = useState('');
   const [me, setMe] = useState(null);
@@ -54,6 +62,8 @@ export function AppProvider({ children }) {
       }
       setLang(l);
       setLangState(l);
+      const tm = await store.get('theme', 'auto');
+      setThemeModeState(['light', 'dark', 'auto'].indexOf(tm) > -1 ? tm : 'auto');
       let device = await store.get('device_id', '');
       if (!device) {
         device = 'sw' + store.randomId(30);
@@ -233,6 +243,11 @@ export function AppProvider({ children }) {
     await store.set('onboarded', true);
   }, []);
 
+  const setThemeMode = useCallback(async (m) => {
+    setThemeModeState(m);
+    await store.set('theme', m);
+  }, []);
+
   const savePlace = useCallback(async (p) => {
     setPlace(p);
     await store.set('place', p);
@@ -240,12 +255,12 @@ export function AppProvider({ children }) {
 
   /** Bottom bar tabs: from the dashboard, else the standard bar. */
   const tabs = useMemo(() => {
-    const list = config && Array.isArray(config.tabs) && config.tabs.filter((x) => x && x.on).length >= 3 ? config.tabs.filter((x) => x.on) : STD_TABS.map((x) => Object.assign({}, x, { label: lang === 'ne' ? STD_TABS_NE[x.key] : x.label }));
+    const list = DASHBOARD_TABS && config && Array.isArray(config.tabs) && config.tabs.filter((x) => x && x.on).length >= 3 ? config.tabs.filter((x) => x.on) : STD_TABS.map((x) => Object.assign({}, x, { label: lang === 'ne' ? STD_TABS_NE[x.key] : x.label }));
     return list;
   }, [config, lang]);
 
   const value = {
-    ready, lang, changeLang, token, me, refreshMe, signedIn, signOut, config, loadConfig, tabs,
+    ready, lang, changeLang, scheme, themeMode, setThemeMode, token, me, refreshMe, signedIn, signOut, config, loadConfig, tabs,
     onboarded, finishOnboarding, saved, isSaved, toggleSaved, place, savePlace, notif, setNotifPrefs, register,
     deviceId: () => ids.current.device,
   };

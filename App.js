@@ -1,13 +1,14 @@
 // SajiloWay app – start here.
-// Screens, the bottom bar (set in SajiloWay → Website → App → Settings), notification taps and re-asking.
-import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+// Screens, the floating menu bar, pop-ups, light / dark / auto look, notification taps and re-asking.
+import React, { useEffect, useState } from 'react';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
 import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { AppProvider, useApp } from './src/state';
-import { C } from './src/theme';
+import { C, shadow } from './src/theme';
 import { t } from './src/i18n';
 import { post } from './src/api';
 import { follow } from './src/links';
@@ -18,70 +19,33 @@ import * as store from './src/storage';
 import { Button, Icon, Loading, T, ToastHost } from './src/ui';
 import Sheet from './src/ui/Sheet';
 import Home from './src/screens/Home';
-import Search from './src/screens/Search';
+import Listings from './src/screens/Listings';
 import Ad from './src/screens/Ad';
-import Account from './src/screens/Account';
+import Settings from './src/screens/Settings';
 import Saved from './src/screens/Saved';
 import Categories from './src/screens/Categories';
 import WebTab from './src/screens/WebTab';
+import Login from './src/screens/Login';
 import Onboarding from './src/screens/Onboarding';
 
-
+// Every page that can sit in the menu bar (older names kept so old links still work).
 const SCREENS = {
   home: [Home],
-  search: [Search],
+  listings: [Listings],
+  search: [Listings],
   post: [WebTab, { page: 'post' }],
-  chat: [WebTab, { page: 'chat' }],
-  account: [Account],
   saved: [Saved],
+  settings: [Settings],
+  account: [Settings],
+  chat: [WebTab, { page: 'chat' }],
   map: [WebTab, { page: 'map' }],
   myads: [WebTab, { page: 'myads' }],
 };
 
-/** The bottom bar: a yellow pill slides to the chosen tab; "Post" is a round yellow button. */
-function TabBar({ tabs, active, onPress }) {
-  const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const barW = Math.min(width, 640);
-  const n = Math.max(1, tabs.length);
-  const itemW = barW / n;
-  const index = Math.max(0, tabs.findIndex((x) => x.key === active));
-  const x = useRef(new Animated.Value(index * itemW)).current;
-  useEffect(() => {
-    Animated.spring(x, { toValue: index * itemW, useNativeDriver: Platform.OS !== 'web', speed: 18, bounciness: 6 }).start();
-  }, [index, itemW, x]);
-  const pillW = Math.min(64, itemW - 8);
-  return (
-    <View style={[s.bar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-      <View style={{ width: barW, alignSelf: 'center', flexDirection: 'row' }} accessibilityRole="tablist">
-        {active !== 'post' ? <Animated.View pointerEvents="none" style={[s.pill, { width: pillW, left: (itemW - pillW) / 2, transform: [{ translateX: x }] }]} /> : null}
-        {tabs.map((tab) => {
-          const on = tab.key === active;
-          const big = tab.key === 'post';
-          return (
-            <Pressable key={tab.key} onPress={() => onPress(tab.key)} style={s.item} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.label}>
-              {big ? (
-                <View style={s.post}>
-                  <Icon name={tab.icon || 'plus'} size={24} width={2.2} />
-                </View>
-              ) : (
-                <View style={s.icWrap}>
-                  <Icon name={tab.icon || 'grid'} size={23} width={on ? 2 : 1.7} />
-                </View>
-              )}
-              <T w={on ? 's' : 'm'} size={11} color={on ? C.k : C.g} lines={1} style={{ marginTop: big ? 2 : 3 }}>
-                {tab.label}
-              </T>
-            </Pressable>
-          );
-        })}
-      </View>
-    </View>
-  );
-}
-
+// Pages that open on top. modal = pop-up that slides up (closed with ✕ or a swipe down).
 const PAGES = {
-  Ad: { component: Ad },
+  Ad: { component: Ad, modal: true },
+  Login: { component: Login, modal: true },
   Saved: { component: Saved },
   Categories: { component: Categories },
 };
@@ -89,8 +53,43 @@ Object.keys(SCREENS).forEach((k) => {
   PAGES['S_' + k] = { component: SCREENS[k][0], params: Object.assign({ stacked: 1 }, SCREENS[k][1]) };
 });
 
+/** The floating menu: two dark pills with the round yellow "+" between them, over a soft fade. */
+function TabBar({ tabs, active, onPress }) {
+  const insets = useSafeAreaInsets();
+  const mid = tabs.findIndex((x) => x.key === 'post');
+  const leftTabs = mid > -1 ? tabs.slice(0, mid) : tabs.slice(0, Math.ceil(tabs.length / 2));
+  const rightTabs = mid > -1 ? tabs.slice(mid + 1) : tabs.slice(Math.ceil(tabs.length / 2));
+  const plus = mid > -1 ? tabs[mid] : null;
+  const item = (tab) => {
+    const on = tab.key === active;
+    return (
+      <Pressable key={tab.key} onPress={() => onPress(tab.key)} style={({ pressed }) => [s.item, pressed && { opacity: 0.7 }]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.label} hitSlop={4}>
+        <View style={[s.ic, on && { backgroundColor: 'rgba(255,255,255,.12)' }]}>
+          <Icon name={tab.icon || 'grid'} size={22} color={on ? '#ffffff' : C.dkSoft} fill={on && (tab.icon === 'home' || tab.icon === 'heart')} width={on ? 2 : 1.7} />
+        </View>
+        <View style={[s.dot, { backgroundColor: on ? C.y : 'transparent' }]} />
+      </Pressable>
+    );
+  };
+  return (
+    <View pointerEvents="box-none" style={[s.wrap, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+      <LinearGradient pointerEvents="none" colors={[C.bg + '00', C.bg + 'e6', C.bg]} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
+      <View style={s.row} accessibilityRole="tablist">
+        <View style={[s.pill, { backgroundColor: C.dk }, shadow()]}>{leftTabs.map(item)}</View>
+        {plus ? (
+          <Pressable onPress={() => onPress(plus.key)} accessibilityRole="tab" accessibilityLabel={plus.label} accessibilityState={{ selected: active === plus.key }} style={({ pressed }) => [s.plus, { borderColor: C.bg }, shadow(), pressed && { transform: [{ scale: 0.93 }] }]}>
+            <Icon name="plus" size={28} color={C.yInk} width={2.3} />
+          </Pressable>
+        ) : null}
+        <View style={[s.pill, { backgroundColor: C.dk }, shadow()]}>{rightTabs.map(item)}</View>
+      </View>
+    </View>
+  );
+}
+
 function Main() {
   const { tabs } = useApp();
+  const insets = useSafeAreaInsets();
   setTabKeys(tabs.map((x) => x.key));
   const list = React.useMemo(
     () =>
@@ -100,7 +99,7 @@ function Main() {
       }),
     [tabs.map((x) => x.key).join(',')] // eslint-disable-line react-hooks/exhaustive-deps
   );
-  return <Navigator tabs={list} screens={PAGES} renderTabBar={(p) => <TabBar {...p} tabs={tabs} />} />;
+  return <Navigator tabs={list} screens={PAGES} insetTop={insets.top} renderTabBar={(p) => <TabBar {...p} tabs={tabs} />} />;
 }
 
 /** After the set number of days, kindly ask again for location / notifications if they were skipped. */
@@ -141,11 +140,8 @@ function ReAsk() {
   };
   return (
     <Sheet open={!!what} onClose={close} title={what === 'loc' ? w.w2t : w.w3t}>
-      <T size={15} color={C.g}>{what === 'loc' ? w.w2p : w.w3p}</T>
-      <View style={{ gap: 8, marginTop: 18, marginBottom: 8 }}>
-        <Button kind="k" title={what === 'loc' ? t('Allow location') : t('Turn on notifications')} onPress={yes} />
-        <Button kind="link" title={t('Not now')} onPress={close} />
-      </View>
+      <T size={15} color={C.g} center>{what === 'loc' ? w.w2p : w.w3p}</T>
+      <Button kind="dk" title={what === 'loc' ? t('Allow location') : t('Turn on notifications')} onPress={yes} style={{ marginTop: 18 }} />
     </Sheet>
   );
 }
@@ -180,13 +176,21 @@ function useNotificationTaps(ready) {
 function Root() {
   const app = useApp();
   useNotificationTaps(app.ready && app.onboarded);
-  if (!app.ready) return <Loading style={{ backgroundColor: C.bg }} />;
-  if (!app.onboarded) return <Onboarding />;
+  if (!app.ready) return <Loading />;
+  // key: switching light / dark redraws every screen with the new colours (the open tab is kept).
   return (
-    <>
-      <Main />
-      <ReAsk />
-    </>
+    <View key={app.scheme} style={{ flex: 1, backgroundColor: C.bg }}>
+      <StatusBar style={app.scheme === 'dark' ? 'light' : 'dark'} />
+      {app.onboarded ? (
+        <>
+          <Main />
+          <ReAsk />
+        </>
+      ) : (
+        <Onboarding />
+      )}
+      <ToastHost />
+    </View>
   );
 }
 
@@ -201,18 +205,18 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <AppProvider>
-        <StatusBar style="dark" />
         <Root />
-        <ToastHost />
       </AppProvider>
     </SafeAreaProvider>
   );
 }
 
 const s = StyleSheet.create({
-  bar: { backgroundColor: 'rgba(255,255,255,.98)', borderTopWidth: 1, borderTopColor: C.line, paddingTop: 8 },
-  item: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 50 },
-  pill: { position: 'absolute', top: 0, height: 32, borderRadius: 16, backgroundColor: C.y },
-  icWrap: { height: 32, alignItems: 'center', justifyContent: 'center' },
-  post: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.y, alignItems: 'center', justifyContent: 'center', marginTop: -10, borderWidth: 3, borderColor: '#fff' },
+  wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 34, alignItems: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  pill: { flexDirection: 'row', height: 60, borderRadius: 30, paddingHorizontal: 8, alignItems: 'center' },
+  item: { width: 56, height: 60, alignItems: 'center', justifyContent: 'center' },
+  ic: { width: 44, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 4, height: 4, borderRadius: 2, marginTop: 3 },
+  plus: { width: 66, height: 66, borderRadius: 33, backgroundColor: '#ffdd00', alignItems: 'center', justifyContent: 'center', borderWidth: 4 },
 });

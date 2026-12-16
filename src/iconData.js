@@ -57,5 +57,15 @@ export const ICONS = {
 "doc": "<path d=\"M6 3h8l4 4v14H6z\"/><path d=\"M14 3v4h4M9 12h6M9 16h6\"/>",
 "camera": "<path d=\"M4 8h3l2-2.5h6L17 8h3v11H4z\"/><circle cx=\"12\" cy=\"13\" r=\"3.5\"/>",
 "verified": "<path d=\"M12 3l2.2 1.6 2.7-.2.9 2.6 2.3 1.4-.8 2.6.8 2.6-2.3 1.4-.9 2.6-2.7-.2L12 21l-2.2-1.6-2.7.2-.9-2.6-2.3-1.4.8-2.6-.8-2.6 2.3-1.4.9-2.6 2.7.2z\"/><path d=\"M9 12l2 2 4-4\"/>",
-"whatsapp": "<path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linejoin=\"round\" d=\"M3.6 20.4 l1.2-4.1 A 8.4 8.4 0 1 1 8 19.3 z\"/><path fill=\"currentColor\" stroke=\"none\" d=\"M9.2 7.6c.3 0 .5 0 .7.5l.7 1.6c.1.3 0 .5-.1.7l-.5.6c.6 1.2 1.6 2.2 2.9 2.8l.6-.6c.2-.2.4-.2.7-.1l1.6.8c.3.1.4.3.3.6-.2.9-1 1.6-2 1.6-2.9-.3-6.2-3.5-6.4-6.4 0-1 .7-1.8 1.5-2.1z\"/>"
+"whatsapp": "<path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linejoin=\"round\" d=\"M3.6 20.4 l1.2-4.1 A 8.4 8.4 0 1 1 8 19.3 z\"/><path fill=\"currentColor\" stroke=\"none\" d=\"M9.2 7.6c.3 0 .5 0 .7.5l.7 1.6c.1.3 0 .5-.1.7l-.5.6c.6 1.2 1.6 2.2 2.9 2.8l.6-.6c.2-.2.4-.2.7-.1l1.6.8c.3.1.4.3.3.6-.2.9-1 1.6-2 1.6-2.9-.3-6.2-3.5-6.4-6.4 0-1 .7-1.8 1.5-2.1z\"/>",
+"listings": "<rect x=\"3.5\" y=\"4\" width=\"7\" height=\"7\" rx=\"1.8\"/><rect x=\"3.5\" y=\"13\" width=\"7\" height=\"7\" rx=\"1.8\"/><path d=\"M14 6h6.5M14 9.5h4M14 15h6.5M14 18.5h4\"/>",
+"settings": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 2.8l1.6 2.3 2.7-.7.7 2.7 2.7.7-.7 2.7L21.3 12l-2.3 1.6.7 2.7-2.7.7-.7 2.7-2.7-.7L12 21.2l-1.6-2.3-2.7.7-.7-2.7-2.7-.7.7-2.7L2.7 12l2.3-1.6-.7-2.7 2.7-.7.7-2.7 2.7.7z\"/>",
+"arrow": "<path d=\"M7 17L17 7M8 7h9v9\"/>",
+"arr": "<path d=\"M5 12h14M13 6l6 6-6 6\"/>",
+"list": "<path d=\"M9 6h11M9 12h11M9 18h11\"/><circle cx=\"4.5\" cy=\"6\" r=\"1\" fill=\"currentColor\"/><circle cx=\"4.5\" cy=\"12\" r=\"1\" fill=\"currentColor\"/><circle cx=\"4.5\" cy=\"18\" r=\"1\" fill=\"currentColor\"/>",
+"sun": "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4\"/>",
+"moon": "<path d=\"M20 14.5 A 8 8 0 0 1 9.5 4 A 8 8 0 1 0 20 14.5 z\"/>",
+"auto": "<circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 3.5v17\" /><path d=\"M12 3.5 a 8.5 8.5 0 0 1 0 17 z\" fill=\"currentColor\"/>",
+"play": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M10 8.5v7l6-3.5z\" fill=\"currentColor\"/>",
+"bag": "<path d=\"M5 8h14l-1.2 12H6.2z\"/><path d=\"M9 8 V6.5 a 3 3 0 0 1 6 0 V8\"/>"
 };

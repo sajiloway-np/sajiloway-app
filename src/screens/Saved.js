@@ -1,12 +1,13 @@
-// Saved ads (members: from the account; guests: kept on this phone).
+// Saved ads (menu bar). Members: from the account · guests: kept on this phone. Pull down to refresh.
 import React, { useCallback, useEffect, useState } from 'react';
 import { FlatList, RefreshControl, View, useWindowDimensions } from 'react-native';
 import { C } from '../theme';
-import { t } from '../i18n';
+import { getLang, t } from '../i18n';
 import { get, post } from '../api';
 import { useApp } from '../state';
-import { AdCard, CardSkel, Empty, toast } from '../ui';
-import Header from '../ui/Header';
+import { goTab } from '../nav';
+import { AdCard, CardSkel, Empty, StackBack, T, toast, useBottomGap } from '../ui';
+import TopBar, { useTopGap } from '../ui/TopBar';
 
 export default function Saved({ navigation, route }) {
   const { width } = useWindowDimensions();
@@ -14,8 +15,11 @@ export default function Saved({ navigation, route }) {
   const cols = W >= 600 ? 3 : 2;
   const cardW = Math.floor((W - 36 - (cols - 1) * 12) / cols);
   const { saved, token, toggleSaved, isSaved, lang } = useApp();
+  const top = useTopGap(8);
+  const bottom = useBottomGap(10);
   const [items, setItems] = useState(null);
   const [err, setErr] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     setErr('');
@@ -31,7 +35,7 @@ export default function Saved({ navigation, route }) {
       setErr(e.message);
       setItems((x) => x || []);
     }
-  }, [token, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [token, lang, saved.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     load();
@@ -43,12 +47,13 @@ export default function Saved({ navigation, route }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <Header title={t('Saved ads')} back={!(route && route.name && route.name.indexOf('tab_') === 0)} />
       <FlatList
         data={items ? rows : []}
         keyExtractor={(r) => r.k}
-        contentContainerStyle={{ paddingBottom: 60, width: W, alignSelf: 'center', paddingTop: 4 }}
-        refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={C.k} />}
+        showsVerticalScrollIndicator={false}
+        ListHeaderComponent={<View style={{ paddingHorizontal: 18 }}><StackBack route={route} navigation={navigation} /></View>}
+        contentContainerStyle={{ paddingTop: top, paddingBottom: bottom, width: W, alignSelf: 'center' }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} tintColor={C.k} progressViewOffset={top} />}
         renderItem={({ item: r }) => (
           <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 18, marginBottom: 12 }}>
             {r.ads.map((ad) => (
@@ -64,10 +69,16 @@ export default function Saved({ navigation, route }) {
           ) : err ? (
             <Empty icon="globe" title={err} button={t('Try again')} onPress={load} />
           ) : (
-            <Empty icon="heart" title={t('Your saved ads appear here.')} text={t('Tap the heart on any ad to save it.')} />
+            <Empty icon="heart" title={t('Your saved ads appear here.')} text={t('Tap the heart on any ad to save it.')} button={t('Browse all ads')} onPress={() => goTab('listings', { key: Date.now() })} />
           )
         }
       />
+      <TopBar>
+        <View style={{ flex: 1 }}>
+          <T w="b" size={22} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.5 }}>{t('Saved ads')}</T>
+          {list.length ? <T size={12} color={C.g}>{t('%s ads', list.length)}</T> : null}
+        </View>
+      </TopBar>
     </View>
   );
 }

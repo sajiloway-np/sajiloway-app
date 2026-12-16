@@ -1,41 +1,92 @@
-// SajiloWay style: yellow, near-black, warm greys, Inter, rounded cards, pill buttons.
-export const C = {
-  y: '#ffdd00',
-  yHover: '#f5d400',
-  ySoft: '#fff8cc',
-  ySoft2: '#fff5b3',
-  k: '#141414',
-  k2: '#1c1c1c',
-  g: '#6a6a6a',
-  g2: '#86857e',
-  g3: '#b5b4ad',
+// SajiloWay style – the website's colours, in light and dark.
+// C always holds the colours of the current look (light or dark); screens read it while drawing.
+import { StyleSheet } from 'react-native';
+
+const LIGHT = {
+  scheme: 'light',
+  y: '#ffdd00', // SajiloWay yellow (same in both looks)
+  yInk: '#141414', // text on yellow
+  ySoft: '#fff5b3', // website --yl
+  ySoft2: '#fff8cc',
+  bg: '#f6f5f1', // page
+  card: '#ffffff',
+  soft: '#f2f1ec', // grey fills
+  tile: '#f0f0ed', // website --gr
+  tile2: '#f4f4f1', // website a4 tiles
   line: '#ecebe6',
   line2: '#deddd6',
-  bg: '#f6f5f1',
-  card: '#ffffff',
-  soft: '#f2f1ec',
-  red: '#c4362c',
+  k: '#141414', // main text
+  g: '#6a6a6a', // muted text
+  g2: '#86857e',
+  g3: '#b5b4ad',
+  dk: '#141414', // dark surfaces (menu pills, dark buttons, X)
+  onDk: '#ffffff',
+  dkSoft: 'rgba(255,255,255,.55)', // inactive icons on dark pills
+  black: '#0a0a0a', // website --k tile
+  glass: 'rgba(246,245,241,0.72)',
+  glassSolid: 'rgba(246,245,241,0.97)',
+  shade: 'rgba(20,20,20,.45)',
+  red: '#e5484d',
   green: '#2e9e5b',
   blue: '#0a84ff',
+  wa: '#25d366',
+  shadowOp: 0.08,
 };
 
-export const R = { card: 22, tile: 16, pill: 999, input: 14 };
+const DARK = {
+  scheme: 'dark',
+  y: '#ffdd00',
+  yInk: '#141414',
+  ySoft: '#2d2810',
+  ySoft2: '#3a3314',
+  bg: '#0e0e0d',
+  card: '#181817',
+  soft: '#222220',
+  tile: '#1d1d1b',
+  tile2: '#1a1a18',
+  line: '#2a2a27',
+  line2: '#383834',
+  k: '#f4f3ee',
+  g: '#a8a79f',
+  g2: '#8b8a82',
+  g3: '#5f5e58',
+  dk: '#34342f',
+  onDk: '#ffffff',
+  dkSoft: 'rgba(255,255,255,.55)',
+  black: '#000000',
+  glass: 'rgba(14,14,13,0.70)',
+  glassSolid: 'rgba(14,14,13,0.97)',
+  shade: 'rgba(0,0,0,.6)',
+  red: '#ff6369',
+  green: '#3dd68c',
+  blue: '#3b9eff',
+  wa: '#25d366',
+  shadowOp: 0.35,
+};
+
+export const C = { ...LIGHT };
+let SCHEME = 'light';
+export function applyScheme(s) {
+  SCHEME = s === 'dark' ? 'dark' : 'light';
+  Object.assign(C, SCHEME === 'dark' ? DARK : LIGHT);
+}
+export const getScheme = () => SCHEME;
+
+/** Styles that use colours: made once per look. const st = themed((C) => ({ … })); … const s = st(); */
+export function themed(fn) {
+  const cache = {};
+  return () => cache[SCHEME] || (cache[SCHEME] = StyleSheet.create(fn(C)));
+}
+
+export const R = { card: 22, tile: 16, pill: 999, input: 14, sheet: 30 };
 
 // Inter (Latin). Nepali letters use the phone's own Devanagari font automatically.
-export const F = {
-  r: 'Inter_400Regular',
-  m: 'Inter_500Medium',
-  s: 'Inter_600SemiBold',
-  b: 'Inter_700Bold',
-};
+export const F = { r: 'Inter_400Regular', m: 'Inter_500Medium', s: 'Inter_600SemiBold', b: 'Inter_700Bold' };
 
-// Nepali text never gets tightened letter spacing.
-export const tight = (lang, v) => (lang === 'ne' ? 0 : v);
-
-export const shadow = {
-  shadowColor: '#141414',
-  shadowOpacity: 0.07,
-  shadowRadius: 14,
-  shadowOffset: { width: 0, height: 6 },
-  elevation: 3,
-};
+export const shadow = () => ({
+  shadowColor: '#000',
+  shadowOpacity: C.shadowOp,
+  shadowRadius: 16,
+  shadowOffset: { width: 0, height: 8 },
+  elevation: 4,
+});

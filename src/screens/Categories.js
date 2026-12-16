@@ -1,59 +1,55 @@
-// All categories with their sub-categories.
+// All categories – the website's tile style, each with its sub-categories as chips.
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { C } from '../theme';
-import { t } from '../i18n';
+import { getLang, t } from '../i18n';
 import { useCategories } from '../data';
 import { goTab } from '../nav';
-import { Card, Icon, Loading, T } from '../ui';
-import Header from '../ui/Header';
+import { IconButton, Loading, T } from '../ui';
+import { Tile } from '../ui/CategoryTiles';
+import TopBar, { useTopGap } from '../ui/TopBar';
+
+const CLS = ['a1', 'a2', 'a3', 'a4'];
 
 export default function Categories({ navigation }) {
+  const { width } = useWindowDimensions();
+  const W = Math.min(width, 760) - 36;
   const cats = useCategories();
+  const top = useTopGap(8);
   const tops = (cats.list || []).filter((c) => !+c.parent);
-  const go = (id) => goTab('search', { cat: id, key: Date.now() });
+  const go = (id) => {
+    navigation.goBack();
+    setTimeout(() => goTab('listings', { cat: id, key: Date.now() }), 240);
+  };
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <Header title={t('All categories')} />
       {!cats.list ? (
         <Loading />
       ) : (
-        <ScrollView contentContainerStyle={{ padding: 18, paddingTop: 4, gap: 12, paddingBottom: 60, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
-          {tops.map((c) => {
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: top, paddingHorizontal: 18, gap: 14, paddingBottom: 60, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
+          {tops.map((c, i) => {
             const kids = cats.children(c.id);
             return (
-              <Card key={c.id} pad={6}>
-                <Pressable style={s.head} onPress={() => go(c.id)} accessibilityRole="button">
-                  <View style={s.ic}>
-                    <Icon name={c.icon || 'grid'} size={24} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <T w="b" size={16}>{c.name}</T>
-                    {c.count ? <T size={12.5} color={C.g}>{t('%s ads', c.count)}</T> : null}
-                  </View>
-                  <Icon name="next" size={18} color={C.g3} />
-                </Pressable>
+              <View key={c.id}>
+                <Tile k={CLS[i % 4]} lg={i % 4 < 2} icon={c.icon} name={c.name} desc={c.desc || (c.count ? t('%s ads', c.count) : '')} onPress={() => go(c.id)} width={W} height={130} />
                 {kids.length ? (
-                  <View style={s.kids}>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
                     {kids.map((k) => (
-                      <Pressable key={k.id} onPress={() => go(k.id)} style={({ pressed }) => [s.kid, pressed && { backgroundColor: C.soft }]}>
-                        <T w="m" size={13.5}>{k.name}</T>
+                      <Pressable key={k.id} onPress={() => go(k.id)} style={({ pressed }) => [{ borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, paddingHorizontal: 13, paddingVertical: 8 }, pressed && { opacity: 0.6 }]}>
+                        <T w="m" size={13}>{k.name}</T>
                       </Pressable>
                     ))}
                   </View>
                 ) : null}
-              </Card>
+              </View>
             );
           })}
         </ScrollView>
       )}
+      <TopBar>
+        <IconButton name="back" bg="soft" onPress={() => navigation.goBack()} label={t('Back')} />
+        <T w="b" size={20} lines={1} style={{ flex: 1, letterSpacing: getLang() === 'ne' ? 0 : -0.4 }}>{t('All categories')}</T>
+      </TopBar>
     </View>
   );
 }
-
-const s = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10 },
-  ic: { width: 46, height: 46, borderRadius: 16, backgroundColor: C.y, alignItems: 'center', justifyContent: 'center' },
-  kids: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 10, paddingBottom: 12 },
-  kid: { borderRadius: 999, borderWidth: 1, borderColor: C.line, paddingHorizontal: 13, paddingVertical: 7 },
-});

@@ -8,8 +8,9 @@ import { t } from '../i18n';
 import { useApp } from '../state';
 import { locate, askNotifications } from '../device';
 import * as store from '../storage';
-import { Button, Icon, T, toast } from '../ui';
-import { SignInForm } from './Account';
+import { Image } from 'expo-image';
+import { Button, Icon, LOGO, T, toast } from '../ui';
+import { SignInForm } from '../ui/forms';
 
 const STD = {
   en: {
@@ -85,23 +86,23 @@ export default function Onboarding() {
       <View style={[s.top, { paddingTop: insets.top + 10 }]}>
         <View style={s.dots}>
           {pages.map((_, k) => (
-            <View key={k} style={[s.dot, k === i && { width: 22, backgroundColor: C.k }]} />
+            <View key={k} style={[s.dot, k === i && { width: 22, backgroundColor: '#141414' }]} />
           ))}
         </View>
         <Pressable onPress={() => changeLang(lang === 'ne' ? 'en' : 'ne')} style={s.lang} accessibilityRole="button">
-          <T w="s" size={13}>{lang === 'ne' ? 'English' : 'नेपाली'}</T>
+          <T w="s" size={13} color="#141414">{lang === 'ne' ? 'English' : 'नेपाली'}</T>
         </Pressable>
       </View>
-      <ScrollView ref={ref} horizontal pagingEnabled scrollEnabled={false} showsHorizontalScrollIndicator={false} style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={ref} horizontal pagingEnabled scrollEnabled={false} showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={false} style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
         {pages.map((pg, k) => (
           <KeyboardAvoidingView key={k} behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ width, flex: 1 }}>
-            <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: 24, paddingBottom: insets.bottom + 24 }} keyboardShouldPersistTaps="handled">
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: 24, paddingBottom: insets.bottom + 24 }} keyboardShouldPersistTaps="handled">
               <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 170 }}>
                 <View style={s.hero}>
-                  <Icon name={ICONS[k]} size={64} width={1.4} />
+                  {k === 0 ? <Image source={LOGO} style={{ width: 104, height: 104 }} contentFit="contain" /> : <Icon name={ICONS[k]} size={64} color="#141414" width={1.4} />}
                 </View>
               </View>
-              <View style={s.panel}>
+              <View style={[s.panel, { backgroundColor: C.card }]}>
                 <T w="b" size={26} style={{ letterSpacing: lang === 'ne' ? 0 : -0.5 }}>{pg.t}</T>
                 <T size={15.5} color={C.g} style={{ marginTop: 8 }}>{pg.p}</T>
                 {k < 3 ? (
@@ -135,5 +136,5 @@ const s = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(20,20,20,.25)' },
   lang: { height: 38, paddingHorizontal: 14, borderRadius: 999, backgroundColor: 'rgba(255,255,255,.7)', alignItems: 'center', justifyContent: 'center' },
   hero: { width: 150, height: 150, borderRadius: 75, backgroundColor: 'rgba(255,255,255,.6)', alignItems: 'center', justifyContent: 'center' },
-  panel: { backgroundColor: C.card, borderRadius: 28, padding: 24 },
+  panel: { borderRadius: 28, padding: 24 },
 });
