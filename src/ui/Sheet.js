@@ -3,7 +3,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Dimensions, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { C } from '../theme';
+import { BlurView } from 'expo-blur';
+import { C, getScheme } from '../theme';
 import { T, CloseX } from './index';
 import { t } from '../i18n';
 
@@ -37,22 +38,28 @@ export default function Sheet({ open, onClose, title, children, left, right, scr
   const Body = scroll ? ScrollView : View;
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: C.shade, opacity: a }]}>
+      {/* the page behind: blurred and dimmed */}
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: a }]}>
+        {Platform.OS === 'android' ? null : <BlurView intensity={22} tint={getScheme() === 'dark' ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />}
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: C.shade, opacity: 0.75 }]} />
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('Close')} />
       </Animated.View>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }} pointerEvents="box-none">
-        <Animated.View
+        <Animated.View style={{ width: '100%', maxWidth: 640, alignSelf: 'center', transform: [{ translateY: Animated.add(a.interpolate({ inputRange: [0, 1], outputRange: [H * 0.6, 0] }), drag) }] }}>
+        {/* grab bar above the card – swipe it down to close */}
+        <View {...pan.panHandlers} style={{ height: 26, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={[s.grab, { backgroundColor: 'rgba(255,255,255,.92)' }]} />
+        </View>
+        <View
           style={[
             s.sheet,
-            { backgroundColor: C.card, maxHeight: H * (tall ? 0.92 : 0.86), paddingBottom: Math.max(insets.bottom, 14) },
-            tall && { height: H * 0.92 },
-            { transform: [{ translateY: Animated.add(a.interpolate({ inputRange: [0, 1], outputRange: [H * 0.6, 0] }), drag) }] },
+            { backgroundColor: C.card, maxHeight: H * (tall ? 0.9 : 0.84), paddingBottom: Math.max(insets.bottom, 14) },
+            tall && { height: H * 0.9 },
           ]}
         >
-          <View {...pan.panHandlers} style={{ paddingTop: 10, paddingBottom: 6 }}>
-            <View style={[s.grab, { backgroundColor: C.line2 }]} />
+          <View {...pan.panHandlers} style={{ paddingTop: 20, paddingBottom: 6 }}>
             {title ? (
-              <T w="b" size={19} center lines={1} style={{ marginTop: 12, paddingHorizontal: 24 }}>
+              <T w="b" size={19} center lines={1} style={{ paddingHorizontal: 24 }}>
                 {title}
               </T>
             ) : null}
@@ -65,6 +72,7 @@ export default function Sheet({ open, onClose, title, children, left, right, scr
             <CloseX onPress={onClose} size={52} />
             <View style={{ flex: 1 }}>{right}</View>
           </View>
+        </View>
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
@@ -72,7 +80,7 @@ export default function Sheet({ open, onClose, title, children, left, right, scr
 }
 
 const s = StyleSheet.create({
-  sheet: { borderTopLeftRadius: 30, borderTopRightRadius: 30, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  sheet: { borderTopLeftRadius: 40, borderTopRightRadius: 40, width: '100%', overflow: 'hidden' },
   grab: { width: 42, height: 5, borderRadius: 3, alignSelf: 'center' },
   foot: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 10 },
 });

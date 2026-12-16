@@ -23,8 +23,8 @@ const LIGHT = {
   onDk: '#ffffff',
   dkSoft: 'rgba(255,255,255,.55)', // inactive icons on dark pills
   black: '#0a0a0a', // website --k tile
-  glass: 'rgba(246,245,241,0.72)',
-  glassSolid: 'rgba(246,245,241,0.97)',
+  glass: 'rgba(246,245,241,0.38)', // see-through glass (light)
+  glassSolid: 'rgba(246,245,241,0.9)',
   shade: 'rgba(20,20,20,.45)',
   red: '#e5484d',
   green: '#2e9e5b',
@@ -54,8 +54,8 @@ const DARK = {
   onDk: '#ffffff',
   dkSoft: 'rgba(255,255,255,.55)',
   black: '#000000',
-  glass: 'rgba(14,14,13,0.70)',
-  glassSolid: 'rgba(14,14,13,0.97)',
+  glass: 'rgba(14,14,13,0.38)', // see-through glass (dark)
+  glassSolid: 'rgba(14,14,13,0.9)',
   shade: 'rgba(0,0,0,.6)',
   red: '#ff6369',
   green: '#3dd68c',

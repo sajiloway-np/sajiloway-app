@@ -1,6 +1,6 @@
 // Shared building blocks in the SajiloWay style (light and dark).
 import React, { memo, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Animated, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -47,6 +47,33 @@ export function Glass({ style, children, intensity = 60, solid, pointerEvents })
     <BlurView pointerEvents={pointerEvents} intensity={intensity} tint={getScheme() === 'dark' ? 'dark' : 'light'} style={[{ overflow: 'hidden', backgroundColor: C.glass }, style]}>
       {children}
     </BlurView>
+  );
+}
+
+/**
+ * Glass that fades out softly: several thin layers of blur, each a little weaker, so there is no hard edge.
+ * dir 'down' = strong at the top, fading downwards (under a header) · 'up' = strong at the bottom (behind the menu).
+ */
+export function SoftBlur({ height = 90, dir = 'up', style }) {
+  const bands = 6;
+  const h = height / bands;
+  const layers = Array.from({ length: bands }, (_, i) => {
+    const k = dir === 'up' ? i + 1 : bands - i; // 1 = weakest … bands = strongest
+    return { top: i * h, k };
+  });
+  if (Platform.OS === 'android') {
+    return (
+      <View pointerEvents="none" style={[{ height }, style]}>
+        {layers.map((l, i) => <View key={i} style={{ position: 'absolute', left: 0, right: 0, top: l.top, height: h + 1, backgroundColor: C.bg, opacity: (l.k / bands) * 0.85 }} />)}
+      </View>
+    );
+  }
+  return (
+    <View pointerEvents="none" style={[{ height, overflow: 'hidden' }, style]}>
+      {layers.map((l, i) => (
+        <BlurView key={i} intensity={Math.round((l.k / bands) * 38)} tint={getScheme() === 'dark' ? 'dark' : 'light'} style={{ position: 'absolute', left: 0, right: 0, top: l.top, height: h + 1, backgroundColor: getScheme() === 'dark' ? `rgba(14,14,13,${(l.k / bands) * 0.25})` : `rgba(246,245,241,${(l.k / bands) * 0.25})` }} />
+      ))}
+    </View>
   );
 }
 
@@ -213,8 +240,8 @@ export function LiveDot() {
   }, [a]);
   return (
     <View style={{ width: 10, height: 10, alignItems: 'center', justifyContent: 'center' }}>
-      <Animated.View style={{ position: 'absolute', width: 10, height: 10, borderRadius: 5, backgroundColor: C.red, opacity: a.interpolate({ inputRange: [0, 1], outputRange: [0.5, 0] }), transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [1, 2.4] }) }] }} />
-      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.red }} />
+      <Animated.View style={{ position: 'absolute', width: 10, height: 10, borderRadius: 5, backgroundColor: C.green, opacity: a.interpolate({ inputRange: [0, 1], outputRange: [0.5, 0] }), transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [1, 2.4] }) }] }} />
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.green }} />
     </View>
   );
 }
@@ -282,6 +309,37 @@ export function AdPhoto({ uri, style, rk }) {
   );
 }
 
+/** The photos of an ad on its card: swipe sideways through them; the dots show which one you are on. */
+function CardPhotos({ ad, w, h }) {
+  const s = st();
+  const [i, setI] = useState(0);
+  const ims = ad.ims && ad.ims.length > 1 ? ad.ims.slice(0, 6) : null;
+  if (!ims) return <AdPhoto uri={ad.img} rk={String(ad.id)} style={{ width: w, height: h }} />;
+  return (
+    <View>
+      <ScrollView
+        horizontal
+        pagingEnabled
+        nestedScrollEnabled
+        showsHorizontalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          const k = Math.round(e.nativeEvent.contentOffset.x / w);
+          if (k !== i) setI(k);
+        }}
+        style={{ width: w, height: h }}
+      >
+        {ims.map((u, k) => (
+          <AdPhoto key={k} uri={u} rk={ad.id + '-' + k} style={{ width: w, height: h }} />
+        ))}
+      </ScrollView>
+      <View style={s.dots} pointerEvents="none">
+        {ims.map((_, k) => <View key={k} style={[s.dot, k === i && { width: 12, backgroundColor: '#fff' }]} />)}
+      </View>
+    </View>
+  );
+}
+
 function Heart({ saved, onSave }) {
   return (
     <Pressable onPress={onSave} hitSlop={8} style={[st0.center, st0.heart, { backgroundColor: C.card }, shadow()]} accessibilityRole="button" accessibilityLabel={t('Save')} accessibilityState={{ selected: !!saved }}>
@@ -297,7 +355,6 @@ function Heart({ saved, onSave }) {
 export const AdCard = memo(function AdCard({ ad, width, onPress, saved, onSave, look = 'grid' }) {
   const s = st();
   const sold = !!ad.so;
-  const many = ad.ims && ad.ims.length > 1;
   const badges = (
     <>
       {ad.f ? (
@@ -358,13 +415,8 @@ export const AdCard = memo(function AdCard({ ad, width, onPress, saved, onSave, 
     <Pressable onPress={onPress} style={({ pressed }) => [s.ad, { width }, pressed && { opacity: 0.92, transform: [{ scale: 0.99 }] }]} accessibilityRole="button" accessibilityLabel={ad.t}>
       <View style={{ padding: 6, paddingBottom: 0 }}>
         <View style={{ borderRadius: 15, overflow: 'hidden' }}>
-          <AdPhoto uri={ad.img} rk={String(ad.id)} style={{ width: '100%', aspectRatio: 1.08 }} />
+          <CardPhotos ad={ad} w={width - 14} h={Math.round((width - 14) / 1.08)} />
           {badges}
-          {many ? (
-            <View style={s.dots}>
-              {ad.ims.slice(0, 4).map((_, k) => <View key={k} style={[s.dot, k === 0 && { width: 12, backgroundColor: '#fff' }]} />)}
-            </View>
-          ) : null}
         </View>
         {onSave ? <View style={{ position: 'absolute', top: 14, right: 14 }}><Heart saved={saved} onSave={onSave} /></View> : null}
       </View>

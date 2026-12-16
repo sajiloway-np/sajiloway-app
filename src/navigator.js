@@ -5,9 +5,11 @@
 // - navigation.goBack() / canGoBack()
 // - iPhone: swipe from the left edge to go back · Android: the phone's back button goes back
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, BackHandler, Dimensions, PanResponder, Platform, StyleSheet, View } from 'react-native';
+import { Animated, BackHandler, Dimensions, PanResponder, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { C } from './theme';
+import { BlurView } from 'expo-blur';
 import { CloseX } from './ui';
+import { getScheme } from './theme';
 
 const RouteCtx = createContext(null);
 const ND = Platform.OS !== 'web';
@@ -37,7 +39,7 @@ export const navRef = {
  * A page sliding in from the right (swipe from the left edge to go back on iPhone),
  * or – for pop-ups (modal) – a card sliding up over a dimmed page (swipe down to close).
  */
-function Card({ route, top, onClosed, children, goBack, modal, insetTop }) {
+function Card({ route, top, onClosed, children, goBack, modal, ownClose, insetTop, insetBottom }) {
   const D = Dimensions.get('window');
   const far = modal ? D.height : D.width;
   const x = useRef(new Animated.Value(route.instant ? 0 : far)).current;
@@ -63,17 +65,27 @@ function Card({ route, top, onClosed, children, goBack, modal, insetTop }) {
     [] // eslint-disable-line react-hooks/exhaustive-deps
   );
   if (modal) {
+    const fade = x.interpolate({ inputRange: [0, far], outputRange: [1, 0] });
     return (
       <View style={StyleSheet.absoluteFill} pointerEvents={top && !route.closing ? 'box-none' : 'none'}>
-        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: C.shade, opacity: x.interpolate({ inputRange: [0, far], outputRange: [1, 0] }) }]} />
+        {/* the page behind: blurred and dimmed */}
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade }]}>
+          {Platform.OS === 'android' ? null : <BlurView intensity={22} tint={getScheme() === 'dark' ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />}
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: C.shade, opacity: 0.75 }]} />
+          <Pressable style={StyleSheet.absoluteFill} onPress={goBack} accessibilityLabel="Close" />
+        </Animated.View>
         <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateY: x }] }]} pointerEvents="box-none">
-          {/* the ✕ sits above the card, over the dimmed page */}
-          <View style={[s.closeRow, { top: insetTop + 10 }]} pointerEvents="box-none" {...pan.panHandlers}>
-            <CloseX onPress={goBack} size={50} />
+          {/* grab bar above the card – swipe it down to close */}
+          <View style={[s.grabTop, { top: insetTop + 4 }]} {...pan.panHandlers}>
+            <View style={[s.grab, { backgroundColor: 'rgba(255,255,255,.92)' }]} />
           </View>
-          <View style={[s.sheet, { top: insetTop + 72, backgroundColor: C.bg }]}>
+          <View style={[s.sheet, { top: insetTop + 34, backgroundColor: C.bg }]}>
             {children}
-            {top ? <View style={s.grabZone} {...pan.panHandlers}><View style={[s.grab, { backgroundColor: 'rgba(255,255,255,.9)' }]} /></View> : null}
+            {!ownClose ? (
+              <View style={[s.closeBottom, { bottom: Math.max(insetBottom, 14) }]} pointerEvents="box-none">
+                <CloseX onPress={goBack} />
+              </View>
+            ) : null}
           </View>
         </Animated.View>
       </View>
@@ -110,7 +122,7 @@ function TabScene({ active, children }) {
  * screens: { Name: { component, params } }         – pages that open on top
  * renderTabBar({ tabs, active, onPress })
  */
-export function Navigator({ tabs, screens, renderTabBar, onReady, insetTop = 0 }) {
+export function Navigator({ tabs, screens, renderTabBar, onReady, insetTop = 0, insetBottom = 0 }) {
   const first = LAST_TAB && tabs.some((t) => t.key === LAST_TAB) ? LAST_TAB : tabs[0] ? tabs[0].key : 'home';
   const [active, setActive] = useState(first);
   const [mounted, setMounted] = useState(() => ({ [first]: true }));
@@ -231,7 +243,7 @@ export function Navigator({ tabs, screens, renderTabBar, onReady, insetTop = 0 }
         const Comp = screens[r.name].component;
         const route = { key: r.key, name: r.name, params: r.params };
         return (
-          <Card key={r.key} route={r} top={r.key === topKey} onClosed={removeRoute} goBack={ctl.goBack} modal={!!screens[r.name].modal} insetTop={insetTop}>
+          <Card key={r.key} route={r} top={r.key === topKey} onClosed={removeRoute} goBack={ctl.goBack} modal={!!screens[r.name].modal} ownClose={!!screens[r.name].ownClose} insetTop={insetTop} insetBottom={insetBottom}>
             <RouteCtx.Provider value={{ navigation: ctl, route }}>
               <Comp navigation={ctl} route={route} />
             </RouteCtx.Provider>
@@ -243,7 +255,9 @@ export function Navigator({ tabs, screens, renderTabBar, onReady, insetTop = 0 }
 }
 
 const s = StyleSheet.create({
-  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 32, borderTopRightRadius: 32, overflow: 'hidden' },
+  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 40, borderTopRightRadius: 40, overflow: 'hidden' },
+  grabTop: { position: 'absolute', left: 60, right: 60, height: 30, alignItems: 'center', justifyContent: 'center' },
+  closeBottom: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   grabZone: { position: 'absolute', top: 0, left: 80, right: 80, height: 34, alignItems: 'center', paddingTop: 9 },
   closeRow: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   grab: { width: 42, height: 5, borderRadius: 3 },

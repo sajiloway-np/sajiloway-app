@@ -67,5 +67,6 @@ export const ICONS = {
 "moon": "<path d=\"M20 14.5 A 8 8 0 0 1 9.5 4 A 8 8 0 1 0 20 14.5 z\"/>",
 "auto": "<circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 3.5v17\" /><path d=\"M12 3.5 a 8.5 8.5 0 0 1 0 17 z\" fill=\"currentColor\"/>",
 "play": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M10 8.5v7l6-3.5z\" fill=\"currentColor\"/>",
-"bag": "<path d=\"M5 8h14l-1.2 12H6.2z\"/><path d=\"M9 8 V6.5 a 3 3 0 0 1 6 0 V8\"/>"
+"bag": "<path d=\"M5 8h14l-1.2 12H6.2z\"/><path d=\"M9 8 V6.5 a 3 3 0 0 1 6 0 V8\"/>",
+"expand": "<path d=\"M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7\"/>"
 };

@@ -17,7 +17,7 @@ import { navRef, nav, setTabKeys } from './src/nav';
 import { Navigator } from './src/navigator';
 import { locationState, notifState, locate, askNotifications } from './src/device';
 import * as store from './src/storage';
-import { Button, Icon, Loading, T, ToastHost } from './src/ui';
+import { Button, Icon, Loading, SoftBlur, T, ToastHost } from './src/ui';
 import Sheet from './src/ui/Sheet';
 import Home from './src/screens/Home';
 import Listings from './src/screens/Listings';
@@ -46,7 +46,7 @@ const SCREENS = {
 
 // Pages that open on top. modal = pop-up that slides up (closed with ✕ or a swipe down).
 const PAGES = {
-  Ad: { component: Ad, modal: true },
+  Ad: { component: Ad, modal: true, ownClose: true },
   Login: { component: Login, modal: true },
   Search: { component: SearchPop, modal: true },
   Saved: { component: Saved },
@@ -66,7 +66,7 @@ function TabBar({ tabs, active, onPress }) {
   const item = (tab) => <TabItem key={tab.key} tab={tab} on={tab.key === active} onPress={() => onPress(tab.key)} />;
   return (
     <View pointerEvents="box-none" style={[s.wrap, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-      <LinearGradient pointerEvents="none" colors={[C.bg + '00', C.bg + 'e6', C.bg]} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
+      <SoftBlur dir="up" height={130} style={StyleSheet.absoluteFill} />
       <View style={s.row} accessibilityRole="tablist">
         <View style={[s.pill, { backgroundColor: C.dk }, shadow()]}>{leftTabs.map(item)}</View>
         {plus ? (
@@ -109,7 +109,7 @@ function Main() {
       }),
     [tabs.map((x) => x.key).join(',')] // eslint-disable-line react-hooks/exhaustive-deps
   );
-  return <Navigator tabs={list} screens={PAGES} insetTop={insets.top} renderTabBar={(p) => <TabBar {...p} tabs={tabs} />} />;
+  return <Navigator tabs={list} screens={PAGES} insetTop={insets.top} insetBottom={insets.bottom} renderTabBar={(p) => <TabBar {...p} tabs={tabs} />} />;
 }
 
 /** After the set number of days, kindly ask again for location / notifications if they were skipped. */

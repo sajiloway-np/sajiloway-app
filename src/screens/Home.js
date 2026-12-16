@@ -1,5 +1,5 @@
 // Home: glass header · banner slides · search (rolling words) · live listings · the website's categories ·
-// New on SajiloWay (3×2) · Find ads where you are · Seller of the Week · pull down to refresh.
+// New on SajiloWay (3×2) · Popular places · Seller of the Week · pull down to refresh.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, FlatList, PanResponder, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
@@ -91,12 +91,12 @@ export function Slides({ placement, width }) {
   );
 }
 
-/* ------------------------------------------------------------------ live listings: stacked cards you swipe */
+/* ------------------------------------------------------------------ live listings (like the reference) */
+// A big card in the middle; the cards before and after peek out on both sides, slightly turned (3D). Swipe them.
 function LiveStack({ ads, loading, width, onOpen }) {
   const n = ads.length;
-  const cw = Math.min(width * 0.72, 320);
-  const ch = cw * 1.24;
-  const off = cw * 0.16; // the cards behind show only a slim edge on each side
+  const cw = Math.min(width * 0.74, 330);
+  const ch = cw * 1.2;
   const pos = useRef(new Animated.Value(0)).current;
   const [idx, setIdx] = useState(0);
   const idxRef = useRef(0);
@@ -105,13 +105,18 @@ function LiveStack({ ads, loading, width, onOpen }) {
     (v) => {
       idxRef.current = v;
       setIdx(v);
-      Animated.spring(pos, { toValue: v, useNativeDriver: ND, speed: 14, bounciness: 4 }).start();
+      Animated.spring(pos, { toValue: v, useNativeDriver: ND, speed: 13, bounciness: 3 }).start();
     },
     [pos]
   );
   useEffect(() => {
+    idxRef.current = 0;
+    setIdx(0);
+    pos.setValue(0);
+  }, [ads]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
     if (n < 2) return;
-    const id = setInterval(() => !dragging.current && goTo(idxRef.current + 1), 4500);
+    const id = setInterval(() => !dragging.current && goTo(idxRef.current + 1), 5000);
     return () => clearInterval(id);
   }, [n, goTo]);
   const pan = useMemo(
@@ -119,7 +124,7 @@ function LiveStack({ ads, loading, width, onOpen }) {
       PanResponder.create({
         onMoveShouldSetPanResponder: (e, g) => Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy),
         onPanResponderGrant: () => (dragging.current = true),
-        onPanResponderMove: (e, g) => pos.setValue(idxRef.current - g.dx / (cw * 0.7)),
+        onPanResponderMove: (e, g) => pos.setValue(idxRef.current - g.dx / cw),
         onPanResponderRelease: (e, g) => {
           dragging.current = false;
           goTo(idxRef.current + (g.dx < -40 || g.vx < -0.4 ? 1 : g.dx > 40 || g.vx > 0.4 ? -1 : 0));
@@ -129,40 +134,43 @@ function LiveStack({ ads, loading, width, onOpen }) {
           goTo(idxRef.current);
         },
       }),
-    [goTo, off, pos]
+    [goTo, cw, pos]
   );
-  if (!n && loading) return <View style={{ height: ch, alignItems: 'center' }}><Skel w={cw} h={ch} r={28} /></View>;
+  if (!n && loading) return <View style={{ height: ch + 20, alignItems: 'center' }}><Skel w={cw} h={ch} r={30} /></View>;
   if (!n) return <View style={{ marginHorizontal: 18, padding: 22, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.card }}><T size={14} color={C.g} center>{t('No ads found')}</T></View>;
-  const vs = n > 2 ? [idx - 2, idx - 1, idx, idx + 1, idx + 2] : [idx - 1, idx, idx + 1];
+  const peek = (width - cw) / 2 - 8; // how far the side cards stick out
+  const vs = [idx - 1, idx, idx + 1, idx + 2, idx - 2];
   return (
-    <View style={{ height: ch + 8, alignItems: 'center' }} {...pan.panHandlers}>
+    <View style={{ height: ch + 20, alignItems: 'center', justifyContent: 'center' }} {...pan.panHandlers}>
       {vs
         .slice()
         .sort((a, b) => Math.abs(b - idx) - Math.abs(a - idx))
         .map((v) => {
           const ad = ads[((v % n) + n) % n];
-          const tx = pos.interpolate({ inputRange: [v - 2, v - 1, v, v + 1, v + 2], outputRange: [off * 2, off, 0, -off, -off * 2], extrapolate: 'clamp' });
-          const sc = pos.interpolate({ inputRange: [v - 2, v - 1, v, v + 1, v + 2], outputRange: [0.82, 0.91, 1, 0.91, 0.82], extrapolate: 'clamp' });
-          const op = pos.interpolate({ inputRange: [v - 2, v - 1, v, v + 1, v + 2], outputRange: [0, 0.75, 1, 0.75, 0], extrapolate: 'clamp' });
+          const r = [v - 2, v - 1, v, v + 1, v + 2];
+          const tx = pos.interpolate({ inputRange: r, outputRange: [peek * 2, peek + 22, 0, -(peek + 22), -peek * 2], extrapolate: 'clamp' });
+          const sc = pos.interpolate({ inputRange: r, outputRange: [0.82, 0.9, 1, 0.9, 0.82], extrapolate: 'clamp' });
+          const ry = pos.interpolate({ inputRange: r, outputRange: ['-30deg', '-22deg', '0deg', '22deg', '30deg'], extrapolate: 'clamp' });
+          const op = pos.interpolate({ inputRange: r, outputRange: [0, 0.95, 1, 0.95, 0], extrapolate: 'clamp' });
           const front = v === idx;
           return (
-            <Animated.View key={v} style={[s0.live, { width: cw, height: ch, opacity: op, transform: [{ translateX: tx }, { scale: sc }] }, shadow()]}>
+            <Animated.View key={v} style={[s0.live, { width: cw, height: ch, opacity: op, transform: [{ perspective: 900 }, { translateX: tx }, { rotateY: ry }, { scale: sc }] }, shadow()]}>
               <Pressable disabled={!front} onPress={() => onOpen(ad)} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel={ad.t}>
                 <AdPhoto uri={ad.img} rk={'live' + ad.id} style={StyleSheet.absoluteFill} />
-                <LinearGradient colors={['rgba(0,0,0,.55)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,.72)']} locations={[0, 0.34, 0.55, 1]} style={StyleSheet.absoluteFill} />
-                <View style={{ alignItems: 'center', paddingTop: 16, paddingHorizontal: 16 }}>
-                  <Glass style={s0.place} intensity={40}>
-                    <Icon name="pin" size={13} color={C.k} />
-                    <T w="s" size={12} lines={1}>{ad.l || 'Nepal'}</T>
+                <LinearGradient colors={['rgba(0,0,0,.5)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,.7)']} locations={[0, 0.32, 0.55, 1]} style={StyleSheet.absoluteFill} />
+                <View style={{ alignItems: 'center', paddingTop: 18, paddingHorizontal: 18 }}>
+                  <Glass style={s0.place} intensity={30}>
+                    <Icon name="pin" size={13} color="#141414" />
+                    <T w="s" size={12.5} color="#141414" lines={1}>{ad.l || 'Nepal'}</T>
                   </Glass>
-                  <T w="b" size={20} color="#fff" center lines={2} style={{ marginTop: 10, letterSpacing: getLang() === 'ne' ? 0 : -0.4 }}>{ad.t}</T>
+                  <T w="b" size={22} color="#fff" center lines={2} style={{ marginTop: 8, letterSpacing: getLang() === 'ne' ? 0 : -0.5 }}>{ad.t}</T>
                 </View>
                 <View style={s0.liveFoot}>
                   <View style={{ flex: 1 }}>
-                    <T w="b" size={18} color="#fff" lines={1}>{(ad.pf || ad.p) + (ad.pu ? ' ' + ad.pu : '')}</T>
-                    <T size={12} color="rgba(255,255,255,.8)" lines={1}>{[ad.cn, ad.w].filter(Boolean).join(' · ')}</T>
+                    <T w="b" size={20} color="#fff" lines={1}>{ad.pf || ad.p}</T>
+                    <T size={12.5} color="rgba(255,255,255,.85)" lines={1}>{[ad.pu ? ad.pu.replace(/^\/\s*/, '') : '', ad.cn, ad.w].filter(Boolean).join(' · ')}</T>
                   </View>
-                  <View style={s0.explore}><T w="s" size={13} color="#141414">{t('View')}</T></View>
+                  <View style={s0.explore}><T w="s" size={14} color="#141414">{t('View')}</T></View>
                 </View>
               </Pressable>
             </Animated.View>
@@ -172,22 +180,35 @@ function LiveStack({ ads, loading, width, onOpen }) {
   );
 }
 
-/* ------------------------------------------------------------------ "find ads where you are" slider cards */
-function PlaceCard({ ad, width, onPress, saved, onSave }) {
+/* ------------------------------------------------------------------ popular places (cities, no ads) */
+const PLACE_TONES = [
+  ['#ffdd00', '#ff9f1c'],
+  ['#2b2b28', '#0a0a0a'],
+  ['#fff1a8', '#ffd84d'],
+  ['#3b3a35', '#191917'],
+  ['#ffe58a', '#f5b700'],
+  ['#4a4945', '#22221f'],
+];
+function PlaceCard({ place, region, index, width, onPress }) {
+  const tone = PLACE_TONES[index % PLACE_TONES.length];
+  const dark = index % 2 === 1;
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [{ width, aspectRatio: 0.8, borderRadius: 24, overflow: 'hidden', backgroundColor: C.soft }, pressed && { opacity: 0.92 }]} accessibilityRole="button" accessibilityLabel={ad.t}>
-      <AdPhoto uri={ad.img} rk={'pl' + ad.id} style={StyleSheet.absoluteFill} />
-      <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,.7)']} locations={[0.45, 1]} style={StyleSheet.absoluteFill} />
-      <Pressable onPress={onSave} hitSlop={8} style={[s0.heart, { backgroundColor: '#fff' }]} accessibilityRole="button" accessibilityLabel={t('Save')}>
-        <Icon name="heart" size={16} color={saved ? '#e5484d' : '#141414'} fill={saved} width={1.9} />
-      </Pressable>
-      <View style={{ position: 'absolute', left: 12, right: 54, bottom: 12 }}>
-        <T w="b" size={15} color="#fff" lines={1}>{ad.pf || ad.p}</T>
-        <T size={11.5} color="rgba(255,255,255,.85)" lines={1}>{ad.t}</T>
-      </View>
-      <View style={[s0.cardGo, { backgroundColor: '#141414' }]}>
-        <Icon name="arrow" size={16} color="#fff" width={2} />
-      </View>
+    <Pressable onPress={onPress} style={({ pressed }) => [{ width, aspectRatio: 0.78, borderRadius: 26, overflow: 'hidden' }, pressed && { transform: [{ scale: 0.98 }] }]} accessibilityRole="button" accessibilityLabel={place.name}>
+      {place.img ? <Image source={{ uri: place.img }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <LinearGradient colors={tone} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />}
+      {!place.img ? (
+        <View style={s0.placeArt} pointerEvents="none">
+          <Icon name="pin" size={width * 0.62} color={dark ? 'rgba(255,221,0,.16)' : 'rgba(20,20,20,.08)'} width={1.2} />
+        </View>
+      ) : null}
+      <Glass style={s0.placeFoot} intensity={40}>
+        <View style={{ flex: 1 }}>
+          <T w="b" size={15} color="#141414" lines={1}>{place.name}</T>
+          {region ? <T size={11.5} color="rgba(20,20,20,.7)" lines={1}>{region}</T> : null}
+        </View>
+        <View style={s0.placeGo}>
+          <Icon name="arrow" size={15} color="#141414" width={2} />
+        </View>
+      </Glass>
     </Pressable>
   );
 }
@@ -202,8 +223,8 @@ export default function Home({ navigation }) {
   const cats = useCategories();
   const top = useTopGap(8);
   const bottom = useBottomGap(10);
-  const [where, setWhere] = useState(place ? 'near' : '');
   const [seller, setSeller] = useState(null);
+  const [liveCat, setLiveCat] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -216,20 +237,13 @@ export default function Home({ navigation }) {
   const latest = N.data ? N.data.items || [] : N.error ? [] : null;
   const err = N.error && !N.data ? N.error : '';
 
-  // Cities for "Find ads where you are" (the website's popular cities when it sends them).
+  // Cities for "Popular places" (the website's popular cities when it sends them).
   const cities = useMemo(() => {
     const home = config && config.home;
     if (home && Array.isArray(home.cities) && home.cities.length) return home.cities;
-    return (cats.locs || []).filter((l) => l.type === 'city').slice(0, 6);
+    return (cats.locs || []).filter((l) => l.type === 'city').slice(0, 10);
   }, [cats.locs, config]);
 
-  useEffect(() => {
-    if (!where && cities.length) setWhere(String(cities[0].id));
-  }, [cities]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const whereLoc = where === 'near' ? (place ? place.id : '') : where;
-  const WH = useData('/listings', { loc: whereLoc, per_page: 10, sort: 'new' }, { ttl: 2 * 60 * 1000, skip: !where });
-  const whereAds = WH.data ? WH.data.items || [] : WH.error ? [] : null;
 
   // Seller of the Week – from the website when it sends one, otherwise the seller of the newest featured ad.
   useEffect(() => {
@@ -250,7 +264,7 @@ export default function Home({ navigation }) {
     };
   }, [FE.data, N.data, config]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const load = () => Promise.all([B.reload(true), N.reload(true), FE.reload(true), where ? WH.reload(true) : null]);
+  const load = () => Promise.all([B.reload(true), N.reload(true), FE.reload(true)]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -260,13 +274,13 @@ export default function Home({ navigation }) {
   };
 
   const nearMe = async () => {
-    if (place) return setWhere('near');
+    if (place) return goTab('listings', { loc: place.id, key: Date.now() });
     setLocating(true);
     const r = await locate(true);
     setLocating(false);
     if (r.status === 'on') {
       savePlace(r.place);
-      setWhere('near');
+      goTab('listings', { loc: r.place.id, key: Date.now() });
     } else if (r.status === 'denied') toast(t('Location is turned off for this app. You can allow it later in your phone settings.'));
     else if (r.status === 'out') toast(t('You seem to be outside Nepal, so we will show ads from all over Nepal.'));
     else toast(t('Something went wrong. Please try again.'));
@@ -280,7 +294,9 @@ export default function Home({ navigation }) {
 
   const tops = (cats.list || []).filter((c) => !+c.parent);
   const homeCats = tops.some((c) => c.home) ? tops.filter((c) => c.home) : tops;
-  const live = latest ? latest.slice(0, 8) : [];
+  const LC = useData('/listings', { cat: liveCat, per_page: 8, sort: 'new' }, { ttl: 60 * 1000, skip: !liveCat });
+  const liveAds = liveCat ? (LC.data ? LC.data.items || [] : []) : latest ? latest.slice(0, 8) : [];
+  const liveLoading = liveCat ? LC.loading : latest === null;
   const fresh = latest ? (latest.length >= 14 ? latest.slice(8, 14) : latest.slice(0, 6)) : null;
   const miniW = Math.floor((inner - 20) / 3);
   const name = me && me.me && me.me.name ? me.me.name.split(' ')[0] : '';
@@ -296,8 +312,14 @@ export default function Home({ navigation }) {
         <Announcement />
         {banners && banners.placements ? <Slides placement={banners.placements.home_slides} width={W} /> : B.loading ? <View style={{ marginHorizontal: 18 }}><Skel h={(inner - 16) * 0.5625 + 16} r={28} /></View> : null}
 
-        <Section title={t('Live listings')} live action={t('See all')} onAction={() => goTab('listings', { key: Date.now() })}>
-          <LiveStack ads={live} loading={latest === null} width={W} onOpen={open} />
+        <Section title={t('Live listings')} live action={t('See all')} onAction={() => goTab('listings', { cat: liveCat || '', key: Date.now() })}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18, gap: 8, paddingBottom: 14 }}>
+            <Chip label={t('All')} on={!liveCat} kind="soft" onPress={() => setLiveCat(0)} />
+            {tops.slice(0, 8).map((c) => (
+              <Chip key={c.id} label={c.name} on={liveCat === c.id} kind="soft" onPress={() => setLiveCat(c.id)} />
+            ))}
+          </ScrollView>
+          <LiveStack ads={liveAds} loading={liveLoading} width={W} onOpen={open} />
         </Section>
 
         <Section title={t('Explore SajiloWay')} sub={t("Find what you're looking for.")} action={t('See all')} onAction={() => navigation.navigate('Categories')}>
@@ -318,32 +340,21 @@ export default function Home({ navigation }) {
           </View>
         </Section>
 
-        <Section title={t('Find ads where you are')} sub={t('Popular places across Nepal.')}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18, gap: 8, paddingBottom: 14 }}>
-            <Chip icon="locate" label={locating ? t('Loading…') : placeName} on={where === 'near'} onPress={nearMe} />
-            {cities.map((c) => (
-              <Chip key={c.id} label={c.name} on={where === String(c.id)} onPress={() => setWhere(String(c.id))} />
+        <Section title={t('Popular places')} sub={t('Find ads where you are.')} action={t('See all')} onAction={() => goTab('listings', { key: Date.now() })}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18, gap: 12 }}>
+            {place ? (
+              <PlaceCard place={{ name: placeName }} region={t('Near me')} index={0} width={Math.min(168, W * 0.42)} onPress={() => goTab('listings', { loc: place.id, key: Date.now() })} />
+            ) : (
+              <Pressable onPress={nearMe} style={[s0.nearCard, { width: Math.min(168, W * 0.42), borderColor: C.line2, backgroundColor: C.card }]} accessibilityRole="button">
+                <View style={[s0.nearIc, { backgroundColor: C.y }]}><Icon name="locate" size={26} color="#141414" /></View>
+                <T w="b" size={15} center style={{ marginTop: 12 }}>{locating ? t('Loading…') : t('Near me')}</T>
+                <T size={12} color={C.g} center style={{ marginTop: 2 }}>{t('Ads around you')}</T>
+              </Pressable>
+            )}
+            {cities.map((c, k) => (
+              <PlaceCard key={c.id} place={c} region={cats.locById && cats.locById[c.parent] ? cats.locById[c.parent].name : ''} index={k + 1} width={Math.min(168, W * 0.42)} onPress={() => goTab('listings', { loc: c.id, key: Date.now() })} />
             ))}
           </ScrollView>
-          {whereAds && !whereAds.length ? (
-            <View style={[s0.none, { backgroundColor: C.card, borderColor: C.line }]}>
-              <T size={14} color={C.g} center>{t('No ads here yet. Try another place.')}</T>
-            </View>
-          ) : (
-            <FlatList
-              horizontal
-              data={whereAds || (where ? [1, 2, 3] : [])}
-              keyExtractor={(x, k) => String(x.id || k)}
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ paddingHorizontal: 18, gap: 12 }}
-              renderItem={({ item }) => (whereAds ? <PlaceCard ad={item} width={Math.min(190, W * 0.46)} onPress={() => open(item)} saved={isSaved(item.id)} onSave={() => save(item.id)} /> : <Skel w={Math.min(190, W * 0.46)} h={Math.min(190, W * 0.46) / 0.8} r={24} />)}
-            />
-          )}
-          {where ? (
-            <Pressable onPress={() => goTab('listings', { loc: where === 'near' ? (place ? place.id : '') : where, key: Date.now() })} style={{ alignSelf: 'center', marginTop: 12 }} hitSlop={8}>
-              <T w="s" size={13.5} color={C.g}>{t('See all ads in this place')} ↗</T>
-            </Pressable>
-          ) : null}
         </Section>
 
         {seller ? (
@@ -407,10 +418,15 @@ const s0 = StyleSheet.create({
   bdot: { width: 24, height: 4, borderRadius: 4 },
   search: { marginHorizontal: 18, marginTop: 16, height: 60, borderRadius: 999, borderWidth: 1, flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 6, gap: 10 },
   sbtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  live: { position: 'absolute', borderRadius: 30, overflow: 'hidden', backgroundColor: '#222' },
+  live: { position: 'absolute', borderRadius: 32, overflow: 'hidden', backgroundColor: '#222' },
+  placeArt: { position: 'absolute', right: -24, top: -10 },
+  placeFoot: { position: 'absolute', left: 8, right: 8, bottom: 8, borderRadius: 20, flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 6, paddingVertical: 8, gap: 8 },
+  placeGo: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,.7)', alignItems: 'center', justifyContent: 'center' },
+  nearCard: { aspectRatio: 0.78, borderRadius: 26, borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', padding: 12 },
+  nearIc: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
   place: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, height: 28, borderRadius: 14 },
   liveFoot: { position: 'absolute', left: 16, right: 16, bottom: 16, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  explore: { height: 40, paddingHorizontal: 18, borderRadius: 20, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  explore: { height: 44, paddingHorizontal: 22, borderRadius: 20, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   heart: { position: 'absolute', top: 10, right: 10, width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   cardGo: { position: 'absolute', right: 10, bottom: 10, width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   none: { marginHorizontal: 18, borderRadius: 22, borderWidth: 1, padding: 22 },

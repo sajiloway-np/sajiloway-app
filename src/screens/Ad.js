@@ -1,8 +1,8 @@
-// One ad, as a pop-up that slides up (swipe down or ✕ to close):
+// One ad, as a pop-up that slides up (swipe the bar above it down, or ✕, to close):
 // rounded photo with heart / share, dots, seller, title, price, details, description, seller card,
-// report, recommended ads – and a bar at the bottom: [Call] [Chat]. The ✕ sits above the pop-up.
+// report, recommended ads – and a bar at the bottom: [Call]  ✕  [Chat]. Photos: swipe, or enlarge to full screen.
 import React, { useEffect, useRef, useState } from 'react';
-import { Linking, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Linking, Modal, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -62,6 +62,8 @@ export default function Ad({ navigation, route }) {
   const [ad, setAd] = useState(null);
   const [err, setErr] = useState('');
   const [photo, setPhoto] = useState(0);
+  const [ratio, setRatio] = useState(0); // width ÷ height of the first photo
+  const [big, setBig] = useState(-1); // full-screen photo viewer (index) or -1
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState('');
   const [report, setReport] = useState(false);
@@ -106,7 +108,8 @@ export default function Ad({ navigation, route }) {
   const sold = ad ? !!ad.sold : card ? !!card.so : false;
   const saved = isSaved(id);
   const PW = W; // photo: the full width of the pop-up
-  const PH = Math.min(PW * 0.95, 560);
+  // The photo area takes the shape of the photo (no empty bands), within sensible limits.
+  const PH = Math.round(Math.max(PW * 0.62, Math.min(PW * 1.25, PW / (ratio || 1.25))));
 
   const needSignIn = () => {
     toast(t('Sign in to see the phone number.'));
@@ -188,18 +191,45 @@ export default function Ad({ navigation, route }) {
         {/* photos */}
         <View style={[st.photo, { width: PW, height: PH, backgroundColor: C.card }]}>
           {photos.length ? (
-            <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={(e) => setPhoto(Math.round(e.nativeEvent.contentOffset.x / PW))} scrollEventThrottle={16}>
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              scrollEventThrottle={16}
+              onScroll={(e) => {
+                const k = Math.round(e.nativeEvent.contentOffset.x / PW);
+                if (k !== photo) setPhoto(k);
+              }}
+            >
               {photos.map((u, k) => (
-                <View key={k} style={{ width: PW, height: PH, overflow: 'hidden' }}>
-                  <Image source={{ uri: u }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={28} />
-                  <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,.08)' }]} />
-                  <Image source={{ uri: u }} style={{ width: PW, height: PH }} contentFit="contain" transition={150} accessibilityLabel={t('Photo %1$s of %2$s', k + 1, photos.length)} />
-                </View>
+                <Pressable key={k} onPress={() => setBig(k)} accessibilityRole="imagebutton" accessibilityLabel={t('Photo %1$s of %2$s', k + 1, photos.length)}>
+                  <Image
+                    source={{ uri: u }}
+                    style={{ width: PW, height: PH }}
+                    contentFit="cover"
+                    transition={150}
+                    onLoad={k === 0 ? (e) => e && e.source && e.source.width && setRatio(e.source.width / e.source.height) : undefined}
+                  />
+                </Pressable>
               ))}
             </ScrollView>
           ) : (
             <AdPhoto style={{ width: PW, height: PH }} />
           )}
+          {photos.length ? (
+            <View style={st.photoBottom} pointerEvents="box-none">
+              {photos.length > 1 ? (
+                <Glass style={st.count} intensity={40}>
+                  <T w="s" size={12} color="#141414">{photo + 1} / {photos.length}</T>
+                </Glass>
+              ) : <View />}
+              <Pressable onPress={() => setBig(photo)} hitSlop={6} accessibilityRole="button" accessibilityLabel={t('View full screen')}>
+                <Glass style={st.enlarge} intensity={40}>
+                  <Icon name="expand" size={18} color="#141414" width={2} />
+                </Glass>
+              </Pressable>
+            </View>
+          ) : null}
           <View style={st.photoTop} pointerEvents="box-none">
             <View style={{ flexDirection: 'row', gap: 6 }}>
               {off ? <View style={[st.off, { backgroundColor: C.red }]}><T w="b" size={12.5} color="#fff">-{off}%</T></View> : null}
@@ -298,9 +328,9 @@ export default function Ad({ navigation, route }) {
           ) : null}
 
           {ad ? (
-            <Pressable onPress={() => setReport(true)} style={({ pressed }) => [st.reportPill, { backgroundColor: C.soft }, pressed && { opacity: 0.7 }]} accessibilityRole="button">
-              <Icon name="flag" size={14} color={C.g} />
-              <T w="m" size={12.5} color={C.g}>{t('Report this ad')}</T>
+            <Pressable onPress={() => setReport(true)} style={({ pressed }) => [st.reportPill, { backgroundColor: C.ySoft }, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+              <Icon name="flag" size={14} color={C.k} />
+              <T w="m" size={12.5}>{t('Report this ad')}</T>
             </Pressable>
           ) : null}
 
@@ -347,15 +377,39 @@ export default function Ad({ navigation, route }) {
       </ScrollView>
 
       {/* [Call] [Chat] over a soft fade */}
+      {ad && sold ? (
+        <View style={[st.barWrap, { alignItems: 'center', paddingBottom: Math.max(insets.bottom, 14) }]} pointerEvents="box-none">
+          <CloseX onPress={() => navigation.goBack()} />
+        </View>
+      ) : null}
+      {!ad ? (
+        <View style={[st.barWrap, { alignItems: 'center', paddingBottom: Math.max(insets.bottom, 14) }]} pointerEvents="box-none">
+          <CloseX onPress={() => navigation.goBack()} />
+        </View>
+      ) : null}
       {ad && !sold ? (
         <View style={st.barWrap} pointerEvents="box-none">
           <LinearGradient pointerEvents="none" colors={[C.bg + '00', C.bg + 'e6', C.bg]} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
           <View style={[st.bar, { paddingBottom: Math.max(insets.bottom, 14) }]}>
             <View style={{ flex: 1 }}><Button kind="o" icon="call" title={phone || t('Call')} busy={busy === 'call'} onPress={call} /></View>
+            <CloseX onPress={() => navigation.goBack()} />
             <View style={{ flex: 1 }}><Button icon="chat" title={t('Chat')} onPress={chat} /></View>
           </View>
         </View>
       ) : null}
+
+      <Modal visible={big > -1} transparent animationType="fade" onRequestClose={() => setBig(-1)} statusBarTranslucent>
+        <View style={{ flex: 1, backgroundColor: '#000' }}>
+          <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} contentOffset={{ x: Math.max(0, big) * width, y: 0 }}>
+            {photos.map((u, k) => (
+              <Image key={k} source={{ uri: u }} style={{ width, height: '100%' }} contentFit="contain" />
+            ))}
+          </ScrollView>
+          <View style={[st.bigClose, { bottom: Math.max(insets.bottom, 18) }]}>
+            <CloseX onPress={() => setBig(-1)} />
+          </View>
+        </View>
+      </Modal>
 
       <Sheet open={report} onClose={() => setReport(false)} title={t('Report this ad')} right={<Button small title={t('Send report')} disabled={!reason} busy={busy === 'report'} onPress={sendReport} />}>
         <T size={14} color={C.g} center style={{ marginBottom: 6 }}>{t('Why are you reporting this ad?')}</T>
@@ -373,6 +427,10 @@ export default function Ad({ navigation, route }) {
 
 const st = StyleSheet.create({
   photo: { overflow: 'hidden' },
+  photoBottom: { position: 'absolute', left: 14, right: 14, bottom: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  count: { height: 30, paddingHorizontal: 12, borderRadius: 15, justifyContent: 'center' },
+  enlarge: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  bigClose: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   photoTop: { position: 'absolute', left: 14, right: 14, top: 18, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   off: { height: 28, paddingHorizontal: 11, borderRadius: 14, justifyContent: 'center' },
   tools: { flexDirection: 'row', borderRadius: 26, padding: 4, gap: 2 },
@@ -392,7 +450,7 @@ const st = StyleSheet.create({
   report: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'center', marginTop: 24, padding: 10 },
   barWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 34 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16 },
-  reportPill: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 13, borderRadius: 16, marginTop: 14 },
+  reportPill: { alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 13, borderRadius: 16, marginTop: 14 },
   reason: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, borderBottomWidth: 1 },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2 },
 });
