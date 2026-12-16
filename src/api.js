@@ -1,7 +1,12 @@
 // Talking to the SajiloWay website (the umc/v1 addresses of the SajiloWay plugin).
 // Every request carries the language, the phone's sign-in pass (when signed in) or its guest key (when not).
 // Errors always come back as a friendly message – never technical text.
-import { API } from './config';
+import { Platform } from 'react-native';
+import { API, SITE } from './config';
+
+// The preview link runs on another web address than the website: browsers then only allow the standard
+// "Authorization" header, so the SajiloWay extra headers are left out there (the phone app sends them).
+const CROSS = Platform.OS === 'web' && typeof window !== 'undefined' && window.location && window.location.origin !== SITE;
 import { getLang, t } from './i18n';
 
 const S = { token: '', guest: '', onSignedOut: null };
@@ -41,8 +46,8 @@ export async function request(method, path, { query, body, timeout = 25000, sign
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (S.token) {
     headers.Authorization = 'Bearer ' + S.token;
-    headers['X-UMC-Token'] = S.token; // Some servers drop "Authorization"; the website also accepts this one.
-  } else if (S.guest) {
+    if (!CROSS) headers['X-UMC-Token'] = S.token; // Some servers drop "Authorization"; the website also accepts this one.
+  } else if (S.guest && !CROSS) {
     headers['X-UMC-Guest'] = S.guest;
   }
   const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;

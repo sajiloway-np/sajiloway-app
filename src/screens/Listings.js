@@ -189,7 +189,7 @@ export default function Listings({ navigation, route }) {
             <Icon name="down" size={16} color={C.g} />
           </Pressable>
           <View style={{ width: 1, alignSelf: 'stretch', backgroundColor: C.line }} />
-          <Pressable onPress={nearMe} style={[s.placeBtn, { flex: 0, flexShrink: 0, flexGrow: 0, paddingHorizontal: 16 }]} accessibilityRole="button">
+          <Pressable onPress={nearMe} style={s.nearBtn} accessibilityRole="button" accessibilityLabel={t('Near me')}>
             <Icon name="locate" size={17} color={C.k} />
             <T w="m" size={14} lines={1}>{t('Near me')}</T>
           </Pressable>
@@ -366,7 +366,8 @@ const s = StyleSheet.create({
   searchInput: { flex: 1, height: '100%', fontSize: 15.5 },
   sbtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   placeRow: { flexDirection: 'row', borderTopWidth: 1, height: 52 },
-  placeBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18 },
+  placeBtn: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18 },
+  nearBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
   stats: { marginTop: 12, flexDirection: 'row', borderRadius: 20, borderWidth: 1 },
   stat: { flex: 1, paddingVertical: 10, paddingHorizontal: 16 },
   controls: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },

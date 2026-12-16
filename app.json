@@ -40,7 +40,12 @@
       ]
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "name": "SajiloWay",
+      "shortName": "SajiloWay",
+      "themeColor": "#f6f5f1",
+      "backgroundColor": "#f6f5f1",
+      "output": "single"
     },
     "plugins": [
       "expo-secure-store",
@@ -59,6 +64,9 @@
           "color": "#141414"
         }
       ]
-    ]
+    ],
+    "experiments": {
+      "baseUrl": "/sajiloway-app"
+    }
   }
 }

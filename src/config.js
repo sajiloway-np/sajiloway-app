@@ -7,6 +7,13 @@ const LIVE = 'https://sajiloway.com';
 
 function site() {
   if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location && /^(127\.0\.0\.1|localhost)$/.test(window.location.hostname)) {
+    // Testing on the test computer: the test website (or the one named for the test).
+    try {
+      const t = window.localStorage.getItem('sw_site');
+      if (t) return t;
+    } catch (e) {
+      // Not needed: carry on quietly.
+    }
     return window.location.origin;
   }
   return LIVE;
