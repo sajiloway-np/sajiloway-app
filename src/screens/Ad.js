@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, R, shadow } from '../theme';
 import { getLang, t } from '../i18n';
 import { get, post } from '../api';
+import { useData, fetchShared, remembered } from '../cache';
 import { useApp } from '../state';
 import { goTab } from '../nav';
 import { follow, openWeb } from '../links';
@@ -62,7 +63,6 @@ export default function Ad({ navigation, route }) {
   const [photo, setPhoto] = useState(0);
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState('');
-  const [banner, setBanner] = useState(null);
   const [report, setReport] = useState(false);
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
@@ -73,7 +73,10 @@ export default function Ad({ navigation, route }) {
   const load = async () => {
     setErr('');
     try {
-      const a = await get('/items/' + (+id || 0));
+      const path = '/items/' + (+id || 0);
+      const old = await remembered(path);
+      if (old && old.data) setAd(old.data); // opened before: show at once
+      const a = await fetchShared(path);
       setAd(a);
       if (!viewed.current) {
         viewed.current = true;
@@ -81,7 +84,7 @@ export default function Ad({ navigation, route }) {
       }
       if (a.similar && a.similar.length) setSimilar(a.similar);
       else if (a.category) {
-        get('/listings', { cat: a.category, per_page: 7, sort: 'new' })
+        fetchShared('/listings', { cat: a.category, per_page: 7, sort: 'new' })
           .then((r) => setSimilar((r.items || []).filter((x) => x.id !== a.id).slice(0, 6)))
           .catch(() => {});
       }
@@ -90,11 +93,11 @@ export default function Ad({ navigation, route }) {
     }
   };
 
+  const B = useData('/banners', null, { ttl: 5 * 60 * 1000 });
+  const banner = B.data && B.data.placements && B.data.placements.ad_banner ? B.data.placements.ad_banner.items[0] : null;
+
   useEffect(() => {
     load();
-    get('/banners')
-      .then((b) => setBanner(b && b.placements && b.placements.ad_banner && b.placements.ad_banner.items[0]))
-      .catch(() => {});
   }, [id, lang]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const photos = ad ? ad.photos || [] : card && card.ims ? card.ims : card && card.img ? [card.img] : [];

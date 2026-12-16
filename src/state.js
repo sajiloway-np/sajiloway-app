@@ -52,39 +52,41 @@ export function AppProvider({ children }) {
     await store.set('me', null);
   }, []);
 
-  /* ---------------- start */
+  /* ---------------- start (everything remembered is read at the same time – fast) */
   useEffect(() => {
     (async () => {
-      let l = await store.get('lang', null);
+      const [l0, tm, device0, guest0, tok, m, ob, sv, pl, n, cEn, cNe] = await Promise.all([
+        store.get('lang', null), store.get('theme', 'auto'), store.get('device_id', ''), store.get('guest_key', ''),
+        store.getSecret('token'), store.get('me', null), store.get('onboarded', false), store.get('saved', []),
+        store.get('place', null), store.get('notif', null), store.get('config_en', null), store.get('config_ne', null),
+      ]);
+      let l = l0;
       if (!l) {
         const loc = (Localization.getLocales && Localization.getLocales()[0]) || {};
         l = loc.languageCode === 'ne' ? 'ne' : 'en';
       }
       setLang(l);
       setLangState(l);
-      const tm = await store.get('theme', 'auto');
       setThemeModeState(['light', 'dark', 'auto'].indexOf(tm) > -1 ? tm : 'auto');
-      let device = await store.get('device_id', '');
+      let device = device0;
       if (!device) {
         device = 'sw' + store.randomId(30);
-        await store.set('device_id', device);
+        store.set('device_id', device);
       }
-      let guest = await store.get('guest_key', '');
-      if (!/^[a-f0-9]{40}$/.test(guest)) {
+      let guest = guest0;
+      if (!/^[a-f0-9]{40}$/.test(guest || '')) {
         guest = store.randomId(40, true);
-        await store.set('guest_key', guest);
+        store.set('guest_key', guest);
       }
       ids.current = { device, guest };
-      const tok = await store.getSecret('token');
       setAuth({ token: tok || '', guest, onSignedOut: signOutLocal });
       setToken(tok || '');
-      setMe(await store.get('me', null));
-      setOnboarded(!!(await store.get('onboarded', false)));
-      setSaved(await store.get('saved', []));
-      setPlace(await store.get('place', null));
-      const n = await store.get('notif', null);
+      setMe(m);
+      setOnboarded(!!ob);
+      setSaved(sv || []);
+      setPlace(pl);
       if (n) setNotif(n);
-      const c = await store.get('config_' + l, null);
+      const c = l === 'ne' ? cNe : cEn;
       if (c) setConfig(c);
       setReady(true);
     })();

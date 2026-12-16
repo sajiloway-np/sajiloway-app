@@ -80,8 +80,8 @@ export function themed(fn) {
 
 export const R = { card: 22, tile: 16, pill: 999, input: 14, sheet: 30 };
 
-// Inter (Latin). Nepali letters use the phone's own Devanagari font automatically.
-export const F = { r: 'Inter_400Regular', m: 'Inter_500Medium', s: 'Inter_600SemiBold', b: 'Inter_700Bold' };
+// Geom (Latin) – see fonts.js. Nepali letters use the phone's own Devanagari font automatically.
+export { FONT_NAMES as F } from './fonts';
 
 export const shadow = () => ({
   shadowColor: '#000',

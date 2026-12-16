@@ -4,7 +4,8 @@ import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, Text, Tex
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { C, F, R, shadow, themed, getScheme } from '../theme';
+import { C, R, shadow, themed, getScheme } from '../theme';
+import { ff, useFontsReady } from '../fonts';
 import { getLang, t } from '../i18n';
 import Icon from './Icon';
 
@@ -15,10 +16,13 @@ const ND = Platform.OS !== 'web';
 export const LOGO = require('../../assets/logo.png');
 
 /** Text in Inter; Nepali text uses the phone's Devanagari font, with room for the marks above and below. */
+const WEIGHT = { r: '400', m: '500', s: '600', b: '700' };
 export function T({ w = 'r', size = 15, color, style, children, lines, center, ...rest }) {
+  const fonts = useFontsReady();
   const ne = typeof children === 'string' ? DEVANAGARI.test(children) : getLang() === 'ne';
+  const geom = fonts && !ne;
   const s = [
-    { fontFamily: ne ? undefined : F[w], fontWeight: ne ? { r: '400', m: '500', s: '600', b: '700' }[w] : undefined, fontSize: size, color: color || C.k, lineHeight: Math.round(size * (ne ? 1.55 : 1.32)) },
+    { fontFamily: geom ? ff(w) : undefined, fontWeight: geom ? undefined : WEIGHT[w], fontSize: size, color: color || C.k, lineHeight: Math.round(size * (ne ? 1.55 : 1.32)) },
     center && { textAlign: 'center' },
     style,
   ];
@@ -146,10 +150,11 @@ export function Input({ icon, style, inputStyle, right, inputRef, ...rest }) {
       {icon ? <Icon name={icon} size={19} color={C.g} /> : null}
       <TextInput
         ref={inputRef}
+        allowFontScaling={false}
         placeholderTextColor={C.g3}
         keyboardAppearance={getScheme()}
         selectionColor={C.k}
-        style={[s.inputText, Platform.OS === 'web' && { outlineStyle: 'none' }, inputStyle]}
+        style={[s.inputText, { fontFamily: ff('r') }, Platform.OS === 'web' && { outlineStyle: 'none' }, inputStyle]}
         onFocus={() => setFocus(true)}
         onBlur={() => setFocus(false)}
         {...rest}
@@ -481,7 +486,7 @@ export const st0 = StyleSheet.create({
 export const st = themed((C) => ({
   chip: { height: 38, paddingHorizontal: 15, borderRadius: R.pill, borderWidth: 1, borderColor: C.line2, backgroundColor: C.card, flexDirection: 'row', alignItems: 'center', gap: 6 },
   input: { height: 52, borderRadius: R.pill, borderWidth: 1.5, borderColor: C.line2, backgroundColor: C.card, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, gap: 10 },
-  inputText: { flex: 1, height: '100%', fontFamily: F.r, fontSize: 15.5, color: C.k },
+  inputText: { flex: 1, height: '100%', fontSize: 15.5, color: C.k },
   card: { backgroundColor: C.card, borderRadius: R.card, borderWidth: 1, borderColor: C.line },
   secHead: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 18, marginBottom: 14, gap: 10 },
   ad: { backgroundColor: C.card, borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: C.line },

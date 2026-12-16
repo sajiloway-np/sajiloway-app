@@ -2,9 +2,10 @@
 // ads available / page, Filters · Newest · grid or list, "Showing 1–12 of 12 ads", cards that load as you scroll.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Platform, Pressable, RefreshControl, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
-import { C, F, getScheme, shadow } from '../theme';
+import { C, getScheme, shadow } from '../theme';
+import { ff } from '../fonts';
 import { getLang, t } from '../i18n';
-import { get } from '../api';
+import { useData, fetchShared, remembered } from '../cache';
 import { useApp } from '../state';
 import { goTab } from '../nav';
 import { useCategories } from '../data';
@@ -44,7 +45,6 @@ export default function Listings({ navigation, route }) {
   const [err, setErr] = useState('');
   const [sheet, setSheet] = useState('');
   const [draft, setDraft] = useState({});
-  const [banner, setBanner] = useState(null);
   const input = useRef(null);
   const reqId = useRef(0);
 
@@ -61,19 +61,23 @@ export default function Listings({ navigation, route }) {
     if (p.focus) setTimeout(() => input.current && input.current.focus && input.current.focus(), 350);
   }, [p.key, p.focus]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    get('/banners')
-      .then((b) => setBanner(b && b.placements && b.placements.listings_banner && b.placements.listings_banner.items[0]))
-      .catch(() => {});
-  }, [lang]);
+  const B = useData('/banners', null, { ttl: 5 * 60 * 1000 });
+  const banner = B.data && B.data.placements && B.data.placements.listings_banner ? B.data.placements.listings_banner.items[0] : null;
 
   const run = useCallback(
     async (pg = 1) => {
       const id = ++reqId.current;
-      pg === 1 ? setBusy(true) : setMore(true);
+      const params = { ...f, per_page: PER, page: pg };
       setErr('');
+      // First page: show the remembered copy at once, then the fresh one.
+      const old = pg === 1 ? await remembered('/listings', params) : null;
+      if (id !== reqId.current) return;
+      if (old) {
+        setRes(old.data);
+        setPage(1);
+      } else pg === 1 ? setBusy(true) : setMore(true);
       try {
-        const r = await get('/listings', { ...f, per_page: PER, page: pg });
+        const r = await fetchShared('/listings', params, { persist: pg === 1 });
         if (id !== reqId.current) return;
         setRes((old) => (pg === 1 || !old ? r : { ...r, items: old.items.concat(r.items.filter((a) => !old.items.some((b) => b.id === a.id))) }));
         setPage(pg);
@@ -167,7 +171,7 @@ export default function Listings({ navigation, route }) {
             autoCorrect={false}
             keyboardAppearance={getScheme()}
             selectionColor={C.k}
-            style={[s.searchInput, { color: C.k }, Platform.OS === 'web' && { outlineStyle: 'none' }]}
+            style={[s.searchInput, { color: C.k, fontFamily: ff('r') }, Platform.OS === 'web' && { outlineStyle: 'none' }]}
           />
           {q ? (
             <Pressable onPress={() => { setQ(''); setF((x) => ({ ...x, q: '' })); }} hitSlop={10} accessibilityLabel={t('Clear all')}>
@@ -359,7 +363,7 @@ const s = StyleSheet.create({
   ghost: { borderWidth: 1.5, borderColor: 'rgba(255,255,255,.35)', paddingHorizontal: 14 },
   searchCard: { marginTop: 14, borderRadius: 24, borderWidth: 1, overflow: 'hidden' },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 18, paddingRight: 6, height: 60 },
-  searchInput: { flex: 1, height: '100%', fontFamily: F.r, fontSize: 15.5 },
+  searchInput: { flex: 1, height: '100%', fontSize: 15.5 },
   sbtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   placeRow: { flexDirection: 'row', borderTopWidth: 1, height: 52 },
   placeBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18 },

@@ -6,20 +6,16 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, shadow } from '../theme';
 import { getLang, t } from '../i18n';
-import { get } from '../api';
+import { useData } from '../cache';
 import { useApp } from '../state';
 import { AdPhoto, Button, CloseX, LiveDot, LOGO, T } from '../ui';
 import { SignInForm } from '../ui/forms';
 
 /** Three live ads, fanned out like cards in a hand. */
 export function LiveFan({ width, small }) {
-  const { lang } = useApp();
-  const [ads, setAds] = useState([]);
-  useEffect(() => {
-    get('/listings', { per_page: 3, sort: 'new' })
-      .then((r) => setAds((r.items || []).slice(0, 3)))
-      .catch(() => {});
-  }, [lang]);
+  // Same list as the home page's live listings (already on the phone – no extra wait).
+  const N = useData('/listings', { per_page: 14, sort: 'new' }, { ttl: 60 * 1000 });
+  const ads = N.data && N.data.items ? N.data.items.slice(0, 3) : [];
   const cw = Math.min(width * (small ? 0.27 : 0.42), small ? 120 : 190);
   const ch = cw * 1.18;
   const pose = [

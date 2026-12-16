@@ -6,7 +6,8 @@ import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
-import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
+import { useFonts } from 'expo-font';
+import { FONT_FILES, setFontsReady } from './src/fonts';
 import { AppProvider, useApp } from './src/state';
 import { C, shadow } from './src/theme';
 import { t } from './src/i18n';
@@ -195,13 +196,11 @@ function Root() {
 }
 
 export default function App() {
-  const [fonts] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
-  const [late, setLate] = useState(false);
+  // The app opens at once; text switches to Geom as soon as it has loaded.
+  const [fonts] = useFonts(FONT_FILES);
   useEffect(() => {
-    const id = setTimeout(() => setLate(true), 2500); // Never wait long for the font: carry on with the phone's font.
-    return () => clearTimeout(id);
-  }, []);
-  if (!fonts && !late) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
+    if (fonts) setFontsReady();
+  }, [fonts]);
   return (
     <SafeAreaProvider>
       <AppProvider>

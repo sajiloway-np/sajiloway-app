@@ -7,6 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { C, shadow } from '../theme';
 import { getLang, t } from '../i18n';
 import { get } from '../api';
+import { useData, fetchShared } from '../cache';
 import { useApp } from '../state';
 import { goTab } from '../nav';
 import { useNavigation } from '../navigator';
@@ -122,7 +123,7 @@ function RollingSearch({ onPress }) {
 }
 
 /* ------------------------------------------------------------------ live listings: stacked cards you swipe */
-function LiveStack({ ads, width, onOpen }) {
+function LiveStack({ ads, loading, width, onOpen }) {
   const n = ads.length;
   const cw = Math.min(width * 0.74, 330);
   const ch = cw * 1.22;
@@ -161,7 +162,8 @@ function LiveStack({ ads, width, onOpen }) {
       }),
     [goTo, off, pos]
   );
-  if (!n) return <View style={{ height: ch, alignItems: 'center' }}><Skel w={cw} h={ch} r={28} /></View>;
+  if (!n && loading) return <View style={{ height: ch, alignItems: 'center' }}><Skel w={cw} h={ch} r={28} /></View>;
+  if (!n) return <View style={{ marginHorizontal: 18, padding: 22, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.card }}><T size={14} color={C.g} center>{t('No ads found')}</T></View>;
   const vs = [idx - 2, idx - 1, idx, idx + 1, idx + 2];
   return (
     <View style={{ height: ch + 8, alignItems: 'center' }} {...pan.panHandlers}>
@@ -231,44 +233,18 @@ export default function Home({ navigation }) {
   const cats = useCategories();
   const top = useTopGap(8);
   const bottom = useBottomGap(10);
-  const [banners, setBanners] = useState(null);
-  const [latest, setLatest] = useState(null);
   const [where, setWhere] = useState(place ? 'near' : '');
-  const [whereAds, setWhereAds] = useState(null);
   const [seller, setSeller] = useState(null);
-  const [err, setErr] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [locating, setLocating] = useState(false);
 
-  const load = useCallback(async () => {
-    setErr('');
-    try {
-      const [b, n, f] = await Promise.all([get('/banners').catch(() => null), get('/listings', { per_page: 14, sort: 'new' }), get('/listings', { feat: 1, per_page: 1 }).catch(() => null)]);
-      setBanners(b);
-      setLatest(n.items || []);
-      // Seller of the Week – from the website when it sends one, otherwise the seller of the newest featured ad.
-      const home = config && config.home;
-      if (home && home.seller) setSeller(home.seller);
-      else {
-        const first = (f && f.items && f.items[0]) || (n.items || [])[0];
-        if (first) {
-          const it = await get('/items/' + first.id).catch(() => null);
-          const sel = it && it.seller;
-          if (sel && sel.id) {
-            const ads = await get('/listings', { advertiser: sel.id, per_page: 3, sort: 'new' }).catch(() => null);
-            setSeller({ ...sel, items: (ads && ads.items) || [] });
-          }
-        }
-      }
-    } catch (e) {
-      setErr(e.message);
-      setLatest((x) => x || []);
-    }
-  }, [lang, config]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  // Shown at once from the phone's memory, refreshed quietly (one request shared by every screen).
+  const B = useData('/banners', null, { ttl: 5 * 60 * 1000 });
+  const N = useData('/listings', { per_page: 14, sort: 'new' }, { ttl: 60 * 1000 });
+  const FE = useData('/listings', { feat: 1, per_page: 1 }, { ttl: 5 * 60 * 1000 });
+  const banners = B.data || null;
+  const latest = N.data ? N.data.items || [] : N.error ? [] : null;
+  const err = N.error && !N.data ? N.error : '';
 
   // Cities for "Find ads where you are" (the website's popular cities when it sends them).
   const cities = useMemo(() => {
@@ -281,14 +257,30 @@ export default function Home({ navigation }) {
     if (!where && cities.length) setWhere(String(cities[0].id));
   }, [cities]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const whereLoc = where === 'near' ? (place ? place.id : '') : where;
+  const WH = useData('/listings', { loc: whereLoc, per_page: 10, sort: 'new' }, { ttl: 2 * 60 * 1000, skip: !where });
+  const whereAds = WH.data ? WH.data.items || [] : WH.error ? [] : null;
+
+  // Seller of the Week – from the website when it sends one, otherwise the seller of the newest featured ad.
   useEffect(() => {
-    if (!where) return;
-    const loc = where === 'near' ? (place ? place.id : '') : where;
-    setWhereAds(null);
-    get('/listings', { loc, per_page: 10, sort: 'new' })
-      .then((r) => setWhereAds(r.items || []))
-      .catch(() => setWhereAds([]));
-  }, [where, place, lang]);
+    const home = config && config.home;
+    if (home && home.seller) return setSeller(home.seller);
+    const first = (FE.data && FE.data.items && FE.data.items[0]) || (latest || [])[0];
+    if (!first) return;
+    let gone = false;
+    (async () => {
+      const it = await fetchShared('/items/' + first.id).catch(() => null);
+      const sel = it && it.seller;
+      if (!sel || !sel.id || gone) return;
+      const ads = await fetchShared('/listings', { advertiser: sel.id, per_page: 3, sort: 'new' }).catch(() => null);
+      if (!gone) setSeller({ ...sel, items: (ads && ads.items) || [] });
+    })();
+    return () => {
+      gone = true;
+    };
+  }, [FE.data, N.data, config]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const load = () => Promise.all([B.reload(true), N.reload(true), FE.reload(true), where ? WH.reload(true) : null]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -332,12 +324,12 @@ export default function Home({ navigation }) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.k} progressViewOffset={top} />}
       >
         <Announcement />
-        {banners && banners.placements ? <Slides placement={banners.placements.home_slides} width={W} /> : <View style={{ marginHorizontal: 18 }}><Skel h={(inner - 16) * 0.5625 + 16} r={28} /></View>}
+        {banners && banners.placements ? <Slides placement={banners.placements.home_slides} width={W} /> : B.loading ? <View style={{ marginHorizontal: 18 }}><Skel h={(inner - 16) * 0.5625 + 16} r={28} /></View> : null}
 
         <RollingSearch onPress={() => goTab('listings', { focus: Date.now() })} />
 
         <Section title={t('Live listings')} live action={t('See all')} onAction={() => goTab('listings', { key: Date.now() })}>
-          <LiveStack ads={live} width={W} onOpen={open} />
+          <LiveStack ads={live} loading={latest === null} width={W} onOpen={open} />
         </Section>
 
         <Section title={t('Explore SajiloWay')} sub={t("Find what you're looking for.")} action={t('See all')} onAction={() => navigation.navigate('Categories')}>
@@ -354,7 +346,7 @@ export default function Home({ navigation }) {
 
         <Section title={t('New on SajiloWay')} sub={t('Fresh ads from sellers around Nepal.')} action={t('See all')} onAction={() => goTab('listings', { key: Date.now() })}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 18, rowGap: 16 }}>
-            {fresh ? fresh.map((ad) => <AdCard key={ad.id} ad={ad} look="mini" width={miniW} onPress={() => open(ad)} />) : [0, 1, 2, 3, 4, 5].map((k) => <Skel key={k} w={miniW} h={miniW + 34} r={16} />)}
+            {fresh && !fresh.length ? <T size={14} color={C.g}>{t('No ads found')}</T> : fresh ? fresh.map((ad) => <AdCard key={ad.id} ad={ad} look="mini" width={miniW} onPress={() => open(ad)} />) : [0, 1, 2, 3, 4, 5].map((k) => <Skel key={k} w={miniW} h={miniW + 34} r={16} />)}
           </View>
         </Section>
 
@@ -372,7 +364,7 @@ export default function Home({ navigation }) {
           ) : (
             <FlatList
               horizontal
-              data={whereAds || [1, 2, 3]}
+              data={whereAds || (where ? [1, 2, 3] : [])}
               keyExtractor={(x, k) => String(x.id || k)}
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={{ paddingHorizontal: 18, gap: 12 }}
