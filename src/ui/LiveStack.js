@@ -99,6 +99,7 @@ export default function LiveStack({ ads, loading, width, onOpen, onSave, compact
                 <View style={[s.foot, compact && { left: 8, right: 8, bottom: 8 }]}>
                   {/* the details in a rounded glass box (no dark shade over the photo) */}
                   <Glass intensity={30} tint="dark" style={[s.box, compact && { padding: 9, borderRadius: 18 }]}>
+                    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(20,20,20,.5)' }]} />
                     <View style={[s.where, compact && { height: 20, paddingHorizontal: 7 }]}>
                       <Icon name="pin" size={big ? 12 : 10} color="#141414" width={2} />
                       <T w="s" size={big ? 12 : 10} color="#141414" lines={1} style={{ flexShrink: 1 }}>{ad.l || 'Nepal'}</T>
@@ -135,7 +136,7 @@ const s = StyleSheet.create({
   empty: { marginHorizontal: 18, padding: 22, borderRadius: 22, borderWidth: 1 },
   heart: { position: 'absolute', top: 14, right: 14, width: 44, height: 44, borderRadius: 22, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center' },
   foot: { position: 'absolute', left: 12, right: 12, bottom: 12 },
-  box: { borderRadius: 24, padding: 12, overflow: 'hidden', backgroundColor: 'rgba(20,20,20,.64)', borderWidth: 1, borderColor: 'rgba(255,255,255,.16)' },
+  box: { borderRadius: 24, padding: 12, overflow: 'hidden', backgroundColor: 'rgba(20,20,20,.2)', borderWidth: 1, borderColor: 'rgba(255,255,255,.16)' },
   where: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, height: 24, paddingHorizontal: 9, borderRadius: 12, backgroundColor: '#ffdd00', maxWidth: '100%' },
   title: { marginTop: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3 },
