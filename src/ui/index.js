@@ -13,7 +13,8 @@ export { Icon };
 
 const DEVANAGARI = /[ऀ-ॿ]/;
 const ND = Platform.OS !== 'web';
-export const LOGO = require('../../assets/logo.png');
+import { LOGO } from '../logoData';
+export { LOGO };
 
 /** Text in Inter; Nepali text uses the phone's Devanagari font, with room for the marks above and below. */
 const WEIGHT = { r: '400', m: '500', s: '600', b: '700' };
