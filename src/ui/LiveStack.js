@@ -92,7 +92,7 @@ export default function LiveStack({ ads, loading, width, onOpen, onSave, compact
                     <Image source={LOGO} style={{ width: cw * 0.34, height: cw * 0.34 }} contentFit="contain" />
                   </View>
                 )}
-                <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,.25)', 'rgba(0,0,0,.84)']} locations={[0.34, 0.52, 1]} style={StyleSheet.absoluteFill} />
+                <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,.5)', 'rgba(0,0,0,.9)']} locations={[0.26, 0.5, 0.86]} style={StyleSheet.absoluteFill} />
                 {big && onSave ? (
                   <Pressable onPress={() => onSave(ad.id)} hitSlop={8} style={s.heartWrap} accessibilityRole="button" accessibilityLabel={t('Save')}>
                     <Glass style={s.heart} intensity={30}>
