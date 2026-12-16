@@ -68,5 +68,9 @@ export const ICONS = {
 "auto": "<circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 3.5v17\" /><path d=\"M12 3.5 a 8.5 8.5 0 0 1 0 17 z\" fill=\"currentColor\"/>",
 "play": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M10 8.5v7l6-3.5z\" fill=\"currentColor\"/>",
 "bag": "<path d=\"M5 8h14l-1.2 12H6.2z\"/><path d=\"M9 8 V6.5 a 3 3 0 0 1 6 0 V8\"/>",
-"expand": "<path d=\"M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7\"/>"
+"expand": "<path d=\"M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7\"/>",
+"vbadge": "<path fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"1.2\" d=\"M12 2.6l2.3 1.7 2.8-.2.9 2.7 2.4 1.5-.9 2.7.9 2.7-2.4 1.5-.9 2.7-2.8-.2L12 21.4l-2.3-1.7-2.8.2-.9-2.7-2.4-1.5.9-2.7-.9-2.7 2.4-1.5.9-2.7 2.8.2z\"/><path d=\"M8.6 12.2l2.3 2.3 4.6-4.7\" stroke=\"#ffffff\" stroke-width=\"2.2\" fill=\"none\"/>",
+"info": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v5\"/><path d=\"M12 7.6v.4\"/>",
+"mail": "<rect x=\"3\" y=\"5.5\" width=\"18\" height=\"13\" rx=\"3\"/><path d=\"M4 7.5l8 5.5 8-5.5\"/>",
+"megaphone": "<path d=\"M4 10v4a1 1 0 0 0 1 1h2l6 4V5L7 9H5a1 1 0 0 0-1 1z\"/><path d=\"M17 9a4 4 0 0 1 0 6\"/><path d=\"M8 15l1 4\"/>"
 };

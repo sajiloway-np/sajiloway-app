@@ -164,19 +164,33 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
   );
 }
 
-/** A menu-bar page: fades and slides gently into place when you switch to it. */
+const SceneCtx = createContext(null);
+
+/**
+ * A menu-bar page. When you switch to it, only its content (wrapped in <SceneBody>) gives a very short, light
+ * glimpse of movement; the page's header stays still.
+ */
 function TabScene({ active, children }) {
-  const a = useRef(new Animated.Value(active ? 1 : 0)).current;
+  const a = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     if (active) {
       a.setValue(0);
-      Animated.timing(a, { toValue: 1, duration: 150, useNativeDriver: ND }).start();
+      Animated.timing(a, { toValue: 1, duration: 110, useNativeDriver: ND }).start();
     }
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <Animated.View
-      style={[StyleSheet.absoluteFill, { display: active ? 'flex' : 'none', opacity: a.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }), transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [3, 0] }) }] }]}
-    >
+    <View style={[StyleSheet.absoluteFill, { display: active ? 'flex' : 'none' }]}>
+      <SceneCtx.Provider value={a}>{children}</SceneCtx.Provider>
+    </View>
+  );
+}
+
+/** Wrap a menu page's content (not its header) in this, for the switch animation. */
+export function SceneBody({ children }) {
+  const a = useContext(SceneCtx);
+  if (!a) return <View style={{ flex: 1 }}>{children}</View>;
+  return (
+    <Animated.View style={{ flex: 1, opacity: a.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }), transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [2, 0] }) }] }}>
       {children}
     </Animated.View>
   );

@@ -271,7 +271,7 @@ export default function Ad({ navigation, route }) {
                 {seller.avatar ? <Image source={{ uri: seller.avatar }} style={{ width: 24, height: 24 }} /> : <T w="b" size={11} color="#141414">{(seller.name || '?').slice(0, 1).toUpperCase()}</T>}
               </View>
               <T w="s" size={13.5} color={C.g} lines={1} style={{ flexShrink: 1 }}>{seller.name}</T>
-              {seller.verified ? <Icon name="verified" size={16} color={C.blue} /> : null}
+              {seller.verified ? <Icon name="vbadge" size={16} color="#1d9bf0" /> : null}
               <View style={{ flex: 1 }} />
               {ad.views7 ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -356,7 +356,7 @@ export default function Ad({ navigation, route }) {
                 <View style={{ flex: 1 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <T w="b" size={16} lines={1} style={{ flexShrink: 1 }}>{seller.name}</T>
-                    {seller.verified ? <Icon name="verified" size={17} color={C.blue} /> : null}
+                    {seller.verified ? <Icon name="vbadge" size={17} color="#1d9bf0" /> : null}
                   </View>
                   <T size={12.5} color={C.g} lines={1}>{[seller.type, seller.since ? t('Member since %s', seller.since) : ''].filter(Boolean).join(' · ')}</T>
                 </View>

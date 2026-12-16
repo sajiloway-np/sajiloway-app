@@ -1,10 +1,11 @@
-// Opening links: ads open inside the app, other pages of the website open in an in-app browser
-// (until those parts move into the app), other websites open in the phone's browser.
+// Opening links: ads open inside the app, other pages of the website open inside the app (without the
+// website's header and footer), other websites open in the in-app browser or the phone's browser.
 import { Linking } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { SITE } from './config';
 import { C } from './theme';
 import { goTab } from './nav';
+import { navRef } from './navigator';
 
 const host = (u) => {
   const m = /^https?:\/\/([^/?#]+)/i.exec(u || '');
@@ -12,10 +13,20 @@ const host = (u) => {
 };
 export const isSite = (u) => !!u && host(u) === host(SITE);
 
-/** The website page inside the app (keeps the person in the app). */
-export async function openWeb(url) {
+/**
+ * A website page inside the app (keeps the person in the app). Pages of SajiloWay open in the app's page viewer,
+ * without the website's header and footer; other websites open in the in-app browser.
+ */
+export async function openWeb(url, title) {
   if (!url) return;
   if (!/^https?:/i.test(url)) url = SITE + (url[0] === '/' ? '' : '/') + url;
+  if (isSite(url)) {
+    if (navRef.isReady()) {
+      navRef.push('WebPage', { url, title: title || '' });
+      return;
+    }
+    if (require('./screens/WebPage').showPage(url, title)) return; // welcome screens
+  }
   try {
     await WebBrowser.openBrowserAsync(url, { toolbarColor: C.bg, controlsColor: C.k, dismissButtonStyle: 'close', presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET });
   } catch (e) {
@@ -25,6 +36,15 @@ export async function openWeb(url) {
       // Not needed: carry on quietly.
     }
   }
+}
+
+// Where each website page is when the website does not say (it does since website 1.9.59).
+const PAGE_PATHS = { about: '/about/', privacy: '/privacy-policy/', terms: '/terms-of-service/', contact: '/contact/', help: '/help/', advertise: '/advertise/', account: '/account/', post_ad: '/account/#post', promote: '/advertise/' };
+
+/** The address of a website page (about, privacy, terms, contact, help, advertise, account, post_ad, promote). */
+export function sitePage(config, key) {
+  const p = config && config.pages && config.pages[key];
+  return p || SITE + (PAGE_PATHS[key] || '/');
 }
 
 /** Optional "app" hint from the dashboard (e.g. "ad:123", "category:45", "search", "post") – used when present. */

@@ -1,4 +1,5 @@
-// Settings (menu bar): your account, look (Light / Dark / Auto), language, notifications, help, sign out.
+// Settings (menu bar): your account · App (language, look, notifications) · About SajiloWay (privacy, terms, about)
+// · Help & support (contact, FAQ, advertise) · sign out. Website pages open inside the app.
 import React, { useEffect, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
@@ -7,10 +8,11 @@ import { C, getScheme } from '../theme';
 import { getLang, t } from '../i18n';
 import { useApp } from '../state';
 import { SITE, APP_VERSION } from '../config';
-import { openWeb } from '../links';
+import { openWeb, sitePage } from '../links';
 import { Button, Icon, Segmented, StackBack, T, useBottomGap } from '../ui';
 import { NotifSheet } from '../ui/forms';
 import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
+import { SceneBody } from '../navigator';
 
 function Row({ icon, label, sub, onPress, right, danger, last }) {
   return (
@@ -57,10 +59,12 @@ export default function Settings({ navigation, route }) {
       { text: t('Sign out'), style: 'destructive', onPress: signOut },
     ]);
   };
-  const web = (path) => () => openWeb(SITE + path);
+  const web = (path, title) => () => openWeb(SITE + path, title);
+  const page = (key, title) => () => openWeb(sitePage(app.config, key), title);
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <SceneBody>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: top, paddingBottom: bottom, paddingHorizontal: 18, width: '100%', maxWidth: 640, alignSelf: 'center' }}>
         <StackBack route={route} navigation={navigation} />
         {token ? (
@@ -99,8 +103,32 @@ export default function Settings({ navigation, route }) {
           </View>
         )}
 
-        <Group title={t('Appearance')}>
-          <View style={{ padding: 10 }}>
+        {token ? (
+          <Group title={t('Your account')}>
+            <Row icon="ads" label={t('My ads')} onPress={web('/account/#ads', t('My ads'))} />
+            <Row icon="chat" label={t('Messages')} onPress={web('/account/#chat', t('Messages'))} />
+            <Row icon="user" label={t('Profile')} onPress={web('/account/#profile', t('Profile'))} />
+            <Row icon="devices" label={t('Devices signed in')} onPress={web('/account/#devices', t('Devices signed in'))} last />
+          </Group>
+        ) : null}
+
+        {/* App: language, look, notifications */}
+        <Group title={t('App')}>
+          <View style={[s.block, { borderBottomColor: C.line }]}>
+            <View style={s.blockHead}>
+              <View style={[s.ic, { backgroundColor: C.soft }]}><Icon name="globe" size={19} color={C.k} /></View>
+              <T w="m" size={15.5}>{t('Language')}</T>
+            </View>
+            <Segmented value={lang} onChange={changeLang} items={[{ value: 'en', label: 'English' }, { value: 'ne', label: 'नेपाली' }]} />
+          </View>
+          <View style={[s.block, { borderBottomColor: C.line }]}>
+            <View style={s.blockHead}>
+              <View style={[s.ic, { backgroundColor: C.soft }]}><Icon name={themeMode === 'dark' ? 'moon' : themeMode === 'light' ? 'sun' : 'auto'} size={19} color={C.k} /></View>
+              <View style={{ flex: 1 }}>
+                <T w="m" size={15.5}>{t('Appearance')}</T>
+                <T size={12} color={C.g}>{t('Auto follows your phone’s setting.')}</T>
+              </View>
+            </View>
             <Segmented
               value={themeMode}
               onChange={setThemeMode}
@@ -110,29 +138,20 @@ export default function Settings({ navigation, route }) {
                 { value: 'auto', label: t('Auto'), icon: 'auto' },
               ]}
             />
-            <T size={12} color={C.g} center style={{ marginTop: 8 }}>{t('Auto follows your phone’s setting.')}</T>
           </View>
+          <Row icon="bell" label={t('Notifications')} sub={t('Choose what this phone should tell you about.')} onPress={() => setNotifOpen(true)} last />
         </Group>
 
-        <Group title={t('Language')}>
-          <View style={{ padding: 10 }}>
-            <Segmented value={lang} onChange={changeLang} items={[{ value: 'en', label: 'English' }, { value: 'ne', label: 'नेपाली' }]} />
-          </View>
+        <Group title={t('About SajiloWay')}>
+          <Row icon="shield" label={t('Privacy policy')} onPress={page('privacy', t('Privacy policy'))} />
+          <Row icon="doc" label={t('Terms of service')} onPress={page('terms', t('Terms of service'))} />
+          <Row icon="info" label={t('About')} onPress={() => navigation.push('About')} last />
         </Group>
 
-        {token ? (
-          <Group title={t('Your account')}>
-            <Row icon="ads" label={t('My ads')} onPress={web('/account/#ads')} />
-            <Row icon="chat" label={t('Messages')} onPress={web('/account/#chat')} />
-            <Row icon="user" label={t('Profile')} onPress={web('/account/#profile')} />
-            <Row icon="devices" label={t('Devices signed in')} onPress={web('/account/#devices')} last />
-          </Group>
-        ) : null}
-
-        <Group title={t('App')}>
-          <Row icon="bell" label={t('Notifications')} sub={t('Choose what this phone should tell you about.')} onPress={() => setNotifOpen(true)} />
-          <Row icon="help" label={t('Help & support')} onPress={web('/help/')} />
-          <Row icon="doc" label={t('Terms & privacy')} onPress={web('/terms-of-service/')} last />
+        <Group title={t('Help & support')}>
+          <Row icon="mail" label={t('Contact us')} onPress={page('contact', t('Contact us'))} />
+          <Row icon="help" label={t('FAQ')} sub={t('Answers to common questions')} onPress={page('help', t('FAQ'))} />
+          <Row icon="megaphone" label={t('Advertise')} sub={t('Reach buyers across Nepal')} onPress={page('advertise', t('Advertise'))} last />
         </Group>
 
         {token ? (
@@ -145,6 +164,7 @@ export default function Settings({ navigation, route }) {
           SajiloWay · {t('Version %s', (Constants.expoConfig && Constants.expoConfig.version) || APP_VERSION)}
         </T>
       </ScrollView>
+      </SceneBody>
 
       <TopBar>
         <TopPill style={{ paddingLeft: 16 }}>
@@ -164,5 +184,7 @@ const s = StyleSheet.create({
   stat: { flex: 1, alignItems: 'center', borderRadius: 18, paddingVertical: 10 },
   group: { borderRadius: 24, borderWidth: 1, paddingHorizontal: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 8 },
+  block: { paddingHorizontal: 8, paddingTop: 12, paddingBottom: 14, borderBottomWidth: 1, gap: 12 },
+  blockHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   ic: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
 });

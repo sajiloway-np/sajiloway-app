@@ -15,6 +15,7 @@ import { AdCard, BannerCard, Button, CardSkel, Chip, Empty, Icon, IconButton, In
 import Sheet from '../ui/Sheet';
 import TreePicker from '../ui/TreePicker';
 import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
+import { SceneBody } from '../navigator';
 
 const SORTS = [
   ['new', 'Newest'],
@@ -244,6 +245,7 @@ export default function Listings({ navigation, route }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <SceneBody>
       <FlatList
         data={busy && !more ? [] : rows}
         keyExtractor={(r) => r.k}
@@ -281,6 +283,7 @@ export default function Listings({ navigation, route }) {
           ) : null
         }
       />
+      </SceneBody>
 
       <TopBar>
         <TopPill style={{ paddingLeft: 16, paddingVertical: 4 }}>

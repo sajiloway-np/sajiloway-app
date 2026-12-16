@@ -29,6 +29,8 @@ import WebTab from './src/screens/WebTab';
 import Login from './src/screens/Login';
 import SearchPop from './src/screens/SearchPop';
 import Onboarding from './src/screens/Onboarding';
+import WebPage, { PageHost } from './src/screens/WebPage';
+import About from './src/screens/About';
 
 // Every page that can sit in the menu bar (older names kept so old links still work).
 const SCREENS = {
@@ -51,6 +53,8 @@ const PAGES = {
   Search: { component: SearchPop, modal: true },
   Saved: { component: Saved },
   Categories: { component: Categories },
+  WebPage: { component: WebPage }, // a website page inside the app
+  About: { component: About },
 };
 Object.keys(SCREENS).forEach((k) => {
   PAGES['S_' + k] = { component: SCREENS[k][0], params: Object.assign({ stacked: 1 }, SCREENS[k][1]) };
@@ -198,6 +202,7 @@ function Root() {
       ) : (
         <Onboarding />
       )}
+      <PageHost />
       <ToastHost />
     </View>
   );

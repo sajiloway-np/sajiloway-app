@@ -219,6 +219,16 @@ const NE = {
   "Promote your ad": "आफ्नो विज्ञापन प्रवर्द्धन गर्नुहोस्",
   "Promote your ad to reach more buyers.": "धेरै खरिदकर्तासम्म पुग्न आफ्नो विज्ञापन प्रवर्द्धन गर्नुहोस्।",
   "Play video": "भिडियो चलाउनुहोस्",
+  "About SajiloWay": "SajiloWay बारे",
+  "Privacy policy": "गोपनीयता नीति",
+  "Terms of service": "सेवाका सर्तहरू",
+  "About": "बारेमा",
+  "About us": "हाम्रो बारेमा",
+  "Contact us": "सम्पर्क गर्नुहोस्",
+  "FAQ": "प्रायः सोधिने प्रश्न",
+  "Answers to common questions": "सामान्य प्रश्नका उत्तर",
+  "Advertise": "विज्ञापन गर्नुहोस्",
+  "Reach buyers across Nepal": "नेपालभरका खरिदकर्तासम्म पुग्नुहोस्",
 };
 
 let LANG = 'en';

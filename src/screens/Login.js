@@ -70,7 +70,7 @@ export function LoginBody({ width, mode, setMode, onDone, onBrowse }) {
         <Image source={LOGO} style={{ width: 34, height: 34 }} contentFit="contain" />
         <T w="b" size={22} style={{ letterSpacing: -0.4 }}>SajiloWay</T>
       </View>
-      <View style={{ marginTop: 10 }}>
+      <View style={{ marginTop: 18 }}>
         <LiveTop width={width} />
       </View>
       <Animated.View style={{ opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }}>
@@ -123,6 +123,6 @@ export default function Login({ navigation, route }) {
 }
 
 const s = StyleSheet.create({
-  live: { marginTop: -6, flexDirection: 'row', alignItems: 'center', gap: 8, height: 32, paddingHorizontal: 13, borderRadius: 16 },
+  live: { marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 8, height: 32, paddingHorizontal: 13, borderRadius: 16 },
   google: { height: 52, borderRadius: 999, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
 });

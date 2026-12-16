@@ -6,9 +6,9 @@ import { t } from '../i18n';
 import { post } from '../api';
 import { useApp, TYPES } from '../state';
 import { SITE } from '../config';
-import { openWeb } from '../links';
+import { openWeb, sitePage } from '../links';
 import { askNotifications, notifState, openSettings, testNotification } from '../device';
-import { Button, Icon, Input, T } from './index';
+import { Button, GoArrow, Icon, Input, T } from './index';
 import Sheet from './Sheet';
 
 const NOTIF_LABELS = {
@@ -56,7 +56,7 @@ export function SignInForm({ onDone, startMode = 'in', onMode }) {
         <>
           <Input icon="user" placeholder={t('Email or phone')} value={v.login} onChangeText={set('login')} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="username" autoComplete="username" />
           <Input icon="shield" placeholder={t('Password')} value={v.password} onChangeText={set('password')} secureTextEntry textContentType="password" autoComplete="password" style={{ marginTop: 10 }} onSubmitEditing={go} returnKeyType="go" />
-          <Pressable onPress={() => openWeb(SITE + '/signin/?action=lostpassword')} hitSlop={8} style={{ alignSelf: 'flex-end', marginTop: 10 }}>
+          <Pressable onPress={() => openWeb(SITE + '/signin/?action=lostpassword', t('Forgot password?'))} hitSlop={8} style={{ alignSelf: 'flex-end', marginTop: 10 }}>
             <T w="s" size={13.5} color={C.g}>{t('Forgot password?')}</T>
           </Pressable>
         </>
@@ -70,8 +70,10 @@ export function SignInForm({ onDone, startMode = 'in', onMode }) {
             <View style={[{ width: 24, height: 24, borderRadius: 7, borderWidth: 2, borderColor: C.line2, alignItems: 'center', justifyContent: 'center' }, v.terms && { backgroundColor: C.dk, borderColor: C.dk }]}>{v.terms ? <Icon name="check" size={15} color="#fff" width={2.4} /> : null}</View>
             <T size={13.5} style={{ flex: 1 }}>
               {t('I accept the terms and privacy policy')}{' '}
-              <T size={13.5} w="s" style={{ textDecorationLine: 'underline' }} onPress={() => openWeb(SITE + '/terms-of-service/')}>↗</T>
             </T>
+            <Pressable onPress={() => openWeb(sitePage(app.config, 'terms'), t('Terms of service'))} hitSlop={10} accessibilityRole="link" accessibilityLabel={t('Terms of service')} style={({ pressed }) => [{ width: 30, height: 30, borderRadius: 15, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
+              {({ pressed }) => <GoArrow pressed={pressed} size={15} color={C.k} />}
+            </Pressable>
           </Pressable>
         </>
       )}

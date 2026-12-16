@@ -8,6 +8,7 @@ import { useApp } from '../state';
 import { goTab } from '../nav';
 import { AdCard, CardSkel, Empty, StackBack, T, toast, useBottomGap } from '../ui';
 import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
+import { SceneBody } from '../navigator';
 
 export default function Saved({ navigation, route }) {
   const { width } = useWindowDimensions();
@@ -47,6 +48,7 @@ export default function Saved({ navigation, route }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <SceneBody>
       <FlatList
         data={items ? rows : []}
         keyExtractor={(r) => r.k}
@@ -73,6 +75,7 @@ export default function Saved({ navigation, route }) {
           )
         }
       />
+      </SceneBody>
       <TopBar>
         <TopPill style={{ paddingLeft: 16, paddingVertical: 4 }}>
           <View style={{ flexShrink: 1 }}>

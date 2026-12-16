@@ -51,7 +51,7 @@ export function Glass({ style, children, intensity = 60, solid, pointerEvents, t
 }
 
 /**
- * An arrow (↗ or →) that nudges forward while its button is pressed.
+ * An arrow (↗ or →) that tilts and moves forward while its button is pressed (like the website's category tiles).
  * Use inside a Pressable's children function: {({ pressed }) => <GoArrow pressed={pressed} />}
  */
 export function GoArrow({ pressed, name = 'arrow', size = 16, color, width = 2 }) {
@@ -59,9 +59,9 @@ export function GoArrow({ pressed, name = 'arrow', size = 16, color, width = 2 }
   useEffect(() => {
     Animated.spring(a, { toValue: pressed ? 1 : 0, useNativeDriver: Platform.OS !== 'web', speed: 28, bounciness: pressed ? 4 : 10 }).start();
   }, [pressed, a]);
-  const up = name === 'arrow'; // ↗ moves up and right; → moves right
+  const up = name === 'arrow'; // ↗ tilts to → and moves forward (as on the website's category tiles); → moves forward
   return (
-    <Animated.View style={{ transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [0, 3] }) }, { translateY: a.interpolate({ inputRange: [0, 1], outputRange: [0, up ? -3 : 0] }) }, { scale: a.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] }) }] }}>
+    <Animated.View style={{ transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [0, 3] }) }, { rotate: a.interpolate({ inputRange: [0, 1], outputRange: ['0deg', up ? '45deg' : '0deg'] }) }] }}>
       <Icon name={name} size={size} color={color || C.k} width={width} />
     </Animated.View>
   );

@@ -10,7 +10,7 @@ import { get } from '../api';
 import { useData, fetchShared } from '../cache';
 import { useApp } from '../state';
 import { goTab } from '../nav';
-import { useNavigation } from '../navigator';
+import { useNavigation, SceneBody } from '../navigator';
 import { follow, openWeb } from '../links';
 import { locate } from '../device';
 import { useCategories } from '../data';
@@ -126,7 +126,7 @@ function PhotoTile({ img, title, sub, index, width, onPress, star }) {
             </View>
           ) : null}
           <Glass style={s0.placeFoot} intensity={34} tint="dark">
-            <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(20,20,20,.45)' }]} />
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(20,20,20,.34)' }]} />
             <View style={{ flex: 1 }}>
               <T w="b" size={14.5} color="#ffffff" lines={1}>{title}</T>
               {sub ? <T size={11.5} color="rgba(255,255,255,.85)" lines={1}>{sub}</T> : null}
@@ -224,9 +224,8 @@ export default function Home({ navigation }) {
   const open = (ad) => navigation.navigate('Ad', { id: ad.id, card: ad });
   // "Promote your ad": the website's promote page when it sends one, otherwise My ads (where an ad is promoted).
   const promote = () => {
-    const l = config && config.links && config.links.promote;
-    if (l && l !== '#') openWeb(l);
-    else openWeb('/account/#ads');
+    const l = (config && config.pages && config.pages.promote) || (config && config.links && config.links.promote);
+    openWeb(l && l !== '#' ? l : '/account/#ads', t('Promote your ad'));
   };
 
   const tops = (cats.list || []).filter((c) => !+c.parent);
@@ -235,7 +234,7 @@ export default function Home({ navigation }) {
   const homeCats = siteCats.length ? siteCats : tops.some((c) => c.home) ? tops.filter((c) => c.home) : tops;
   const video = config && config.home && config.home.video && config.home.video.url ? config.home.video : null;
   const LC = useData('/listings', { cat: liveCat, per_page: 8, sort: 'new' }, { ttl: 60 * 1000, skip: !liveCat });
-  const liveAds = liveCat ? (LC.data ? LC.data.items || [] : []) : latest ? latest.slice(0, 8) : [];
+  const liveAds = useMemo(() => (liveCat ? (LC.data ? LC.data.items || [] : []) : latest ? latest.slice(0, 8) : []), [liveCat, LC.data, latest]);
   const liveLoading = liveCat ? LC.loading : latest === null;
   const fresh = latest ? (latest.length >= 14 ? latest.slice(8, 14) : latest.slice(0, 6)) : null;
   const miniW = Math.floor((inner - 20) / 3);
@@ -244,6 +243,7 @@ export default function Home({ navigation }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <SceneBody>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingTop: top, paddingBottom: bottom, width: W, alignSelf: 'center' }}
@@ -335,7 +335,7 @@ export default function Home({ navigation }) {
                 <View style={{ flex: 1 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <T w="b" size={17} lines={1} style={{ flexShrink: 1 }}>{seller.name}</T>
-                    {seller.verified ? <Icon name="verified" size={18} color={C.blue} /> : null}
+                    {seller.verified ? <Icon name="vbadge" size={18} color="#1d9bf0" /> : null}
                   </View>
                   {seller.since ? <T size={12.5} color={C.g} lines={1}>{t('Selling on SajiloWay since %s', seller.since)}</T> : null}
                 </View>
@@ -364,6 +364,7 @@ export default function Home({ navigation }) {
           </View>
         ) : null}
       </ScrollView>
+      </SceneBody>
 
       <TopBar>
         <TopPill onPress={() => goTab('settings')} label={t('Settings')}>
