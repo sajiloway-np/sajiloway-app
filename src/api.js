@@ -40,7 +40,10 @@ function qs(query) {
  * request('POST', '/app/signin', { body: {...} })
  */
 export async function request(method, path, { query, body, timeout = 25000, signal } = {}) {
-  const q = qs(Object.assign({}, query, { umc_l: getLang() }));
+  // Preview link only: its own tag, so the website's cache keeps a separate copy made for the preview
+  // (a cached copy made for another address would be refused by the browser).
+  const tag = CROSS ? { _app: window.location.host } : null;
+  const q = qs(Object.assign({}, query, { umc_l: getLang() }, tag));
   const url = API + path + (path.indexOf('?') > -1 ? '&' : '?') + q;
   const headers = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
