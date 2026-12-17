@@ -1,5 +1,4 @@
 import React, { useEffect, useRef } from 'react';
-import { SITE } from '../config';
 import { usePage } from './infoLogic';
 import styles from './infoStyles';
 
@@ -9,7 +8,7 @@ const names = { class: 'className', viewbox: 'viewBox', tabindex: 'tabIndex', ma
   autocomplete: 'autoComplete', inputmode: 'inputMode', 'stroke-width': 'strokeWidth', 'stroke-linecap': 'strokeLinecap',
   'stroke-linejoin': 'strokeLinejoin', 'fill-opacity': 'fillOpacity', 'font-size': 'fontSize',
   'font-weight': 'fontWeight', 'text-anchor': 'textAnchor' };
-const font = '@font-face{font-family:SWInfo;src:url("' + SITE + '/wp-content/plugins/unified-marketplace-core/assets/fonts/inter-latin.woff?v=1") format("woff");font-weight:400 800;font-display:swap}';
+const font = '@font-face{font-family:SWInfo;src:url("./info/inter-latin.woff") format("woff");font-weight:400 800;font-display:swap}';
 function attributes(attrs) {
   const props = {};
   for (const [key, val] of Object.entries(attrs)) {
@@ -27,6 +26,53 @@ function attributes(attrs) {
     }
   }
   return props;
+}
+
+// Animation from the website's advertise.js, scoped to the active preview.
+function animatePlacement(pv) {
+  /* Preview: show the whole page, then glide in so the yellow place sits in the middle, hold, and go back. */
+  var anims = [], rz;
+  function stop() { anims.forEach(function (a) { a.cancel(); }); anims = []; }
+  function play() {
+    stop();
+    var scr = pv.querySelector('.scr'), pg = pv.querySelector('.pg'), tag = pv.querySelector('.tag'), svg = pg.querySelector('svg');
+    if (!svg || !svg.viewBox.baseVal.width || !svg.animate || !pv.classList.contains('on')) return;
+    var vb = svg.viewBox.baseVal, Sw = scr.clientWidth, Sh = scr.clientHeight;
+    pg.style.width = Sw + 'px';
+    var k = Sw / vb.width, W = Sw, H = vb.height * k, x1 = 1e9, y1 = 1e9, x2 = -1e9, y2 = -1e9;
+    svg.querySelectorAll('[fill="#ffdd00"],[stroke="#ffdd00"]').forEach(function (el) { var b = el.getBBox(); x1 = Math.min(x1, b.x); y1 = Math.min(y1, b.y); x2 = Math.max(x2, b.x + b.width); y2 = Math.max(y2, b.y + b.height); });
+    if (x2 < x1) { x1 = vb.x; y1 = vb.y; x2 = vb.x + vb.width; y2 = vb.y + vb.height; }
+    var bx = (x1 - vb.x) * k, by = (y1 - vb.y) * k, bw = (x2 - x1) * k, bh = (y2 - y1) * k;
+    var s0 = Math.min(Sw / W, Sh / H) * 0.92, t0 = [(Sw - W * s0) / 2, (Sh - H * s0) / 2];
+    var s1 = Math.max(s0 * 1.15, Math.min(Sw * 0.6 / bw, Sh * 0.55 / bh, 3.4)), t1 = [Sw / 2 - (bx + bw / 2) * s1, Sh / 2 - (by + bh / 2) * s1];
+    var T = function (t, s) { return 'translate(' + t[0].toFixed(1) + 'px,' + t[1].toFixed(1) + 'px) scale(' + s.toFixed(4) + ')'; };
+    /* the tag goes just under the place (or above it when there is no room) */
+    var th = 34, below = Sh / 2 + bh * s1 / 2 + 12, ty = below + th <= Sh - 6 ? below : Math.max(6, Sh / 2 - bh * s1 / 2 - th - 12);
+    tag.style.transform = 'translate(-50%,0)'; tag.style.left = (Sw / 2) + 'px'; tag.style.top = ty + 'px';
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { pg.style.transform = T(t1, s1); tag.style.opacity = 1; return; }
+    pg.style.transform = T(t0, s0);
+    var ease = 'cubic-bezier(.65,0,.35,1)';
+    anims.push(pg.animate([
+      { transform: T(t0, s0), offset: 0 }, { transform: T(t0, s0), offset: 0.2, easing: ease },
+      { transform: T(t1, s1), offset: 0.48 }, { transform: T(t1, s1), offset: 0.84, easing: ease },
+      { transform: T(t0, s0), offset: 1 }
+    ], { duration: 7600, iterations: Infinity }));
+    anims.push(tag.animate([
+      { opacity: 0, translate: '0 8px', offset: 0 }, { opacity: 0, translate: '0 8px', offset: 0.46 },
+      { opacity: 1, translate: '0 0', offset: 0.54 }, { opacity: 1, translate: '0 0', offset: 0.8 },
+      { opacity: 0, translate: '0 8px', offset: 0.86 }, { opacity: 0, translate: '0 8px', offset: 1 }
+    ], { duration: 7600, iterations: Infinity }));
+  }
+
+  const resize = () => { clearTimeout(rz); rz = setTimeout(play, 100); };
+  const id = requestAnimationFrame(play);
+  window.addEventListener('resize', resize);
+  return () => {
+    window.removeEventListener('resize', resize);
+    cancelAnimationFrame(id);
+    clearTimeout(rz);
+    stop();
+  };
 }
 
 export default function InfoContent(props) {
@@ -61,6 +107,11 @@ export default function InfoContent(props) {
   useEffect(() => {
     if (state.success && page === 'contact') root.current.querySelector('.ip-ok')?.scrollIntoView({ block: 'center' });
   }, [state.success, page]);
+
+  useEffect(() => {
+    const dialog = root.current.querySelector('#sadv-pv');
+    if (dialog) return animatePlacement(dialog);
+  }, [state.modal, state.preview]);
 
   function render(node, index, picture = '') {
     if (typeof node === 'string') return node;

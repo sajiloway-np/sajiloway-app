@@ -497,8 +497,8 @@ button.ip-si.on .ip-ic{background:var(--y)}
 .sw-info[lang=ne] :is(h1,h2,h3,b,.ip-eb,.hp-eb){line-height:1.35;letter-spacing:normal}
 .sw-info .sadv-md{box-sizing:border-box;top:66px}
 .sw-info .sadv-md .box{box-sizing:border-box;max-height:calc(100dvh - 106px)}
-.sw-info .pvw .pg{position:static;width:100%}
-.sw-info .pvw .scr{height:auto;max-height:48vh;overflow:auto}
+
+
 .sw-info .ip-form,.sw-info .hp-faq,.sw-info .ip-doc,.sw-info .ip-f,.sw-info .hp-find{min-width:0}
 .sw-info .ip-form select{min-width:0}
 @media(max-width:400px){.sw-info .ip-btn,.sw-info .hp-btn{padding:0 14px}}

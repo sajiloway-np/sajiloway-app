@@ -4,7 +4,6 @@ import { useApp } from '../state';
 import { useCategories } from '../data';
 import { t } from '../i18n';
 import { goTab } from '../nav';
-import { SITE } from '../config';
 import TopBar, { TopBtn, useTopGap } from '../ui/TopBar';
 import { useBottomGap } from '../ui';
 
@@ -34,7 +33,7 @@ const native = {
   'ip-final-in': { backgroundColor: yellow, borderRadius: 20, padding: 20, gap: 20 },
 };
 const css = `
-@font-face{font-family:AboutInter;src:url("${SITE}/wp-content/plugins/unified-marketplace-core/assets/fonts/inter-latin.woff?v=1") format("woff");font-weight:400 800;font-display:swap}
+@font-face{font-family:AboutInter;src:url("./info/inter-latin.woff") format("woff");font-weight:400 800;font-display:swap}
 .ip{--k:#141414;--g:#6f6e68;--y:#ffdd00;--y2:#fff3c4;--y3:#fffaf0;--l:#ecebe6;--bg:#f6f5f1;--gr:#e9f4ec;font-family:AboutInter,"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--k);line-height:1.5;-webkit-font-smoothing:antialiased;text-align:left}
 .ip *,.ip *::before,.ip *::after{box-sizing:border-box}
 .ip a{color:inherit;text-decoration:none}

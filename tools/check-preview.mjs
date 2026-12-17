@@ -66,6 +66,7 @@ try {
     await page.getByText(label, { exact: true }).first().click();
     const root = page.locator('.sw-info').last();
     await root.locator('h1').first().waitFor();
+    await page.evaluate(() => document.fonts.load('700 16px SWInfo'));
     await shot('info-' + key, 400);
     for (const lang of ['en','ne']) {
       const switcher = page.getByRole('button', { name: lang === 'en' ? 'नेपाली' : 'English', exact: true }).last();
