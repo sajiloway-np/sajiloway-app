@@ -84,6 +84,7 @@ function Editor({ user, navigation, id, scroll }) {
       const result = await post('/me/ads' + (id ? '/' + id : ''), {
         title, content, fields, images: ids, attrs: values, status: draft ? 'draft' : 'pending',
       });
+      if (!currentSession(token)) return;
       if (!result?.id) throw new Error(t('Something went wrong. Please try again.'));
       finish(result); scroll.current?.scrollTo({ y: 0, animated: false }); refreshMe(true);
     } catch (e) { fail(e.message); }
@@ -110,7 +111,7 @@ function Editor({ user, navigation, id, scroll }) {
           <Pressable onPress={() => pictures([a,...images.filter(x => x !== a)])}>
             <Image source={{ uri: a.url || a.uri }} contentFit="cover" style={{ width: 82, height: 82, borderRadius: 15, borderWidth: i ? 0 : 3, borderColor:C.y }} />
           </Pressable>
-          <Pressable accessibilityLabel={l('Remove photo','फोटो हटाउनुहोस्')} onPress={() => pictures(images.filter((_,j) => j !== i))}
+          <Pressable accessibilityRole="button" accessibilityLabel={l('Remove photo','फोटो हटाउनुहोस्')} onPress={() => pictures(images.filter((_,j) => j !== i))}
             style={{ position:'absolute', top: 2, right: 2, borderRadius: 14, backgroundColor:'#141414', width: 26, height: 26, alignItems:'center' }}><T color="#fff" size={18}>×</T></Pressable>
         </View>)}</View>
       {images.length < 20 && <Button kind="g" icon="plus" title={l('Add photos','फोटो थप्नुहोस्')} onPress={async () => {

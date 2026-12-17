@@ -13,10 +13,13 @@ import TreePicker from './TreePicker';
 export function MemberPage({ navigation, title, back = true, children, scroll }) {
   const top = useTopGap(10);
   const bottom = useBottomGap(24);
-  const { token, lang } = useApp();
+  const { token, lang, refreshMe } = useApp();
   return <View style={{ flex: 1, backgroundColor: C.bg }}>
     <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: top, paddingBottom: bottom, paddingHorizontal: 18, maxWidth: 640, width: '100%', alignSelf: 'center', gap: 16 }}>
-      {token ? children : <Panel>
+      {token ? children || <Panel>
+        <T>{lang === 'ne' ? 'खाता लोड हुँदैछ…' : 'Loading account…'}</T>
+        <Button kind="g" title={lang === 'ne' ? 'पुनः प्रयास' : 'Retry'} onPress={() => refreshMe(true)} />
+      </Panel> : <Panel>
         <T size={24} w="b">{title}</T>
         <T color={C.g}>{lang === 'ne' ? 'आफ्नो सजिलोवे खाताबाट जारी राख्नुहोस्।' : 'Continue with your SajiloWay account.'}</T>
         <Button title={t('Log in')} onPress={() => navigation.push('Login', { mode: 'in' })} />

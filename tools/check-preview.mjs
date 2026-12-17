@@ -161,7 +161,7 @@ try {
   await swipe('touchEnd');
   await member.waitForTimeout(500);
   await capture('member-swipe');
-  note('MANUAL SWIPE ' + await btn('2 / 2').getAttribute('aria-selected'));
+  note('MANUAL SWIPE ' + ((await btn('2 / 2').boundingBox()).width > (await btn('1 / 2').boundingBox()).width));
   await member.getByText('Test slide two').click();
   await member.locator('.sadv').first().waitFor();
   note('BANNER ROUTE passed');
@@ -181,14 +181,13 @@ try {
   await tab('Post');
   await capture('member-post');
   await btn('Category').click();
-  await member.getByText('Test category',{exact:true}).click();
+  await member.getByText('Test category',{exact:true}).last().click();
   await member.getByLabel('Ad title',{exact:true}).fill('Preview test');
   await member.getByLabel('Description',{exact:true}).fill('Preview test description');
-  await member.getByText('Free',{exact:true}).click();
-  const choose = member.waitForEvent('filechooser');
-  await btn('Add photos').click();
-  await (await choose).setFiles({ name:'sample.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64') });
-  await btn('Remove photo').waitFor();
+  await member.getByText('Free',{exact:true}).last().click();
+  const [choose] = await Promise.all([member.waitForEvent('filechooser'), btn('Add photos').click()]);
+  await choose.setFiles({ name:'sample.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64') });
+  await member.getByLabel('Remove photo').waitFor();
   await btn('Submit for review').click();
   await member.getByText('Mock success').waitFor();
   if (!uploaded || submitted?.status !== 'pending' || submitted?.images?.[0] !== 55 || submitted?.fields?.category !== 33) throw Error('Wrong submission');
