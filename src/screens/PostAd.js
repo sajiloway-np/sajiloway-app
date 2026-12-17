@@ -1,3 +1,4 @@
+import MemberSite from '../ui/MemberSite';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Image } from 'expo-image';
@@ -8,16 +9,17 @@ import { t } from '../i18n';
 import { Button, T } from '../ui';
 import { MemberPage, Field, Options, Panel, PlaceOrCategory, photos, upload } from '../ui/Member';
 
-export default function PostAd({ navigation, route }) {
+export default function PostAd({ navigation, route, active }) {
   const { me, token } = useApp();
   const scroll = useRef(null);
-  return <MemberPage title={t('Post an ad')} navigation={navigation} back={route.name !== 'tab_post'} scroll={scroll}>
+  return <MemberSite section={route.params?.draft ? 'post/'+route.params.draft : 'post'} title={t('Post an ad')} back={route.name !== 'tab_post'} navigation={navigation} active={active}>
+    <MemberPage title={t('Post an ad')} navigation={navigation} back={route.name !== 'tab_post'} scroll={scroll}>
     {token && me?.me && <Editor key={me.me.id} user={me.me} navigation={navigation} id={route.params?.draft} scroll={scroll} />}
-  </MemberPage>;
+  </MemberPage></MemberSite>;
 }
 
 function Editor({ user, navigation, id, scroll }) {
-  const { lang, refreshMe, token } = useApp();
+  const { lang, adsChanged, token } = useApp();
   const ne = lang === 'ne';
   const l = (en, np) => ne ? np : en;
   const empty = { listing_type: 'sale', price_type: 'fixed', location: user.loc || '' };
@@ -38,7 +40,7 @@ function Editor({ user, navigation, id, scroll }) {
     let live = true;
     get('/me/ads/' + id).then(d => {
       if (!live) return;
-      if (d.status !== 'draft') throw new Error(t('Something went wrong. Please try again.'));
+      if (!d?.fields) throw new Error(t('Something went wrong. Please try again.'));
       set({ ...d.fields, title: d.title, content: d.content });
       details(d.attrs || {}); pictures(d.images || []); start(true);
     }).catch(e => { if (live) fail(e.message); });
@@ -86,7 +88,7 @@ function Editor({ user, navigation, id, scroll }) {
       });
       if (!currentSession(token)) return;
       if (!result?.id) throw new Error(t('Something went wrong. Please try again.'));
-      finish(result); scroll.current?.scrollTo({ y: 0, animated: false }); refreshMe(true);
+      finish(result); scroll.current?.scrollTo({ y: 0, animated: false }); adsChanged(result.row);
     } catch (e) { fail(e.message); }
     finally { locked.current = false; wait(''); }
   }
@@ -121,6 +123,9 @@ function Editor({ user, navigation, id, scroll }) {
     <Panel title={l('Price and details','मूल्य र विवरण')}>
       <Options label={l('Price type','मूल्य प्रकार')} value={form.price_type} onChange={change('price_type')} items={{fixed:l('Fixed','निश्चित'),negotiable:l('Negotiable','मोलमोलाइ'),starting:l('Starting from','सुरु'),free:l('Free','निःशुल्क'),contact:l('Contact for price','मूल्यका लागि सम्पर्क')}} />
       {priced && field('price',l('Price (Rs)','मूल्य (रु)'),{ keyboardType:'decimal-pad' })}
+      {priced && field('price_discount',l('Discounted price','छुट मूल्य'),{keyboardType:'decimal-pad'})}
+      {field('video_url',l('Video link','भिडियो लिंक'),{autoCapitalize:'none'})}
+      {field('ext_url',l('Website link','वेबसाइट लिंक'),{autoCapitalize:'none'})}
       {priced && <Options label={l('Price unit','मूल्य एकाइ')} value={form.price_unit || ''} onChange={change('price_unit')} items={{'':l('Total','जम्मा'),month:l('Monthly','मासिक'),year:l('Yearly','वार्षिक'),day:l('Daily','दैनिक'),hour:l('Hourly','प्रति घण्टा'),sqft:l('Per sq ft','प्रति वर्ग फुट'),aana:l('Per aana','प्रति आना')}} />}
       <Options label={l('Condition','अवस्था')} items={{'':l('Not applicable','लागू हुँदैन'),New:l('New','नयाँ'),Used:l('Used','प्रयोग भएको')}} value={form.condition || ''} onChange={change('condition')} />
       {visible.filter(a => !a.v && !a.lt?.[form.listing_type]).map(a => {

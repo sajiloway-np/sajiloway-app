@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https: data: blob:; font-src 'self' data:; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="select.css">
+<style>
+@font-face{font-family:Inter;src:url('../info/inter-latin.woff') format('woff');font-weight:400 800;font-display:swap}
+.sa-top .sa-nav{display:flex;width:100%;grid-column:1/-1;overflow-x:auto;flex-wrap:nowrap}
+.sa-top .sa-top-in{display:flex;align-items:center;padding:10px 14px;height:auto}
+.sa-nav .sa-pill{flex-shrink:0}
+.sa-main{padding-bottom:90px}
+</style>
+</head>
+<body class="sa-body sa-account">
+<div class="sa-app" id="sa-app" data-app="account">
+<header class="sa-top"><div class="sa-top-in"><nav class="sa-nav"></nav></div></header>
+<main class="sa-main" id="sa-main" tabindex="-1"></main>
+<div class="sa-toast" id="sa-toast" role="status" aria-live="polite"></div>
+</div>
+<script src="select.js"></script><script src="near.js"></script><script src="bridge.js"></script>
+</body></html>

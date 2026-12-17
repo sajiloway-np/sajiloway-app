@@ -159,10 +159,6 @@ export default function InfoContent(props) {
     if (cls.includes('hp-find-b')) p.onClick = () => root.current.querySelector('.hp-faq')?.scrollIntoView({ block: 'start' });
     if ('data-topic' in a) {
       if (a['data-topic'] === state.values.type) p.className += ' on';
-      p.ref = dialogRef;
-      p.role = 'dialog';
-      p['aria-modal'] = true;
-      p.style = { top:0, height:'100dvh', overscrollBehavior:'contain', touchAction:'pan-y' };
       p.onClick = () => { state.update('type', a['data-topic']); jump('ip-cf'); };
     }
     if ('data-ask' in a || 'data-pv' in a) p.onClick = e => {
@@ -175,6 +171,10 @@ export default function InfoContent(props) {
     if (cls.includes('sadv-md')) {
       if (a.id !== state.modal) return null;
       p.className += ' on';
+      p.ref = dialogRef;
+      p.role = 'dialog';
+      p['aria-modal'] = true;
+      p.style = { top:0, height:'100dvh', overscrollBehavior:'contain', touchAction:'pan-y' };
       p.onClick = e => { if (e.target === e.currentTarget) state.close(); };
       p.onKeyDown = e => {
         if (e.key === 'Escape') state.close();
@@ -202,7 +202,7 @@ export default function InfoContent(props) {
     else content = children.map((child, i) => render(child, i, picture));
     if (cls.includes('sadv-md')) {
       return createPortal(h('div', { className:'sw-info sw-overlay', lang:ne ? 'ne' : 'en' },
-        h('style', null, '.sw-overlay .sadv-md .box{max-height:calc(100dvh - 36px);overscroll-behavior:contain}.sw-overlay .scr{overflow:hidden}'),
+        h('style', null, '.sw-overlay .sadv-md .box{max-height:calc(100dvh - 36px);overscroll-behavior:contain}.sw-overlay .sadv-md h3{padding-right:42px}.sw-overlay .scr{overflow:hidden}'),
         h(tag, p, content)), document.body, a.id);
     }
     return h(tag, p, content);

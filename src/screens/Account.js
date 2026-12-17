@@ -1,3 +1,4 @@
+import MemberSite from '../ui/MemberSite';
 import React, { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Image } from 'expo-image';
@@ -9,14 +10,16 @@ import { Button, T, toast } from '../ui';
 import { Field, MemberPage, Panel, PlaceOrCategory, photos, upload } from '../ui/Member';
 
 export default function Account({ navigation, route }) {
-  const { me, token } = useApp();
+  const { me, token,lang } = useApp();
   const { section } = route.params;
-  const title = t(({ profile: 'Profile', ads: 'My ads', devices: 'Devices signed in', chat: 'Messages' })[section]);
-  return <MemberPage navigation={navigation} title={title}>
+  const title = section === 'overview' ? (lang==='ne'?'मेरो खाता':'My account') : t(({ profile: 'Profile', ads: 'My ads', devices: 'Devices signed in', chat: 'Messages' })[section]);
+  const screen = <MemberPage navigation={navigation} title={title}>
     {token && me?.me && (section === 'profile'
       ? <Profile key={me.me.id} person={me.me} navigation={navigation} />
-      : <Records key={me.me.id} navigation={navigation} params={route.params} />)}
+      : <Records key={me.me.id} navigation={navigation} params={section==='overview'?{section:'ads'}:route.params} />)}
   </MemberPage>;
+  if (section==='devices' || route.params.listing) return screen;
+  return <MemberSite section={route.params.thread?'chat/'+route.params.thread:section} title={title} navigation={navigation}>{screen}</MemberSite>;
 }
 
 function Profile({ person, navigation }) {
@@ -68,7 +71,7 @@ function Profile({ person, navigation }) {
 
 function Records({ navigation, params }) {
   const { section, thread, listing } = params;
-  const { lang, me, refreshMe } = useApp();
+  const { lang, me, refreshMe, adsVersion } = useApp();
   const ne = lang === 'ne';
   const [page, move] = useState(1);
   const [data, show] = useState(null);
@@ -82,7 +85,7 @@ function Records({ navigation, params }) {
     fail('');
     get(path, { page }).then(r => { if (live) show(r); }).catch(e => { if (live) fail(e.message); });
     return () => { live = false; };
-  }, [path, page, version, lang]);
+  }, [path, page, version, lang,adsVersion]);
   const send = async () => {
     if (!body.trim() || busy) return;
     wait(true); fail('');
@@ -118,7 +121,7 @@ function Records({ navigation, params }) {
           </View>
           {!!r.reason && <T color={C.red}>{r.reason}</T>}
           {r.status === 'publish' && <Button small kind="g" title={ne ? 'विज्ञापन हेर्नुहोस्' : 'View ad'} onPress={() => navigation.push('Ad', { id: r.id })} />}
-          {r.status === 'draft' && <Button small title={ne ? 'जारी राख्नुहोस्' : 'Continue draft'} onPress={() => navigation.push('PostAd', { draft: r.id })} />}
+          {!r.sold && <Button small title={r.status==='draft' ? (ne ? 'जारी राख्नुहोस्' : 'Continue draft') : (ne?'सम्पादन':'Edit ad')} onPress={() => navigation.push('PostAd', { draft: r.id })} />}
         </>}
       </Panel>)}
       {data && !rows.length && <T center>{ne ? 'अहिले केही छैन।' : 'Nothing here yet.'}</T>}

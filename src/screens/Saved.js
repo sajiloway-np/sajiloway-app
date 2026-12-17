@@ -10,7 +10,7 @@ import { AdCard, CardSkel, Empty, StackBack, T, toast, useBottomGap } from '../u
 import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
 import { SceneBody } from '../navigator';
 
-export default function Saved({ navigation, route }) {
+export default function Saved({ navigation, route, active = true }) {
   const { width } = useWindowDimensions();
   const W = Math.min(width, 760);
   const cols = W >= 600 ? 3 : 2;
@@ -42,6 +42,21 @@ export default function Saved({ navigation, route }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(()=>{
+    if (!active || !token) return;
+    let running=false;
+    const timer=setInterval(async()=>{
+      if (running || (typeof document!=='undefined' && document.hidden)) return;
+      running=true;
+      try {
+        const result=await get('/me/saved',{ids_only:1});
+        if (result.ids.join(',')!==saved.join(',')) await syncSaved();
+      } catch { /* Older plugins refresh on focus. */ }
+      finally { running=false; }
+    },5000);
+    return ()=>clearInterval(timer);
+  },[active,token,syncSaved,saved]);
 
   const list = (items || []).filter((x) => isSaved(x.id));
   const rows = [];

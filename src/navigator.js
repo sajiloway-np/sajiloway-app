@@ -64,6 +64,7 @@ export const navRef = {
  */
 function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, insetTop, insetBottom }) {
   const D = Dimensions.get('window');
+  const dragStart = useRef(null);
   const far = modal ? D.height : D.width;
   const x = useRef(new Animated.Value(route.instant ? 0 : far)).current;
   useEffect(() => {
@@ -159,7 +160,28 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
   return (
     <Animated.View style={[StyleSheet.absoluteFill, s.card, { backgroundColor: C.bg, transform: [{ translateX: x }] }]} pointerEvents={top && !route.closing ? 'auto' : 'none'}>
       {children}
-      {top && (Platform.OS === 'ios' || ['Info', 'About'].includes(route.name)) ? <View style={[s.edge, Platform.OS === 'web' && { touchAction: 'none' }]} {...pan.panHandlers} /> : null}
+      {top && Platform.OS === 'web' && ['Info','About'].includes(route.name) && React.createElement('div', {
+        style:{position:'absolute',top:0,bottom:0,left:0,width:24,touchAction:'none',zIndex:1000},
+        onPointerDown:e=>{
+          if (!e.isPrimary) return;
+          dragStart.current = {x:e.clientX,y:e.clientY,time:Date.now()};
+          e.currentTarget.setPointerCapture(e.pointerId);
+        },
+        onPointerMove:e=>{
+          const start=dragStart.current;
+          if (start && e.isPrimary) x.setValue(Math.max(0,e.clientX-start.x));
+        },
+        onPointerUp:e=>{
+          const start=dragStart.current;
+          if (!start || !e.isPrimary) return;
+          dragStart.current=null;
+          const dx=e.clientX-start.x;
+          if (dx>Math.abs(e.clientY-start.y) && (dx>Math.min(120,far*.30) || (dx>42 && dx/(Date.now()-start.time)>.55))) goBack();
+          else Animated.timing(x,{toValue:0,duration:110,useNativeDriver:false}).start();
+        },
+        onPointerCancel:()=>{dragStart.current=null; x.setValue(0);}
+      })}
+      {top && Platform.OS !== 'web' && (Platform.OS === 'ios' || ['Info','About'].includes(route.name)) && <View style={s.edge} {...pan.panHandlers} />}
     </Animated.View>
   );
 }
@@ -311,7 +333,7 @@ export function Navigator({ tabs, screens, renderTabBar, onReady, insetTop = 0, 
           mounted[t.key] ? (
             <TabScene key={t.key} active={t.key === active}>
               <RouteCtx.Provider value={{ navigation: ctl, route: { key: 'tab_' + t.key, name: 'tab_' + t.key, params: { ...(t.params || {}), ...(tabParams[t.key] || {}) } } }}>
-                <t.component navigation={ctl} route={{ key: 'tab_' + t.key, name: 'tab_' + t.key, params: { ...(t.params || {}), ...(tabParams[t.key] || {}) } }} />
+                <t.component active={t.key === active && !topKey} navigation={ctl} route={{ key: 'tab_' + t.key, name: 'tab_' + t.key, params: { ...(t.params || {}), ...(tabParams[t.key] || {}) } }} />
               </RouteCtx.Provider>
             </TabScene>
           ) : null

@@ -114,6 +114,7 @@ export default function Settings({ navigation, route }) {
 
         {token ? (
           <Group title={t('Your account')}>
+            <Row icon="user" label={lang==='ne'?'मेरो खाता':'My account'} onPress={account('overview')} />
             <Row icon="ads" label={t('My ads')} onPress={account('ads')} />
             <Row icon="chat" label={t('Messages')} onPress={account('chat')} />
             <Row icon="user" label={t('Profile')} onPress={account('profile')} />

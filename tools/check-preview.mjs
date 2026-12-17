@@ -129,7 +129,8 @@ const member = await sandbox.newPage();
 member.setDefaultTimeout(4500);
 member.on('pageerror', e => note('MEMBER ERROR ' + String(e).slice(0,200)));
 const fixture = { me: { id: 42, name: 'Preview member', email: 'member@example.invalid', phone:'9800000000', initials:'PM' }, counts:{}, recent:[], chats:[] };
-let submitted, uploaded = false;
+let submitted, uploaded = false, fullMember=false, favouriteIds=[];
+member.on('console',m=>{if(fullMember && ['warning','error'].includes(m.type()))note('FRAME '+m.text().slice(0,180));});
 await member.route('**/*', async r => {
   const req = r.request(), url = new URL(req.url());
   if (!url.pathname.startsWith('/wp-json/umc/v1/')) return url.hostname === 'localhost' && req.method() === 'GET' ? r.continue() : r.abort();
@@ -143,6 +144,15 @@ await member.route('**/*', async r => {
       { title:'Test slide two', link:'/advertise/', style:'dark' }
     ]}}}
   };
+  if (path==='me/app-options' && fullMember) rows[path]={
+    type:'account',me:fixture.me,urls:{},opts:{types:[['sale','For sale']],cond:[],units:[],ptypes:[['fixed','Fixed']]},cats:[{id:33,n:'Test category',c:[]}],
+    locs:[],hints:{},photos:20,feature:[],helpTopics:[],i18n:{overview:'Overview',myAds:'My ads',saved:'Saved',profile:'Profile',postAd:'Post an ad',pickCat:'Pick a category',step1:'Category',step2:'Details',step3:'Price',step4:'Photos',step5:'Review',error:'Error'}
+  };
+  if (path==='me/saved') {
+    const body=req.method()==='POST'?req.postDataJSON():{};
+    favouriteIds=[...new Set([...favouriteIds,...(body.ids||[])])].filter(id=>!body.remove?.includes(id));
+    rows[path]={ids:favouriteIds,cards:favouriteIds.map(id=>({id,t:'Saved fixture '+id,p:'Rs 100',cn:'Demo'}))};
+  }
   if (path === 'me/upload') uploaded = req.headers()['content-type']?.includes('multipart/form-data');
   if (path === 'me/ads' && req.method() === 'POST') submitted = req.postDataJSON();
   return r.fulfill({ json: rows[path] || {id:55,msg:'Mock success',rows:[]} });
@@ -245,6 +255,25 @@ try {
   note('PHOTO dismissal passed');
 } catch(e) { note('ZOOM CHECK ' + String(e).slice(0,260)); await capture('zoom-error'); }
 
+try {
+  fullMember=true;
+  await member.reload();
+  await tab('Post');
+  const f=member.frameLocator('iframe').last();
+  await f.locator('.sa-steps').waitFor();
+  await capture('member-wizard');
+  note('WIZARD steps '+await f.locator('li[data-step]').count());
+  await f.locator('[data-tab=overview]').click();
+  await f.locator('.sa-grid').waitFor();
+  note('ACCOUNT overview passed');
+  favouriteIds=[77];
+  await tab('Saved');
+  await member.getByText('Saved fixture 77').first().waitFor();
+  favouriteIds=[78];
+  await member.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await member.getByText('Saved fixture 78').first().waitFor();
+  note('SAVED external replacement passed');
+} catch(e){ note('ACCOUNT CHECK '+String(e).slice(0,300)); await capture('account-error'); }
 await sandbox.close();
 
 await browser.close();

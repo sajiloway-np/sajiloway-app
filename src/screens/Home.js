@@ -249,6 +249,9 @@ export default function Home({ navigation }) {
   const homeCats = siteCats.length ? siteCats : tops.some((c) => c.home) ? tops.filter((c) => c.home) : tops;
   const video = config && config.home && config.home.video && config.home.video.url ? config.home.video : null;
   const LC = useData('/listings', { cat: liveCat, per_page: 8, sort: 'new' }, { ttl: 60 * 1000, skip: !liveCat });
+  useEffect(()=>{
+    if (app.adsVersion) { N.reload(true); FE.reload(true); if (liveCat) LC.reload(true); }
+  },[app.adsVersion]);
   const liveAds = useMemo(() => (liveCat ? (LC.data ? LC.data.items || [] : []) : latest ? latest.slice(0, 8) : []), [liveCat, LC.data, latest]);
   const liveLoading = liveCat ? LC.loading : latest === null;
   const fresh = latest ? (latest.length >= 14 ? latest.slice(8, 14) : latest.slice(0, 6)) : null;
@@ -382,7 +385,7 @@ export default function Home({ navigation }) {
       </SceneBody>
 
       <TopBar>
-        <TopPill onPress={() => goTab('settings')} label={t('Settings')}>
+        <TopPill onPress={() => mine ? navigation.push('Account',{section:'overview'}) : goTab('settings')} label={mine ? t('Your account') : t('Settings')}>
           <View style={[s0.profilePhoto, { backgroundColor: mine ? '#141414' : C.y }]}>
             {mine && mine.avatar ? <Image source={{ uri: mine.avatar }} contentFit="cover" style={StyleSheet.absoluteFill} /> : mine ? <T w="b" size={14} color="#fff">{mine.initials || (mine.name || '?').slice(0, 1).toUpperCase()}</T> : <Icon name="user" size={16} color="#141414" width={1.9} />}
           </View>

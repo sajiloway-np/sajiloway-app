@@ -45,6 +45,8 @@ export function AppProvider({ children }) {
   const cfgAt = useRef(0);
   const session = useRef('');
   const pending = useRef(null);
+  const [options,setOptions] = useState(null);
+  const memberOptions = options?.token === token && options.lang === lang ? options.data : null;
   const [savedCards, cards] = useState(null);
   const [savedError, savedFail] = useState('');
   const [adsVersion, invalidateAds] = useState(0);
@@ -68,6 +70,7 @@ export function AppProvider({ children }) {
     session.current = '';
     pending.current = null;
     setAuth({ token: '' });
+    setOptions(null);
     setToken('');
     setMe(null);
     ++sequence.current; reading.current = null; cards(null); savedFail(''); commitSaved([]);
@@ -187,6 +190,15 @@ export function AppProvider({ children }) {
     }
     await signOutLocal();
   }, [signOutLocal]);
+
+  useEffect(() => {
+    if (!token || Platform.OS !== 'web') return;
+    let live = true;
+    get('/me/app-options',null,{timeout:6500}).then(data=>{
+      if (live) setOptions({token,lang,data:data?.i18n ? data : false});
+    }).catch(()=>{ if(live) setOptions({token,lang,data:false}); });
+    return ()=>{ live=false; };
+  }, [token,lang]);
 
   // Apply taps immediately, serialize website mutations and ignore superseded responses.
   const syncSaved = useCallback((change) => {
@@ -312,7 +324,7 @@ export function AppProvider({ children }) {
 
   const value = {
     ready, lang, changeLang, haptics, changeHaptics, scheme, themeMode, setThemeMode, token, me, refreshMe, signedIn, signOut, config, loadConfig, tabs,
-    onboarded, finishOnboarding, saved, savedCards, savedError, syncSaved, adsVersion, adsChanged, isSaved, toggleSaved, place, savePlace, notif, setNotifPrefs, register,
+    onboarded, finishOnboarding, saved, memberOptions, savedCards, savedError, syncSaved, adsVersion, adsChanged, isSaved, toggleSaved, place, savePlace, notif, setNotifPrefs, register,
     deviceId: () => ids.current.device,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
