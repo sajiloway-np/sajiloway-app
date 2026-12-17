@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Platform, Pressable, View } from 'react-native';
 import { Image } from 'expo-image';
 import { getLang } from '../i18n';
 
@@ -8,6 +8,10 @@ const distance = ([a,b]) => b ? Math.hypot(a.pageX-b.pageX,a.pageY-b.pageY) : 0;
 const reset = { scale: 1, x: 0, y: 0 };
 
 export default function ZoomPhotos({ photos, index, setIndex, bottom }) {
+  const page = useRef(new Animated.Value(index)).current;
+  const sliding = useRef(false);
+  const [width, setWidth] = useState(0);
+  useEffect(() => () => page.stopAnimation(), [page]);
   const [pull, setPull] = useState(0);
   const [pos, set] = useState(reset);
   const frame = useRef({ width: 0, height: 0 });
@@ -22,20 +26,37 @@ export default function ZoomPhotos({ photos, index, setIndex, bottom }) {
     set(last.current);
   }
   function slide(delta) {
-    if (photos[index + delta]) { move(1); setIndex(index + delta); }
+    if (sliding.current) return;
+    const next = photos[index + delta] ? index + delta : index;
+    sliding.current = true;
+    tapped.current = 0;
+    move(1);
+    Animated.timing(page, {
+      toValue: next, duration: next === index ? 145 : 225,
+      easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web',
+    }).start(({finished}) => {
+      sliding.current = false;
+      if (finished && next !== index) setIndex(next);
+    });
   }
   function start(touches, pinched = false) {
     const a = touches[0];
-    if (!a) return;
+    if (!a || sliding.current) return;
     gesture.current = { ...last.current, startX: a.pageX, startY: a.pageY, dist: distance(touches), pinched };
   }
   function drag(touches) {
     const g = gesture.current, a = touches[0];
     if (!g || !a) return;
     const d = distance(touches);
-    if (!!d !== !!g.dist) { setPull(0); return start(touches, true); }
+    if (!!d !== !!g.dist) { setPull(0); page.setValue(index); return start(touches, true); }
     const dx = a.pageX - g.startX, dy = a.pageY - g.startY;
-    if (!d && g.scale === 1) setPull(Math.max(0,dy));
+    if (!d && g.scale === 1 && !g.pinched) {
+      if (!g.axis && Math.max(Math.abs(dx), Math.abs(dy)) > 6) g.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      if (g.axis === 'x' && width) {
+        const edge = (dx > 0 && index === 0) || (dx < 0 && index === photos.length - 1);
+        page.setValue(index - clamp(dx / width, 1) * (edge ? 0.16 : 1));
+      } else if (g.axis === 'y') setPull(Math.max(0,dy));
+    }
     if (d) move(g.scale * d / g.dist, g.x, g.y);
     else if (g.scale > 1) move(g.scale, g.x + dx, g.y + dy);
   }
@@ -45,6 +66,7 @@ export default function ZoomPhotos({ photos, index, setIndex, bottom }) {
     const a = event.nativeEvent.changedTouches?.[0] || event.nativeEvent;
     if (!g || g.pinched || g.dist) return;
     const dx = a.pageX - g.startX, dy = a.pageY - g.startY;
+    if (g.axis === 'x') return slide(Math.abs(dx) > 42 ? (dx < 0 ? 1 : -1) : 0);
     if (g.scale === 1 && dy > 85 && dy > Math.abs(dx)*1.3) return setIndex(-1);
     if (g.scale === 1 && Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy)) slide(dx < 0 ? 1 : -1);
     else if (Math.abs(dx) + Math.abs(dy) < 10) {
@@ -61,14 +83,25 @@ export default function ZoomPhotos({ photos, index, setIndex, bottom }) {
       <><View style={{height:2,width:15,backgroundColor:'#ffdd00'}} />{icon==='plus' && <View style={{position:'absolute',width:2,height:15,backgroundColor:'#ffdd00'}} />}</>}
   </Pressable>;
   return <View style={{ flex: 1 }}>
-    <View onLayout={e => { frame.current = e.nativeEvent.layout; }}
+    <View onLayout={e => { frame.current = e.nativeEvent.layout; setWidth(frame.current.width); }}
       style={[{ flex: 1, overflow: 'hidden' }, Platform.OS === 'web' && { touchAction: 'none', cursor: pos.scale > 1 ? 'grab' : 'zoom-in' }]}
       onStartShouldSetResponder={() => true} onResponderGrant={e => start(touches(e))}
       onResponderMove={e => drag(touches(e))} onResponderRelease={end}
-      onResponderTerminate={() => { gesture.current = null; setPull(0); }}>
-      <View testID="photo-zoom" pointerEvents="none" style={{ flex: 1, transform: [{ translateX: pos.x }, { translateY: pos.y + pull }, { scale: pos.scale }] }}>
-        <Image source={{ uri: photos[index] }} style={{ flex: 1 }} contentFit="contain" />
-      </View>
+      onResponderTerminate={() => { gesture.current = null; setPull(0); if (!sliding.current) page.setValue(index); }}>
+      {[-1, 0, 1].map(delta => {
+        const i = index + delta;
+        if (!photos[i] || (!width && delta !== 0)) return null;
+        const translateX = page.interpolate({
+          inputRange: [i - 1, i, i + 1], outputRange: [width, 0, -width], extrapolate: 'clamp',
+        });
+        return <Animated.View key={i} pointerEvents="none" testID={delta === 0 ? 'photo-slide' : undefined}
+          style={{ position:'absolute', top:0, bottom:0, left:0, right:0, overflow:'hidden', transform:[{translateX}] }}>
+          <View testID={delta === 0 ? 'photo-zoom' : undefined} style={{ flex:1,
+            transform: delta === 0 ? [{translateX:pos.x},{translateY:pos.y + pull},{scale:pos.scale}] : undefined }}>
+            <Image source={{uri:photos[i]}} style={{flex:1}} contentFit="contain" />
+          </View>
+        </Animated.View>;
+      })}
     </View>
     {index > 0 && control(ne ? 'अघिल्लो' : 'Previous photo', null, () => slide(-1), 'left')}
     {index < photos.length - 1 && control(ne ? 'अर्को' : 'Next photo', null, () => slide(1), 'right')}

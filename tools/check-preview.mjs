@@ -220,6 +220,7 @@ try {
   await member.getByText('Menu haptics',{exact:true}).click();
   await member.getByText('Dark',{exact:true}).click();
   await capture('member-dark');
+  note('LOGO dark '+await member.getByTestId('settings-logo').evaluate(el=>getComputedStyle(el).backgroundColor));
   note('MENU HAPTICS '+await member.evaluate(()=>localStorage.getItem('sw_haptics')));
   await member.getByText('Light',{exact:true}).click();
   await member.getByText('Profile',{exact:true}).click();
@@ -252,6 +253,7 @@ try {
   await member.getByText('Menu haptics', {exact:true}).waitFor();
   await member.getByText('Version', {exact:false}).last().scrollIntoViewIfNeeded();
   await capture('member-brand');
+  note('LOGO light '+await member.getByTestId('settings-logo').evaluate(el=>getComputedStyle(el).backgroundColor));
   await tab('Home');
   await member.getByText('Test slide one').waitFor();
   await member.getByText('Test slide one').click();
@@ -269,8 +271,25 @@ try {
   await pinch('touchEnd');
   await capture('member-zoom');
   note('PINCH '+await scale());
-  await btn('Next photo').click();
-  await btn('Previous photo').click();
+  const transition = async (action, expected, direction) => {
+    await member.getByTestId('photo-slide').evaluate(el => {
+      window.photoOffsets=[];
+      function observe(){
+        if (!el.isConnected || !el.dataset.testid) return;
+        window.photoOffsets.push(new DOMMatrix(getComputedStyle(el).transform).e);
+        requestAnimationFrame(observe);
+      }
+      observe();
+    });
+    await action();
+    await btn(expected).waitFor();
+    const moved=await member.evaluate(dir=>window.photoOffsets.some(v=>v*dir>5 && v*dir<innerWidth-2),direction);
+    note('PHOTO slide '+expected+' intermediate='+moved);
+  };
+  await transition(()=>btn('Next photo').click(),'Previous photo',-1);
+  await transition(()=>btn('Previous photo').click(),'Next photo',1);
+  await transition(()=>drag(cdp,290,370,-190,0),'Previous photo',-1);
+  await transition(()=>drag(cdp,95,370,190,0),'Next photo',1);
   await drag(cdp,180,240,0,225);
   await btn('Zoom in').waitFor({state:'hidden'});
   note('PHOTO dismissal passed');

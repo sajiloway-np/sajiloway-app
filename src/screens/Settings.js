@@ -174,7 +174,7 @@ export default function Settings({ navigation, route }) {
           </Group>
         ) : null}
 
-        <View style={{ marginTop: 32, alignSelf: 'center', backgroundColor: '#fff', borderRadius: 14, padding: 10 }}>
+        <View testID="settings-logo" style={{ marginTop: 32, alignSelf: 'center', backgroundColor: app.scheme === 'dark' ? '#fff' : 'transparent', borderRadius: 14, padding: 10 }}>
           <Image accessibilityLabel="SajiloWay" source={brand || LOGO} onError={() => setBrand(null)} style={{ width: 146, height: 40 }} contentFit="contain" />
         </View>
         <T size={12} color={C.g3} center style={{ marginTop: 8 }}>
