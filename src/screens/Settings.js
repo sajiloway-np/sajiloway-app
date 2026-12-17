@@ -62,7 +62,12 @@ export default function Settings({ navigation, route }) {
   const web = (path, title) => () => openWeb(SITE + path, title);
   const page = (key, title) => () => {
     const url = sitePage(app.config, key);
-    if (Platform.OS === 'web') navigation.push('WebPage', { url, title, pageKey: key });
+    if (Platform.OS === 'web') {
+      const target = new URL(url, SITE);
+      target.searchParams.set('sw_app', '1');
+      target.searchParams.set('umc_l', lang === 'ne' ? 'ne' : 'en');
+      window.open(target.href, '_blank', 'noopener,noreferrer');
+    }
     else openWeb(url, title);
   };
 
