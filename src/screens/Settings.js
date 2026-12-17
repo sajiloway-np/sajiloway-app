@@ -145,7 +145,7 @@ export default function Settings({ navigation, route }) {
         <Group title={t('About SajiloWay')}>
           <Row icon="shield" label={t('Privacy policy')} onPress={page('privacy', t('Privacy policy'))} />
           <Row icon="doc" label={t('Terms of service')} onPress={page('terms', t('Terms of service'))} />
-          <Row icon="info" label={t('About')} onPress={() => navigation.push('About')} last />
+          <Row icon="info" label={t('About us')} onPress={page('about', t('About us'))} last />
         </Group>
 
         <Group title={t('Help & support')}>
