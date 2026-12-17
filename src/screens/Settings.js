@@ -60,7 +60,11 @@ export default function Settings({ navigation, route }) {
     ]);
   };
   const web = (path, title) => () => openWeb(SITE + path, title);
-  const page = (key, title) => () => openWeb(sitePage(app.config, key), title);
+  const page = (key, title) => () => {
+    const url = sitePage(app.config, key);
+    if (Platform.OS === 'web') navigation.push('WebPage', { url, title, pageKey: key });
+    else openWeb(url, title);
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
