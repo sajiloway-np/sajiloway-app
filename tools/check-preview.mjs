@@ -313,7 +313,7 @@ try {
   await capture('member-wizard');
   note('NATIVE steps '+await member.getByTestId('posting-steps').getByRole('button').count());
   await tab('Settings');
-  await member.getByText('Preview member',{exact:true}).first().click();
+  await member.getByTestId('account-card').click();
   await member.getByTestId('native-account').waitFor();
   await capture('native-account');
   if(await member.locator('iframe').count()) throw Error('Web account embedded');
@@ -343,6 +343,13 @@ try {
     await page.getByRole('tab',{name:'Settings'}).click();
   }
   note('AUTH popups passed');
+  for(const name of ['Log in','Create account']) {
+    await page.reload();
+    await page.getByRole('tab',{name:'Post',exact:true}).click();
+    await page.getByRole('button',{name,exact:true}).last().click();
+    await page.getByTestId('login-page').waitFor();
+    note('AUTH full page '+name+' passed');
+  }
 } catch(e) {note('AUTH CHECK '+String(e).slice(0,240));}
 await sandbox.close();
 

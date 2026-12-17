@@ -77,7 +77,7 @@ export default function Settings({ navigation, route }) {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: top, paddingBottom: bottom, paddingHorizontal: 18, width: '100%', maxWidth: 640, alignSelf: 'center' }}>
         <StackBack route={route} navigation={navigation} />
         {token ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={t('Your account')} onPress={account('overview')} style={[s.profile, { backgroundColor: C.y }]}>
+          <Pressable testID="account-card" accessibilityRole="button" accessibilityLabel={t('Your account')} onPress={account('overview')} style={[s.profile, { backgroundColor: C.y }]}>
             <View style={s.ring} />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
               <View style={s.av}>
