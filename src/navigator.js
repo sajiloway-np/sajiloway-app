@@ -73,6 +73,40 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
   useEffect(() => {
     if (route.closing) Animated.timing(x, { toValue: far, duration: 120, useNativeDriver: ND }).start(() => onClosed(route.key));
   }, [route.closing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{
+    if (Platform.OS!=='web' || !top || route.closing || !['Info','About'].includes(route.name)) return;
+    const start=e=>{
+      if (e.touches.length!==1 || e.touches[0].clientX>26 || document.querySelector('.sw-overlay')) return;
+      dragStart.current=e.touches[0];
+    };
+    const reset=()=>{ dragStart.current=null; Animated.timing(x,{toValue:0,duration:100,useNativeDriver:false}).start(); };
+    const move=e=>{
+      const p=dragStart.current;
+      if (!p) return;
+      if (e.touches.length!==1) return reset();
+      const dx=e.touches[0].clientX-p.clientX;
+      if (Math.abs(e.touches[0].clientY-p.clientY)>Math.max(18,dx)) return reset();
+      if (e.cancelable) e.preventDefault();
+      x.setValue(Math.max(0,dx));
+    };
+    const end=e=>{
+      if(!dragStart.current) return;
+      const d=e.changedTouches[0].clientX-dragStart.current.clientX;
+      dragStart.current=null;
+      if(d>Math.min(110,far*.28)) goBack(); else reset();
+    };
+    const cancel=()=>{ if(dragStart.current) reset(); };
+    window.addEventListener('touchstart',start,true);
+    window.addEventListener('touchmove',move,{capture:true,passive:false});
+    window.addEventListener('touchend',end,true);
+    window.addEventListener('touchcancel',cancel,true);
+    return ()=>{
+      window.removeEventListener('touchstart',start,true);
+      window.removeEventListener('touchmove',move,true);
+      window.removeEventListener('touchend',end,true);
+      window.removeEventListener('touchcancel',cancel,true);
+    };
+  },[top,route.name,route.closing,far,x,goBack]);
   const pan = useMemo(
     () =>
       PanResponder.create({
@@ -160,27 +194,8 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
   return (
     <Animated.View style={[StyleSheet.absoluteFill, s.card, { backgroundColor: C.bg, transform: [{ translateX: x }] }]} pointerEvents={top && !route.closing ? 'auto' : 'none'}>
       {children}
-      {top && Platform.OS === 'web' && ['Info','About'].includes(route.name) && React.createElement('div', {
-        style:{position:'absolute',top:0,bottom:0,left:0,width:24,touchAction:'none',zIndex:1000},
-        onPointerDown:e=>{
-          if (!e.isPrimary) return;
-          dragStart.current = {x:e.clientX,y:e.clientY,time:Date.now()};
-          e.currentTarget.setPointerCapture(e.pointerId);
-        },
-        onPointerMove:e=>{
-          const start=dragStart.current;
-          if (start && e.isPrimary) x.setValue(Math.max(0,e.clientX-start.x));
-        },
-        onPointerUp:e=>{
-          const start=dragStart.current;
-          if (!start || !e.isPrimary) return;
-          dragStart.current=null;
-          const dx=e.clientX-start.x;
-          if (dx>Math.abs(e.clientY-start.y) && (dx>Math.min(120,far*.30) || (dx>42 && dx/(Date.now()-start.time)>.55))) goBack();
-          else Animated.timing(x,{toValue:0,duration:110,useNativeDriver:false}).start();
-        },
-        onPointerCancel:()=>{dragStart.current=null; x.setValue(0);}
-      })}
+      {top && Platform.OS === 'web' && ['Info','About'].includes(route.name) &&
+        React.createElement('div',{ 'data-swipe-back':'',style:{position:'absolute',inset:'0 auto 0 0',width:26,touchAction:'none',zIndex:1000} })}
       {top && Platform.OS !== 'web' && (Platform.OS === 'ios' || ['Info','About'].includes(route.name)) && <View style={s.edge} {...pan.panHandlers} />}
     </Animated.View>
   );

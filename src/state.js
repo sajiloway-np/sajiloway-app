@@ -243,6 +243,21 @@ export function AppProvider({ children }) {
       if (Platform.OS === 'web') window.removeEventListener('focus',resume);
     };
   }, [ready, token, lang, syncSaved]);
+  // The companion plugin exposes a small read-only response for visible sessions.
+  useEffect(()=>{
+    if (!token || memberOptions === false) return;
+    let stopped=false, busy=false;
+    const timer=setInterval(async()=>{
+      if (busy || reading.current || AppState.currentState==='background' || (typeof document!=='undefined' && document.hidden)) return;
+      busy=true;
+      try {
+        const r=await get('/me/saved',{ids_only:1});
+        if (!stopped && !reading.current && r.ids.join(',')!==savedRef.current.join(',')) await syncSaved();
+      } catch(e) { if(e.status===404) clearInterval(timer); }
+      finally { busy=false; }
+    },5000);
+    return ()=>{ stopped=true;clearInterval(timer); };
+  },[token,memberOptions,syncSaved]);
   const isSaved = useCallback(id => saved.includes(+id), [saved]);
   const toggleSaved = useCallback(async id => {
     id = +id;

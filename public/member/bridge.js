@@ -12,6 +12,9 @@
       window.memberActive = data.active;
       if (data.active && window.SA) window.dispatchEvent(new Event('member-refresh'));
     }
+    if (data.font) {
+      new FontFace('Inter',data.font,{weight:'400 800'}).load().then(f=>document.fonts.add(f)).catch(()=>{});
+    }
     if (data.options && !window.SA) {
       const D = window.SA = data.options, I = D.i18n;
       document.documentElement.lang = data.lang;

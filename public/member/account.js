@@ -767,6 +767,7 @@
           if (lastAds !== null && sig !== lastAds) {
             Object.keys(CACHE).forEach(function (k) { if (/^me(\/ads|\?|$)/.test(k)) delete CACHE[k]; });
             if (cur === 'ads' && adsLoad && !$('.sa-modal')) adsLoad().catch(function () {});
+            if (cur === 'overview' && !$('.sa-modal')) route();
           }
           lastAds = sig;
         }
@@ -777,9 +778,19 @@
       }).catch(function () {});
     }
     LIVE.fn = liveBadges;
-    setTimeout(liveBadges, 1500); setInterval(function () { if (awake()) liveBadges(); }, 30000);
+    setTimeout(liveBadges, 1500);
+    setInterval(function () {
+      if (awake() && (cur === 'ads' || cur === 'overview')) liveBadges();
+    }, 6000);
+    setInterval(function () { if (awake() && cur !== 'ads' && cur !== 'overview') liveBadges(); }, 30000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) liveBadges(); });
-    window.addEventListener('focus', function () { liveBadges(); });
+    window.addEventListener('focus', function () {
+      if (cur === 'ads' && adsLoad && !$('.sa-modal') && !document.querySelector('input:focus')) {
+        Object.keys(CACHE).forEach(function(k){ if(k.indexOf('me/ads')===0) delete CACHE[k]; });
+        adsLoad().catch(function(){});
+      }
+      liveBadges();
+    });
 
     views.overview = function () {
       return api('me').then(function (r) {

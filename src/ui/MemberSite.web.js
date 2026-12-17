@@ -53,6 +53,9 @@ export default function MemberSite({children,navigation,section,active=true,back
       };
       const options={...memberOptions, me:latest.current.me?.me || memberOptions.me,boot:{}};
       channel.postMessage({options,lang,active});
+      fetch('./info/inter-latin.woff').then(r=>r.arrayBuffer()).then(font=>{
+        if(open) channel.postMessage({font},[font]);
+      }).catch(()=>{});
     }
     window.addEventListener('message',receive);
     frame.current.src=url;

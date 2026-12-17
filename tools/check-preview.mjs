@@ -41,9 +41,28 @@ try {
   note('home opened');
   await shot('2-home-3s', 3000);
   await shot('3-home-10s', 7000);
+  const live = page.getByText('Live listings',{exact:true}).first();
+  if(await live.count()){
+    await live.evaluate(el=>el.scrollIntoView({block:'start'}));
+    await shot('live-cards',850);
+  }
   const tabs = page.getByRole('tab');
   await tabs.nth(1).click();
   await shot('4-listings', 6000);
+  const counter=page.getByText(/^Showing 1/).first();
+  if(await counter.count()){
+    for(let i=0;i<3;i++){
+      const before=await counter.innerText();
+      note('LIST COUNT '+before);
+      if(/–(\d+) of \1 ads/.test(before)) break;
+      await counter.evaluate(el=>{
+        for(let a=el;a;a=a.parentElement) if(a.scrollHeight>a.clientHeight+30 && /auto|scroll/.test(getComputedStyle(a).overflowY)){a.scrollTop=a.scrollHeight;break;}
+      });
+      await page.waitForTimeout(2700);
+      const load=page.getByText('Load more ads',{exact:true});
+      if(await load.count() && await counter.innerText()===before) { await load.click({timeout:1500}); await page.waitForTimeout(2500); }
+    }
+  }
   await page.mouse.click(110, 560);
   await shot('5-tap', 5000);
 } catch (e) {
@@ -158,6 +177,7 @@ await member.route('**/*', async r => {
   return r.fulfill({ json: rows[path] || {id:55,msg:'Mock success',rows:[]} });
 });
 await member.addInitScript(data => {
+  if(window.top!==window) return;
   localStorage.setItem('sw_onboarded','true');
   localStorage.setItem('sws_token','mock-only');
   localStorage.setItem('sw_me',JSON.stringify(data));
@@ -189,6 +209,7 @@ try {
   await member.getByText('Test slide two').click();
   await member.locator('.sadv').first().waitFor();
   note('BANNER ROUTE passed');
+  await member.waitForTimeout(350);
   await swipeBack(client);
   await member.locator('.sadv').waitFor({state:'detached'});
   note('EDGE SWIPE passed');
