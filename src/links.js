@@ -97,6 +97,7 @@ export function route(url, hint) {
     if (['ads','profile','devices','chat','messages'].includes(hash)) return { screen: 'Account', params: { section: hash === 'messages' ? 'chat' : hash } };
     if (!hash) return { tab: 'settings' };
   }
+  if (/[?&]action=(lostpassword|rp|resetpass)/i.test(url)) return { web: url };
   if (matches('signin') || /^\/(login|signup|register|sign-in)$/.test(path)) return { screen: 'Login', params: { mode: /signup|register/.test(url) ? 'up' : 'in' } };
   if (!path && !hash) return { tab: 'home' };
   // (A website ad address has no number in it, so it opens the page; the dashboard's "app" hint "ad:123" opens it in the app.)

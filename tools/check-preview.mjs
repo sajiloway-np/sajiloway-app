@@ -125,14 +125,14 @@ const fixture = { me: { id: 42, name: 'Preview member', email: 'member@example.i
 let submitted, uploaded = false;
 await member.route('**/*', async r => {
   const req = r.request(), url = new URL(req.url());
-  if (url.hostname === 'localhost' && req.method() === 'GET') return r.continue();
-  if (!url.pathname.startsWith('/wp-json/umc/v1/')) return r.abort();
+  if (!url.pathname.startsWith('/wp-json/umc/v1/')) return url.hostname === 'localhost' && req.method() === 'GET' ? r.continue() : r.abort();
   const path = url.pathname.split('/v1/')[1];
   const rows = {
+    'items/77': {id:77,title:'Photo test',photos:['http://localhost:8000/sajiloway-app/check/1-welcome.png'],price:{value:'2100'}, seller:{name:'Preview seller',verified:true}},
     me: fixture, categories:[{ id: 33, name: 'Test category', parent:0 }], locations:[],
     'me/attrs': {a:[], t:[]}, 'me/saved': {ids:[]}, 'app/config': {}, listings:{ items:[], total:0 },
     banners: { placements:{home_slides:{ interval: 60, items:[
-      { title:'Test slide one', link:'/about/', style:'yellow' },
+      { title:'Test slide one', app:'ad:77', link:'/ad/sample/', style:'yellow' },
       { title:'Test slide two', link:'/advertise/', style:'dark' }
     ]}}}
   };
@@ -194,6 +194,29 @@ try {
   if (!uploaded || submitted?.status !== 'pending' || submitted?.images?.[0] !== 55 || submitted?.fields?.category !== 33) throw Error('Wrong submission');
   note('MEMBER PROFILE AND MOCK AD passed');
 } catch(e) { note('MEMBER CHECK '+String(e).slice(0,310)); await capture('member-error'); }
+try {
+  await member.reload();
+  await tab('Settings');
+  await member.getByText('Menu haptics', {exact:true}).waitFor();
+  await member.getByText('Version', {exact:false}).last().scrollIntoViewIfNeeded();
+  await capture('member-brand');
+  await tab('Home');
+  await member.getByText('Test slide one').waitFor();
+  await member.getByText('Test slide one').click();
+  await btn('View full screen').click();
+  await btn('Zoom in').click();
+  await member.getByText('150%', {exact:true}).waitFor();
+  await btn('Zoom out').click();
+  await member.getByText('100%', {exact:true}).waitFor();
+  const cdp = await sandbox.newCDPSession(member);
+  const pinch = (type,dx) => cdp.send('Input.dispatchTouchEvent',{type, touchPoints:dx?[{x:195-dx,y:355,id:1},{x:195+dx,y:355,id:2}]:[]});
+  await pinch('touchStart',35);
+  for (let dx=40;dx<116;dx+=10) { await pinch('touchMove',dx); await member.waitForTimeout(32); }
+  await pinch('touchEnd');
+  await capture('member-zoom');
+  note('ZOOM controls passed, pinch result ' + await member.getByText(/^\d+%$/).last().innerText());
+} catch(e) { note('ZOOM CHECK ' + String(e).slice(0,260)); await capture('zoom-error'); }
+
 await sandbox.close();
 
 await browser.close();

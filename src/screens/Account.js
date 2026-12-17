@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native';
 import { Image } from 'expo-image';
 import { C } from '../theme';
 import { t } from '../i18n';
-import { get, post } from '../api';
+import { currentSession, get, post } from '../api';
 import { useApp } from '../state';
 import { Button, T, toast } from '../ui';
 import { Field, MemberPage, Panel, PlaceOrCategory, photos, upload } from '../ui/Member';
@@ -20,7 +20,7 @@ export default function Account({ navigation, route }) {
 }
 
 function Profile({ person, navigation }) {
-  const { lang, refreshMe } = useApp();
+  const { lang, refreshMe, token } = useApp();
   const [edits, set] = useState({});
   const [avatar, choose] = useState(null);
   const [busy, wait] = useState(false);
@@ -36,7 +36,9 @@ function Profile({ person, navigation }) {
       const { name, phone, whatsapp, about, loc } = data;
       const body = { name, phone, whatsapp, about, loc };
       if (avatar) body.avatar = (await upload(avatar)).id;
+      if (!currentSession(token)) return;
       const result = await post('/me/profile', body);
+      if (!currentSession(token)) return;
       if (!result?.me) throw new Error(t('Something went wrong. Please try again.'));
       refreshMe(true, result.me);
       toast(result.msg);
