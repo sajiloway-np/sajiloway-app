@@ -44,25 +44,6 @@ jobs:
             curl -s -m 20 -D - -o /dev/null -X OPTIONS -H "Origin: $O" -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: content-type,authorization" "https://sajiloway.com/wp-json/umc/v1/app/signin" | grep -iE "^HTTP|^access-control" || true
           } > dist/diag.txt 2>&1 || true
           echo done >> dist/diag.txt
-      # Open the finished app like an iPhone against the live website; screenshots + report in dist/check/.
-      - name: App check (live website)
-        continue-on-error: true
-        run: |
-          npm install --no-save playwright@1
-          npx playwright install --with-deps chromium
-          mkdir -p /tmp/site && cp -r dist /tmp/site/sajiloway-app
-          (cd /tmp/site && python3 -m http.server 8000 >/dev/null 2>&1 &)
-          sleep 2
-          node tools/check-preview.mjs
-      # Keep the check's screenshots in the project too (branch "preview-check"), so they can be looked at.
-      - name: Save check screenshots
-        continue-on-error: true
-        run: |
-          cd dist/check
-          git init -q && git checkout -q -b preview-check
-          git add -A && git -c user.name="SajiloWay check" -c user.email="sajiloway.np@gmail.com" commit -qm "Check for ${GITHUB_SHA::7}"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" preview-check
-          rm -rf .git
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
@@ -76,3 +57,44 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # Test the exact Pages build in parallel with deployment.
+  browser-check:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          path: pages-artifact
+      - name: Unpack preview
+        run: mkdir -p dist && tar -xf pages-artifact/artifact.tar -C dist
+      # Open the finished app like an iPhone against the live website; screenshots + report in dist/check/.
+      - name: App check (live website)
+        continue-on-error: true
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save playwright@1
+          ln -s "$RUNNER_TEMP/browser/node_modules" node_modules
+          ./node_modules/.bin/playwright install --with-deps chromium
+          mkdir -p /tmp/site && cp -r dist /tmp/site/sajiloway-app
+          (cd /tmp/site && python3 -m http.server 8000 >/dev/null 2>&1 &)
+          sleep 2
+          node tools/check-preview.mjs
+      # Keep the check's screenshots in the project (branch "preview-check"), so they can be looked at.
+      - name: Save check screenshots
+        continue-on-error: true
+        run: |
+          cd dist/check
+          git init -q && git checkout -q -b preview-check
+          git add -A && git -c user.name="SajiloWay check" -c user.email="sajiloway.np@gmail.com" commit -qm "Check for ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" preview-check
+          rm -rf .git
