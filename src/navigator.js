@@ -14,6 +14,8 @@ import { getScheme } from './theme';
 
 const RouteCtx = createContext(null);
 const SheetCtx = createContext(null);
+const HorizontalCtx = createContext(null);
+export const useHorizontalSwipe = () => useContext(HorizontalCtx);
 const ND = Platform.OS !== 'web';
 let CONTROLLER = null;
 let uid = 0;
@@ -67,6 +69,7 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
   const D = Dimensions.get('window');
   const swipePage = !modal;
   const pageRef = useRef(null);
+  const horizontalTouch = useRef(false);
   const far = modal ? D.height : D.width;
   const x = useRef(new Animated.Value(route.instant ? 0 : far)).current;
   useEffect(() => {
@@ -87,8 +90,9 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
   const pan = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (_, g) => swipePage && g.numberActiveTouches === 1 && g.dx > 8 && g.dx > Math.abs(g.dy),
-        onMoveShouldSetPanResponder: (e, g) => (modal ? g.dy > 8 && Math.abs(g.dx) < 24 : g.dx > 8 && g.dx > Math.abs(g.dy)),
+        onStartShouldSetPanResponderCapture: () => { horizontalTouch.current = false; return false; },
+        onMoveShouldSetPanResponderCapture: (_, g) => swipePage && !horizontalTouch.current && g.numberActiveTouches === 1 && g.dx > 8 && g.dx > Math.abs(g.dy),
+        onMoveShouldSetPanResponder: (e, g) => (modal ? g.dy > 8 && Math.abs(g.dx) < 24 : !horizontalTouch.current && g.dx > 8 && g.dx > Math.abs(g.dy)),
         onPanResponderMove: (e, g) => x.setValue(Math.max(0, modal ? g.dy : g.dx)),
         onPanResponderRelease: (e, g) => {
           const d = modal ? g.dy : g.dx;
@@ -173,7 +177,7 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
     <Animated.View ref={pageRef} testID="swipe-page" style={[StyleSheet.absoluteFill, s.card, { backgroundColor: C.bg, transform: [{ translateX: x }] },
       !ND && {touchAction:'pan-y pinch-zoom', overscrollBehaviorX:'contain'}]}
       {...(top && swipePage && ND ? pan.panHandlers : {})} pointerEvents={top && !route.closing ? 'auto' : 'none'}>
-      {children}
+      <HorizontalCtx.Provider value={horizontalTouch}>{children}</HorizontalCtx.Provider>
       {/* Cross-origin iframe input cannot bubble to the app. Leave a thin
           drag area over its left edge, below the header. */}
       {!ND && route.name === 'WebPage' && <View style={[s.edge, { top: insetTop + 64 }]} />}
@@ -341,7 +345,7 @@ export function Navigator({ tabs, screens, renderTabBar, onReady, insetTop = 0, 
         return (
           <Card key={r.key} route={r} top={r.key === topKey} onClosed={removeRoute} goBack={ctl.goBack} modal={!!screens[r.name].modal} ownClose={!!screens[r.name].ownClose} half={!!screens[r.name].half} insetTop={insetTop} insetBottom={insetBottom}>
             <RouteCtx.Provider value={{ navigation: ctl, route }}>
-              <Comp navigation={ctl} route={route} />
+              <Comp active={r.key === topKey} navigation={ctl} route={route} />
             </RouteCtx.Provider>
           </Card>
         );

@@ -1,17 +1,19 @@
+import { useHorizontalSwipe } from '../navigator';
 import {goTab} from '../nav';
-import React, { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
-import { Image } from 'expo-image';
+import React, { useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, ScrollView, View } from 'react-native';
+import { LoadingImage as Image } from '../ui';
 import { C } from '../theme';
 import { t } from '../i18n';
 import { currentSession, get, post, del } from '../api';
-import { useApp } from '../state';
-import { Button, T, toast } from '../ui';
-import { Field, MemberPage, Options, Panel, PlaceOrCategory, photos, upload } from '../ui/Member';
+import { useApp, useAccountBadges } from '../state';
+import { Button, Chip, Skel, T, toast } from '../ui';
+import { Field, MemberPage, Panel, PlaceOrCategory, photos, upload } from '../ui/Member';
 
-export default function Account({ navigation, route }) {
+export default function Account({ navigation, route, active }) {
   const { me, token,lang } = useApp();
   const { section } = route.params;
+  useAccountBadges(active && section === 'overview');
   const title = section==='password' ? (lang==='ne'?'पासवर्ड बदल्नुहोस्':'Change password') : section==='comments' ? (lang==='ne'?'टिप्पणी':'Comments') : section==='help' ? (lang==='ne'?'सहायता अनुरोध':'Support requests') : section === 'overview' ? (lang==='ne'?'मेरो खाता':'My account') : t(({ profile: 'Profile', ads: 'My ads', devices: 'Devices signed in', chat: 'Messages' })[section]);
   return <MemberPage navigation={navigation} title={title}>
     {token && me?.me && (section==='password' ? <Password key={me.me.id} person={me.me} navigation={navigation}/> : section === 'overview' ? <Overview navigation={navigation}/> : section === 'profile'
@@ -21,15 +23,15 @@ export default function Account({ navigation, route }) {
 }
 
 function Overview({navigation}) {
-  const {me, lang, saved, refreshMe} = useApp();
+  const {me, lang, totals, refreshMe} = useApp();
   const person = me.me, counts = me.counts || {};
   const ne = lang==='ne';
   const open = section => navigation.push('Account',{section});
   useEffect(()=>{ refreshMe(); },[refreshMe]);
   const links = [
-    ['ads', t('My ads'),counts.all ?? counts.publish ?? 0],
-    ['saved',t('Saved ads'),saved.length],
-    ['chat',t('Messages'),counts.unread || 0],
+    ['ads', t('My ads'),totals.ads],
+    ['saved',t('Saved ads'),totals.saved],
+    ['chat',t('Messages'),totals.unread],
     ['profile',t('Profile')], ['devices',t('Devices signed in')],
     ['help',ne?'सहायता अनुरोध':'Support requests']
   ];
@@ -49,7 +51,7 @@ function Overview({navigation}) {
         onPress={()=>key==='saved'?goTab('saved'):open(key)}
         style={{flexDirection:'row',alignItems:'center',minHeight:43,gap:12,borderBottomColor:C.line,borderBottomWidth:key==='help'?0:1}}>
         <T w="s" style={{flex:1}}>{label}</T>
-        {count!==undefined && <T w="b" size={14}>{String(count)}</T>}
+        {count===null ? <Skel w={24}/> : count!==undefined && <T w="b" size={14}>{String(count)}</T>}
         <T color={C.g} size={20}>›</T>
       </Pressable>)}
     </Panel>
@@ -145,16 +147,61 @@ function Password({person,navigation}) {
   </Panel>;
 }
 
+function StatusFilters({ label, items, value, onChange }) {
+  const horizontalTouch = useHorizontalSwipe();
+  const scroll = useRef(null);
+  const width = useRef(0);
+  const positions = useRef({});
+  const choose = key => {
+    const chip = positions.current[key];
+    if (chip) scroll.current?.scrollTo({ x: Math.max(0, chip.x + (chip.width - width.current) / 2), animated: true });
+    onChange(key);
+  };
+  return <View style={{ gap: 8 }}>
+    <T size={13} w="s">{label}</T>
+    <ScrollView horizontal ref={scroll} testID="ad-status-scroll"
+      onTouchStart={()=>{ if(horizontalTouch) horizontalTouch.current=true; }}
+      keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={Platform.OS==='web'}
+      onLayout={e=>{width.current=e.nativeEvent.layout.width;}}
+      style={Platform.OS==='web' ? {scrollbarWidth:'thin',overscrollBehaviorX:'contain'} : undefined}
+      contentContainerStyle={{gap:7,alignItems:'center',paddingBottom:2}}>
+      {Object.entries(items).map(([key,name])=>
+        <View key={key} onLayout={e=>{positions.current[key]=e.nativeEvent.layout;}}>
+          <Chip on={key===value} label={name} onPress={()=>choose(key)}/>
+        </View>)}
+    </ScrollView>
+  </View>;
+}
+
+function RecordsSkeleton({ section, conversation }) {
+  const ads = section === 'ads';
+  return <View testID="account-skeleton" accessibilityState={{busy:true}} style={{gap:16}}>
+    {conversation ? <Panel>
+      {[54,68,44,64].map((w,i)=><Skel key={w} h={54} r={14} w={w+'%'} style={{alignSelf:i%2?'flex-end':'flex-start'}}/>)}
+      <Skel h={120} r={16}/>
+    </Panel> : [0,1,2].map(i=><Panel key={i}>
+      <View style={{flexDirection:'row',gap:12,alignItems:'center'}}>
+        {ads && <Skel w={78} h={72} r={14}/>}
+        <View style={{flex:1,gap:10}}>
+          <Skel w={i%2?'58%':'72%'} h={16}/><Skel w="45%" h={13}/><Skel w="62%" h={11}/>
+        </View>
+      </View>
+      {ads && <><Skel h={40} r={20}/><Skel h={40} r={20}/></>}
+    </Panel>)}
+  </View>;
+}
+
 function Records({ navigation, params }) {
   const { section, thread, listing } = params;
-  const { lang, me, refreshMe, adsVersion, adsChanged, memberOptions, token } = useApp();
+  const { lang, me, refreshMe, refreshBadges, updateCounts, adsVersion, adsChanged, memberOptions, token } = useApp();
   const ne = lang === 'ne';
   const [status,filter]=useState('');
   const [search,type]=useState('');
   const [q,query]=useState('');
   const [feature,select]=useState(null);
   const [page, move] = useState(1);
-  const [data, show] = useState(null);
+  const [result, show] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [version, reload] = useState(0);
   const [body, write] = useState('');
   const [busy, wait] = useState(false);
@@ -180,12 +227,24 @@ function Records({ navigation, params }) {
       <Button small kind="g" title={t('Cancel')} disabled={busy} onPress={()=>ask(null)}/>
     </View> : <Button small kind="g" title={label} disabled={busy} onPress={()=>ask({url,remove,payload})}/>;
   const path = section==='comments' ? '/items/'+params.ad+'/comments' : listing ? '/me/chats/ad/' + listing : thread ? '/me/chats/' + thread : '/me/' + (section === 'chat' ? 'chats' : section);
+  const key = JSON.stringify([path, page, lang, status, q]);
+  const data = result?.key === key ? result.value : null;
   useEffect(() => {
     let live = true;
+    setLoading(true);
     fail('');
-    get(path, section==='ads' ? {page,status,q} : {page}).then(r => { if (live) show(r); }).catch(e => { if (live) fail(e.message); });
+    get(path, section==='ads' ? {page,status,q} : {page}).then(r => {
+      if (!live) return;
+      if (!r) throw new Error(t('Something went wrong. Please try again.'));
+      show({key, value:r});
+      if (section==='ads' && !status && !q && Number.isInteger(r.total)) updateCounts({all:r.total});
+      if (section==='chat') {
+        if (Number.isInteger(r.unread)) updateCounts({unread:r.unread});
+        else if (listing) refreshBadges();
+      }
+    }).catch(e => { if (live) fail(e.message); }).finally(()=>{ if (live) setLoading(false); });
     return () => { live = false; };
-  }, [path, page, version, lang,adsVersion,status,q]);
+  }, [key, path, page, version, adsVersion, status, q, section, listing, updateCounts, refreshBadges]);
   const send = async () => {
     if (!body.trim() || busy) return;
     wait(true); fail('');
@@ -198,6 +257,8 @@ function Records({ navigation, params }) {
   };
   const initial = section === 'ads' && !q && !status ? me.recent : section === 'chat' ? me.chats : [];
   const rows = data?.rows || (page === 1 ? initial : []) || [];
+  const conversation = !!(thread || listing);
+  const placeholder = !data && !error && (conversation || !rows.length);
   return <>
     {section==='help' && <Panel title={ne?'सहायता लिनुहोस्':'Ask for help'}>
       <Field multiline label={ne?'सन्देश':'Message'} value={body} onChangeText={v=>{write(v);ask(null);}}/>
@@ -208,12 +269,13 @@ function Records({ navigation, params }) {
       <Panel>
         <Field label={ne?'आफ्नो विज्ञापन खोज्नुहोस्':'Search my ads'} value={search} onChangeText={type} returnKeyType="search" onSubmitEditing={()=>{move(1);query(search.trim());}}/>
         <Button small kind="g" title={t('Search')} onPress={()=>{move(1);query(search.trim());}}/>
-        <Options label={ne?'अवस्था':'Status'} value={status} onChange={v=>{filter(v);move(1);ask(null);select(null);}}
+        <StatusFilters label={ne?'अवस्था':'Status'} value={status} onChange={v=>{filter(v);move(1);ask(null);select(null);}}
           items={ne?{'':'सबै',publish:'सक्रिय',pending:'समीक्षामा',draft:'मस्यौदा',umc_rejected:'अस्वीकृत',umc_expired:'म्याद सकिएको',umc_archived:'बिक्री भयो'}:
           {'':'All',publish:'Live',pending:'Pending',draft:'Drafts',umc_rejected:'Rejected',umc_expired:'Expired',umc_archived:'Sold / closed'}}/>
       </Panel>
     </>}
-    {!!(thread || listing) ? <Panel title={params.title}>
+    {loading && !placeholder && <Skel h={5} r={3}/>}
+    {placeholder ? <RecordsSkeleton section={section} conversation={conversation} /> : conversation ? <Panel title={params.title}>
       {data?.msgs?.map(m => <View key={m.id} style={{ alignSelf: m.mine ? 'flex-end' : 'flex-start', backgroundColor: m.mine ? C.ySoft : C.soft, maxWidth: '90%', borderRadius: 14, padding: 12 }}>
         <T>{m.body}</T><T size={11} color={C.g}>{m.day} · {m.time}</T>
       </View>)}
@@ -258,7 +320,7 @@ function Records({ navigation, params }) {
         <Field multiline label={ne?'सार्वजनिक जवाफ':'Public reply'} maxLength={1000} value={body} onChangeText={v=>{ask(null);write(v);}}/>
         {body.trim().length>=2 && action(ne?'प्रकाशित गर्नुहोस्':'Post comment','/me/comments',false,{listing_id:params.ad,body:body.trim()})}
       </Panel>}
-      {data && !rows.length && <T center>{ne ? 'अहिले केही छैन।' : 'Nothing here yet.'}</T>}
+      {data && !loading && !rows.length && <T center>{ne ? 'अहिले केही छैन।' : 'Nothing here yet.'}</T>}
       {page > 1 && <Button kind="g" title={t('Back')} onPress={() => { show(null); move(page-1); }} />}
       {(data?.more || page < data?.pages) && <Button title={ne ? 'अर्को' : 'Next'} onPress={() => { show(null); move(page+1); }} />}
     </>}

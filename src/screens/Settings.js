@@ -2,14 +2,15 @@
 // · Help & support (contact, FAQ, advertise) · sign out. Website pages open inside the app.
 import React, { useEffect, useState } from 'react';
 import { Alert, Switch, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Image } from 'expo-image';
+import { LoadingImage as Image } from '../ui';
 import Constants from 'expo-constants';
 import { C, getScheme } from '../theme';
 import { getLang, t } from '../i18n';
-import { useApp } from '../state';
+import { useApp, useAccountBadges } from '../state';
 import { APP_VERSION } from '../config';
 import { LOGO } from '../logoData';
-import { Button, Icon, Segmented, StackBack, T, useBottomGap } from '../ui';
+import { Button, Skel, Icon, Segmented, StackBack, T, useBottomGap } from '../ui';
+import { AccountPlaceholder } from '../ui/Member';
 import { NotifSheet } from '../ui/forms';
 import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
 import { SceneBody } from '../navigator';
@@ -38,14 +39,14 @@ function Group({ title, children }) {
   );
 }
 
-export default function Settings({ navigation, route }) {
+export default function Settings({ navigation, route, active }) {
   const app = useApp();
   const { token, me, lang, changeLang, signOut, themeMode, setThemeMode } = app;
   const top = useTopGap(8);
   const bottom = useBottomGap(10);
   const [notifOpen, setNotifOpen] = useState(false);
   const m = me && me.me;
-  const counts = (me && me.counts) || {};
+  useAccountBadges(active);
   const p = route.params || {};
 
   useEffect(() => {
@@ -76,7 +77,7 @@ export default function Settings({ navigation, route }) {
       <SceneBody>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: top, paddingBottom: bottom, paddingHorizontal: 18, width: '100%', maxWidth: 640, alignSelf: 'center' }}>
         <StackBack route={route} navigation={navigation} />
-        {token ? (
+        {token && !m ? <AccountPlaceholder compact /> : token ? (
           <Pressable testID="account-card" accessibilityRole="button" accessibilityLabel={t('Your account')} onPress={account('overview')} style={[s.profile, { backgroundColor: C.y }]}>
             <View style={s.ring} />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
@@ -90,12 +91,13 @@ export default function Settings({ navigation, route }) {
             </View>
             <View style={s.stats}>
               {[
-                [counts.publish || 0, t('My ads')],
-                [app.saved.length, t('Saved ads')],
-                [counts.unread || 0, t('New messages')],
-              ].map(([n, l], k) => (
+                ['ads', t('My ads')],
+                ['saved', t('Saved ads')],
+                ['unread', t('New messages')],
+              ].map(([key, l], k) => (
                 <View key={k} style={[s.stat, { backgroundColor: 'rgba(255,255,255,.55)' }]}>
-                  <T w="b" size={19} color="#141414">{String(n)}</T>
+                  {app.totals[key] == null ? <Skel w={26} h={20} /> :
+                    <T testID={'account-count-' + key} w="b" size={19} color="#141414">{String(app.totals[key])}</T>}
                   <T size={11.5} color="rgba(20,20,20,.7)" center lines={1}>{l}</T>
                 </View>
               ))}

@@ -2,7 +2,7 @@
 // New on SajiloWay (3×2) · Popular places · Seller of the Week · pull down to refresh.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, FlatList, PanResponder, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Image } from 'expo-image';
+import { LoadingImage as Image } from '../ui';
 import { LinearGradient } from 'expo-linear-gradient';
 import { C, shadow } from '../theme';
 import { getLang, t } from '../i18n';
@@ -129,7 +129,7 @@ function PhotoTile({ img, title, sub, index, width, onPress, star }) {
     <Pressable onPress={onPress} style={({ pressed }) => [{ width, aspectRatio: 0.78, borderRadius: 26, overflow: 'hidden' }, pressed && { transform: [{ scale: 0.98 }] }]} accessibilityRole="button" accessibilityLabel={title}>
       {({ pressed }) => (
         <>
-          {img ? <Image source={{ uri: img }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <LinearGradient colors={tone} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />}
+          {img ? <AdPhoto uri={img} style={StyleSheet.absoluteFill} rk={img} /> : <LinearGradient colors={tone} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />}
           {!img ? (
             <View style={s0.placeArt} pointerEvents="none">
               <Icon name="pin" size={width * 0.62} color={dark ? 'rgba(255,221,0,.16)' : 'rgba(20,20,20,.08)'} width={1.2} />
@@ -168,6 +168,7 @@ export default function Home({ navigation }) {
   const top = useTopGap(8);
   const bottom = useBottomGap(10);
   const [seller, setSeller] = useState(null);
+  const [sellerLoading, setSellerLoading] = useState(false);
   const [liveCat, setLiveCat] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -180,7 +181,7 @@ export default function Home({ navigation }) {
   const featured = FE.data ? FE.data.items || [] : null;
   const [playing, setPlaying] = useState(false); // the "How SajiloWay works" video pop-up
   const banners = B.data || null;
-  const latest = N.data ? N.data.items || [] : N.error ? [] : null;
+  const latest = N.data ? N.data.items || [] : N.loading ? null : [];
   const err = N.error && !N.data ? N.error : '';
 
   // Cities for "Popular places" (the website's popular cities when it sends them).
@@ -194,17 +195,19 @@ export default function Home({ navigation }) {
   // Seller of the Week – from the website when it sends one, otherwise the seller of the newest featured ad.
   useEffect(() => {
     const home = config && config.home;
+    setSellerLoading(false);
     if (home && home.seller) return setSeller(home.seller);
     const first = (FE.data && FE.data.items && FE.data.items[0]) || (latest || [])[0];
     if (!first) return;
     let gone = false;
+    setSellerLoading(true);
     (async () => {
       const it = await fetchShared('/items/' + first.id).catch(() => null);
       const sel = it && it.seller;
       if (!sel || !sel.id || gone) return;
       const ads = await fetchShared('/listings', { advertiser: sel.id, per_page: 3, sort: 'new' }).catch(() => null);
       if (!gone) setSeller({ ...sel, items: (ads && ads.items) || [] });
-    })();
+    })().finally(() => { if (!gone) setSellerLoading(false); });
     return () => {
       gone = true;
     };
@@ -273,6 +276,7 @@ export default function Home({ navigation }) {
         <Section title={t('Live listings')} live action={t('See all')} onAction={() => goTab('listings', { cat: liveCat || '', key: Date.now() })}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18, gap: 8, paddingBottom: 14 }}>
             <Chip label={t('All')} on={!liveCat} kind="soft" onPress={() => setLiveCat(0)} />
+            {!cats.list && [108, 92, 84].map(w => <Skel key={w} w={w} h={38} r={19} />)}
             {tops.slice(0, 8).map((c) => (
               <Chip key={c.id} label={c.name} on={liveCat === c.id} kind="soft" onPress={() => setLiveCat(c.id)} />
             ))}
@@ -284,11 +288,11 @@ export default function Home({ navigation }) {
           <View style={{ paddingHorizontal: 18 }}>
             {homeCats.length ? (
               <CategoryTiles cats={homeCats} width={inner} onCat={(c) => goTab('listings', { cat: c.id, key: Date.now() })} onAll={() => navigation.navigate('Categories')} />
-            ) : (
+            ) : !cats.list ? (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
                 {[0, 1, 2, 3].map((k) => <Skel key={k} w={(inner - 10) / 2} h={170} r={24} />)}
               </View>
-            )}
+            ) : <T color={C.g}>{t('Something went wrong. Please try again.')}</T>}
           </View>
         </Section>
 
@@ -307,7 +311,14 @@ export default function Home({ navigation }) {
           </View>
         ) : null}
 
-        {featured && featured.length ? (
+        {FE.loading ? (
+          <View style={{ marginTop: 26, paddingHorizontal: 18, gap: 12 }}>
+            <Skel w="38%" h={20} />
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              {[0, 1].map(k => <Skel key={k} w={Math.min(168, W * 0.42)} h={Math.min(168, W * 0.42) / 0.78} r={26} />)}
+            </View>
+          </View>
+        ) : featured && featured.length ? (
           <Section title={t('Featured ads')} sub={t('Ads that stand out on SajiloWay.')} action={t('See all')} onAction={() => goTab('listings', { feat: 1, key: Date.now() })}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18, gap: 12 }}>
               {featured.map((ad, k) => (
@@ -333,10 +344,11 @@ export default function Home({ navigation }) {
             ) : (
               <Pressable onPress={nearMe} style={[s0.nearCard, { width: Math.min(168, W * 0.42), borderColor: C.line2, backgroundColor: C.card }]} accessibilityRole="button">
                 <View style={[s0.nearIc, { backgroundColor: C.y }]}><Icon name="locate" size={26} color="#141414" /></View>
-                <T w="b" size={15} center style={{ marginTop: 12 }}>{locating ? t('Loading…') : t('Near me')}</T>
+                {locating ? <Skel w="65%" h={18} style={{ marginTop: 12 }} /> : <T w="b" size={15} center style={{ marginTop: 12 }}>{t('Near me')}</T>}
                 <T size={12} color={C.g} center style={{ marginTop: 2 }}>{t('Ads around you')}</T>
               </Pressable>
             )}
+            {!cities.length && !cats.locs && <Skel w={Math.min(168, W * 0.42)} h={Math.min(168, W * 0.42) / 0.78} r={26} />}
             {cities.map((c, k) => (
               <PhotoTile key={c.id} img={c.img} title={c.name} sub={c.region || (cats.locById && cats.locById[c.parent] ? cats.locById[c.parent].name : '')} index={k + 1} width={Math.min(168, W * 0.42)} onPress={() => goTab('listings', { loc: c.id, key: Date.now() })} />
             ))}
@@ -373,6 +385,14 @@ export default function Home({ navigation }) {
               <Button kind="dk" iconRight="arr" title={t('View seller listings')} onPress={() => goTab('listings', { advertiser: seller.id, advName: seller.name, key: Date.now() })} style={{ marginTop: 16 }} />
             </View>
           </Section>
+        ) : sellerLoading ? (
+          <View style={[s0.sow, { backgroundColor: C.card, borderColor: C.line, marginTop: 26, gap: 14 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Skel w={54} h={54} r={27} />
+              <View style={{ flex: 1, gap: 8 }}><Skel w="65%" h={18} /><Skel w="82%" h={12} /></View>
+            </View>
+            <Skel h={52} r={26} />
+          </View>
         ) : null}
 
         {err && latest && !latest.length ? (
@@ -386,13 +406,18 @@ export default function Home({ navigation }) {
 
       <TopBar>
         <TopPill onPress={() => mine ? navigation.push('Account',{section:'overview'}) : goTab('settings')} label={mine ? t('Your account') : t('Settings')}>
+          {app.meLoading && !mine ? <>
+            <Skel w={34} h={34} r={17} />
+            <View style={{ gap: 5 }}><Skel w={44} h={10} /><Skel w={56} h={14} /></View>
+          </> : <>
           <View style={[s0.profilePhoto, { backgroundColor: mine ? '#141414' : C.y }]}>
             {mine && mine.avatar ? <Image source={{ uri: mine.avatar }} contentFit="cover" style={StyleSheet.absoluteFill} /> : mine ? <T w="b" size={14} color="#fff">{mine.initials || (mine.name || '?').slice(0, 1).toUpperCase()}</T> : <Icon name="user" size={16} color="#141414" width={1.9} />}
           </View>
           <View style={{ flexShrink: 1 }}>
             <T size={11.5} color={C.g} lines={1}>{t('Namaste')}</T>
-            <T w="b" size={15.5} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.3 }}>{mine && mine.name ? mine.name : t('Guest')}</T>
+            <T w="b" size={15.5} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.3 }}>{mine && mine.name ? mine.name : app.token ? t('Your account') : t('Guest')}</T>
           </View>
+          </>}
         </TopPill>
         <View style={{ flex: 1 }} />
         <TopBtn text={lang === 'ne' ? 'EN' : 'ने'} onPress={() => changeLang(lang === 'ne' ? 'en' : 'ne')} label={lang === 'ne' ? 'English' : 'नेपाली'} />

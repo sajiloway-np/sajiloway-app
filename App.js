@@ -209,7 +209,7 @@ function useNotificationTaps(ready) {
 function Root() {
   const app = useApp();
   useNotificationTaps(app.ready && app.onboarded);
-  if (!app.ready) return <Loading />;
+  if (!app.ready) return <View style={{ flex:1, backgroundColor:C.bg, paddingTop:32 }}><Loading /></View>;
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <StatusBar style={app.scheme === 'dark' ? 'light' : 'dark'} />

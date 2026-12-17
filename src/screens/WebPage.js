@@ -2,12 +2,12 @@
 // The website shows it without its own header and footer (?sw_app=1, website 1.9.59), so it feels part of the app.
 // params: { url, title }
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, View } from 'react-native';
+import { Modal, Platform, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { C } from '../theme';
 import { API } from '../config';
 import { getLang, t } from '../i18n';
-import { T } from '../ui';
+import { Loading, T } from '../ui';
 import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
 
 /** The address as the app opens it: the app mark and the app's language. */
@@ -66,7 +66,7 @@ export default function WebPage({ route, navigation, onBack }) {
           : null}
         {loading ? (
           <View pointerEvents="none" style={{ position: 'absolute', top: 40, left: 0, right: 0, alignItems: 'center' }}>
-            <ActivityIndicator color={C.k} />
+            <Loading />
           </View>
         ) : null}
       </View>

@@ -9,7 +9,7 @@ import { getLang, t } from '../i18n';
 import { fetchShared } from '../cache';
 import { useCategories } from '../data';
 import * as store from '../storage';
-import { AdCard, Chip, Icon, Skel, T } from '../ui';
+import { AdCard, CardSkel, Chip, Icon, Skel, T } from '../ui';
 
 const POPULAR = ['Car', 'Flat', 'Scooter', 'iPhone', 'Land', 'Job'];
 
@@ -35,11 +35,12 @@ export default function SearchPop({ navigation }) {
   // Results while typing (a short pause first, so we don't ask the website on every letter).
   useEffect(() => {
     const word = q.trim();
+    const id = ++req.current;
     if (word.length < 2 && !cat) {
       setAds(null);
+      setBusy(false);
       return;
     }
-    const id = ++req.current;
     setBusy(true);
     const timer = setTimeout(async () => {
       try {
@@ -129,6 +130,7 @@ export default function SearchPop({ navigation }) {
             </View>
             <T w="b" size={16} style={{ marginTop: 22, marginBottom: 10 }}>{t('Browse categories')}</T>
             <View style={s.wrap}>
+              {!cats.list && [95, 118, 86, 124].map(w => <Skel key={w} w={w} h={38} r={19} />)}
               {tops.map((c) => (
                 <Chip key={c.id} icon={c.icon} label={c.name} onPress={() => setCat(c)} />
               ))}
@@ -151,15 +153,20 @@ export default function SearchPop({ navigation }) {
                 <T w="b" size={15} color={C.g} style={{ marginBottom: 8 }}>{t('Places')}</T>
                 <View style={s.wrap}>
                   {placeHits.map((l) => (
-                    <Chip key={l.id} icon="pin" label={l.name} onPress={async () => { setBusy(true); const r = await fetchShared('/listings', { loc: l.id, per_page: 12, sort: 'new' }, { persist: false }).catch(() => null); setAds((r && r.items) || []); setBusy(false); }} />
+                    <Chip key={l.id} icon="pin" label={l.name} onPress={async () => {
+                      const id = ++req.current;
+                      setBusy(true);
+                      const r = await fetchShared('/listings', { loc: l.id, per_page: 12, sort: 'new' }, { persist: false }).catch(() => null);
+                      if (id === req.current) { setAds((r && r.items) || []); setBusy(false); }
+                    }} />
                   ))}
                 </View>
               </View>
             ) : null}
             <T w="b" size={15} color={C.g} style={{ marginBottom: 10 }}>{t('Ads')}</T>
-            {busy && !ads ? (
+            {busy ? (
               <View style={s.grid}>
-                {[0, 1, 2, 3].map((k) => <Skel key={k} w={cardW} h={cardW * 1.3} r={20} />)}
+                {[0, 1, 2, 3].map((k) => <CardSkel key={k} width={cardW} />)}
               </View>
             ) : ads && ads.length ? (
               <View style={s.grid}>

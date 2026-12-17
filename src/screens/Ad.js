@@ -3,7 +3,7 @@
 // report, recommended ads – and a bar at the bottom: [Call]  ✕  [Chat]. Photos: swipe, or enlarge to full screen.
 import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Modal, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Image } from 'expo-image';
+import { LoadingImage as Image } from '../ui';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, R, shadow } from '../theme';
@@ -13,7 +13,7 @@ import { useData, fetchShared, remembered } from '../cache';
 import { useApp } from '../state';
 import { goTab } from '../nav';
 import { follow } from '../links';
-import { AdCard, AdPhoto, BannerCard, Button, CloseX, Empty, Glass, Icon, IconButton, Input, Skel, T, toast } from '../ui';
+import { AdCard, AdPhoto, BannerCard, Button, CardSkel, CloseX, Empty, Glass, Icon, IconButton, Input, Skel, T, toast } from '../ui';
 import ZoomPhotos from '../ui/ZoomPhotos';
 import Sheet from '../ui/Sheet';
 import { useSheet, useSheetScroll } from '../navigator';
@@ -76,6 +76,7 @@ export default function Ad({ navigation, route }) {
   const [note, setNote] = useState('');
   const [open, setOpen] = useState({ details: true, desc: true });
   const [similar, setSimilar] = useState([]);
+  const [fetchingSimilar, setFetchingSimilar] = useState(false);
   const viewed = useRef(false);
 
   const load = async () => {
@@ -92,9 +93,11 @@ export default function Ad({ navigation, route }) {
       }
       if (a.similar && a.similar.length) setSimilar(a.similar);
       else if (a.category) {
+        setFetchingSimilar(true);
         fetchShared('/listings', { cat: a.category, per_page: 7, sort: 'new' })
           .then((r) => setSimilar((r.items || []).filter((x) => x.id !== a.id).slice(0, 6)))
-          .catch(() => {});
+          .catch(() => {})
+          .finally(() => setFetchingSimilar(false));
       }
     } catch (e) {
       setErr(e.status === 404 ? t('This ad is no longer available.') : e.message);
@@ -215,16 +218,17 @@ export default function Ad({ navigation, route }) {
             >
               {photos.map((u, k) => (
                 <Pressable key={k} onPress={() => setBig(k)} accessibilityRole="imagebutton" accessibilityLabel={t('Photo %1$s of %2$s', k + 1, photos.length)}>
-                  <Image
-                    source={{ uri: u }}
+                  <AdPhoto
+                    uri={u}
+                    rk={u}
                     style={{ width: PW, height: PH }}
-                    contentFit="cover"
-                    transition={150}
                     onLoad={k === 0 ? (e) => e && e.source && e.source.width && setRatio(e.source.width / e.source.height) : undefined}
                   />
                 </Pressable>
               ))}
             </ScrollView>
+          ) : !ad ? (
+            <Skel w={PW} h={PH} r={0} />
           ) : (
             <AdPhoto style={{ width: PW, height: PH }} />
           )}
@@ -285,7 +289,9 @@ export default function Ad({ navigation, route }) {
           ) : null}
 
           {/* title + price */}
-          <T w="b" size={25} style={{ marginTop: 10, letterSpacing: getLang() === 'ne' ? 0 : -0.5 }}>{title}</T>
+          {!ad && !title ? <Skel w="84%" h={26} style={{ marginTop: 10 }} /> : (
+            <T w="b" size={25} style={{ marginTop: 10, letterSpacing: getLang() === 'ne' ? 0 : -0.5 }}>{title}</T>
+          )}
           {ad ? (
             <View style={{ flexDirection: 'row', alignItems: 'flex-end', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
               <T w="b" size={27} style={{ letterSpacing: -0.5 }}>{ad.price.value}</T>
@@ -293,9 +299,9 @@ export default function Ad({ navigation, route }) {
               {was ? <T size={15} color={C.g2} style={{ textDecorationLine: 'line-through', marginBottom: 3 }}>{was}</T> : null}
               {ad.price.note ? <View style={[st.note, { backgroundColor: C.y }]}><T w="s" size={12} color="#141414">{ad.price.note}</T></View> : null}
             </View>
-          ) : card ? (
+          ) : card?.p ? (
             <T w="b" size={27} style={{ marginTop: 10 }}>{card.p}</T>
-          ) : null}
+          ) : <Skel w="42%" h={26} style={{ marginTop: 10 }} />}
 
           {/* where / when / what – as chips */}
           {ad ? (
@@ -375,10 +381,11 @@ export default function Ad({ navigation, route }) {
           {banner ? <BannerCard item={banner} ratio={16 / 10} style={{ marginTop: 18 }} onPress={() => follow(navigation, banner.link, banner.app)} /> : null}
         </View>
 
-        {similar.length ? (
+        {similar.length || fetchingSimilar ? (
           <View style={{ marginTop: 26 }}>
             <T w="b" size={19} style={{ paddingHorizontal: 20, marginBottom: 12 }}>{t('Recommended')}</T>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
+              {!similar.length && [0, 1].map(k => <CardSkel key={k} width={170} />)}
               {similar.map((x) => (
                 <AdCard key={x.id} ad={x} width={170} onPress={() => navigation.push('Ad', { id: x.id, card: x })} />
               ))}

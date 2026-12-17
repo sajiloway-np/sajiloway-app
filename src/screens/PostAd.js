@@ -1,12 +1,12 @@
 import { useCategories } from '../data';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Image } from 'expo-image';
+import { LoadingImage as Image } from '../ui';
 import { get, post, currentSession } from '../api';
 import { useApp } from '../state';
 import { C } from '../theme';
 import { t } from '../i18n';
-import { Button, Glass, Icon, T } from '../ui';
+import { Button, Glass, Icon, Skel, T } from '../ui';
 import { MemberPage, Field, Options, Panel, PlaceOrCategory, photos, upload } from '../ui/Member';
 
 // Blur only the individual controls so the gap between them stays clear.
@@ -23,15 +23,27 @@ function PostingButton({ kind, ...props }) {
   );
 }
 
+function PostingSkeleton({ tiles = false }) {
+  return <View testID="posting-skeleton" accessibilityState={{ busy: true }} style={{ gap: 12 }}>
+    <Skel w="36%" h={14} />
+    <Skel h={48} r={15} />
+    {tiles && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+      {[0,1,2,3].map(k => <Skel key={k} w="48%" h={80} r={16} />)}
+    </View>}
+  </View>;
+}
+
 export default function PostAd({ navigation, route }) {
   const { me, token } = useApp();
+  const [categoryAttempt, retryCategories] = useState(0);
   const back = route.name !== 'tab_post';
   const id = route.params?.draft;
   if (!token || !me?.me) return <MemberPage title={t('Post an ad')} navigation={navigation} back={back}/>;
-  return <Editor key={me.me.id+':'+id} user={me.me} navigation={navigation} id={id} back={back}/>;
+  return <Editor key={[me.me.id,id,categoryAttempt].join(':')} user={me.me} navigation={navigation}
+    id={id} back={back} onRetryCategories={() => retryCategories(n => n+1)}/>;
 }
 
-function Editor({ user, navigation, id, back }) {
+function Editor({ user, navigation, id, back, onRetryCategories }) {
   const scroll = useRef(null);
   const contentRef = useRef(null);
   const targets = useRef({});
@@ -102,6 +114,7 @@ function Editor({ user, navigation, id, back }) {
     if (!form.category) return;
     get('/me/attrs', { cat: form.category }).then(r => {
       if (!live) return;
+      if (!Array.isArray(r?.a)) throw new Error(t('Something went wrong. Please try again.'));
       if (r.t?.length) set(old => r.t.includes(old.listing_type) ? old : { ...old, listing_type: r.t[0] });
       schemaSet(r);
     }).catch(e => { if (live) schemaSet({ error: e.message }); });
@@ -174,12 +187,21 @@ function Editor({ user, navigation, id, back }) {
     finally { locked.current = false; wait(''); }
   }
   const page = {navigation,back,scroll,title:id ? l('Edit ad','विज्ञापन सम्पादन') : t('Post an ad')};
-  if (!ready) return <MemberPage {...page}><Panel><T>{error || '…'}</T>{!!error && <Button title={l('Retry','पुनः प्रयास')} onPress={() => retry(n => n + 1)} />}</Panel></MemberPage>;
+  if (!ready) return <MemberPage {...page}>
+    <Panel>
+      {error ? <>
+        <T color={C.red} accessibilityRole="alert">{error}</T>
+        <Button title={l('Retry','पुनः प्रयास')} onPress={() => { fail(''); retry(n => n + 1); }} />
+      </> : <PostingSkeleton />}
+    </Panel>
+  </MemberPage>;
   if (done) return <MemberPage {...page}><Panel title={done.row?.t || form.title}>
     <T>{done.msg}</T>
     <Button title={t('My ads')} onPress={() => navigation.push('Account', { section:'ads' })} />
     {!id && <Button kind="g" title={l('Post another ad','अर्को विज्ञापन राख्नुहोस्')} onPress={() => { set(empty); pictures([]); details({}); finish(null); schemaSet(null); accept(false); go(0); }} />}
   </Panel></MemberPage>;
+  const loadingSchema = !!form.category && !schema;
+  const needsCategories = step === 0 && !form.category && !categories.list?.length;
   const steps = (
     <View testID="posting-steps" style={{flexDirection:'row',flex:1}}>
       {labels.map((label,i)=><Pressable key={i} disabled={i>=step || !!busy} accessibilityRole="button"
@@ -206,7 +228,7 @@ function Editor({ user, navigation, id, back }) {
           <PostingButton kind="g" disabled={!!busy} title={l('Previous','अघिल्लो')} onPress={() => go(step-1)} />
         ) : <View />}
         {step < 4 ? (
-          <PostingButton kind="dk" title={l('Next','अर्को')} disabled={!!busy || (!!form.category && !schema)} onPress={advance} />
+          <PostingButton kind="dk" title={l('Next','अर्को')} disabled={!!busy || needsCategories || loadingSchema || !!schema?.error} onPress={advance} />
         ) : (
           <PostingButton kind="y" title={l('Submit for review','समीक्षाका लागि पठाउनुहोस्')}
             busy={busy==='submit'} disabled={!!busy || !schema || !!schema.error} onPress={() => save(false)} />
@@ -217,7 +239,11 @@ function Editor({ user, navigation, id, back }) {
   return <MemberPage {...page} steps={steps} controls={controls}>
     <View ref={contentRef} collapsable={false} pointerEvents={busy ? 'none' : 'auto'} style={{gap:14}}>
     {step===0 && <Panel title={l('Pick a category','वर्ग छान्नुहोस्')}>
-      {target('category',<PlaceOrCategory required category value={form.category} onChange={selectCategory}/>)}
+      {!categories.list ? <PostingSkeleton tiles={!form.category} /> : needsCategories ? <>
+        <T color={C.red} accessibilityRole="alert">{l('Could not load categories.','वर्गहरू लोड गर्न सकिएन।')}</T>
+        <Button title={l('Retry','पुनः प्रयास')} onPress={onRetryCategories} />
+      </> : target('category',<PlaceOrCategory required category value={form.category} onChange={selectCategory}/>)}
+      {!!categories.list?.length && loadingSchema && <PostingSkeleton />}
       {!form.category && <>
       {!!parent && <Button kind="g" small title={t('All categories')} onPress={()=>setParent(0)}/>}
       <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>
@@ -230,7 +256,7 @@ function Editor({ user, navigation, id, back }) {
         </Pressable>)}
       </View>
       </>}
-      {memberOptions?.social && <>{field('social_url',l('Social post link (optional)','सामाजिक सञ्जालको लिंक (ऐच्छिक)'),{autoCapitalize:'none'})}</>}
+      {!needsCategories && memberOptions?.social && <>{field('social_url',l('Social post link (optional)','सामाजिक सञ्जालको लिंक (ऐच्छिक)'),{autoCapitalize:'none'})}</>}
     </Panel>}
     {step===1 && <Panel title={l('Ad details','विज्ञापनको विवरण')}>
       <Options label={l('Ad type','विज्ञापन प्रकार')} items={schema?.t?.length ? Object.fromEntries(schema.t.map(k => [k, types[k] || k])) : types} value={form.listing_type} onChange={change('listing_type')} />
@@ -305,7 +331,11 @@ function Editor({ user, navigation, id, back }) {
       </>}
       </Panel>
     </>}
-    {!!schema?.error && <Button kind="g" title={l('Retry loading details','विवरण फेरि लोड गर्नुहोस्')} onPress={() => retrySchema(n => n + 1)} />}
+    {step > 0 && loadingSchema && <PostingSkeleton />}
+    {!!schema?.error && <Panel>
+      <T color={C.red} accessibilityRole="alert">{schema.error}</T>
+      <Button kind="g" title={l('Retry loading details','विवरण फेरि लोड गर्नुहोस्')} onPress={() => { fail(''); retrySchema(n => n + 1); }} />
+    </Panel>}
     {step>0 && <Button kind="g" title={l('Save draft','मस्यौदा सुरक्षित गर्नुहोस्')} busy={busy==='draft'} disabled={!!busy || !schema || !!schema.error} onPress={()=>save(true)} />}
     </View>
   </MemberPage>;

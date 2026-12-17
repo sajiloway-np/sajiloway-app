@@ -7,7 +7,7 @@ import { post } from '../api';
 import { t } from '../i18n';
 import { useApp } from '../state';
 import { useCategories } from '../data';
-import { Button, Chip, Input, T, useBottomGap } from './index';
+import { Button, Chip, Input, Skel, T, useBottomGap } from './index';
 import TopBar, { TopBtn, TopPill, useTopGap } from './TopBar';
 import TreePicker from './TreePicker';
 
@@ -21,7 +21,7 @@ export function MemberPage({ navigation, title, back = true, children, scroll, s
   const top = useTopGap(10);
   const bottom = useBottomGap(24);
   const inset = useSafeAreaInsets();
-  const { token, lang, refreshMe } = useApp();
+  const { token, lang } = useApp();
   // Keep the form scrollable underneath both overlays. Measure the actual
   // heights so larger text, translations and errors never cover the last field.
   const [stepHeight, setStepHeight] = useState(74);
@@ -34,10 +34,7 @@ export function MemberPage({ navigation, title, back = true, children, scroll, s
     <ScrollView ref={scroll} keyboardShouldPersistTaps="handled"
       testID={steps ? 'posting-scroll' : undefined}
       contentContainerStyle={[layout.column, { paddingTop, paddingBottom, gap: 16 }]}>
-      {token ? children || <Panel>
-        <T>{lang === 'ne' ? 'खाता लोड हुँदैछ…' : 'Loading account…'}</T>
-        <Button kind="g" title={lang === 'ne' ? 'पुनः प्रयास' : 'Retry'} onPress={() => refreshMe(true)} />
-      </Panel> : <Panel>
+      {token ? children || <AccountPlaceholder /> : <Panel>
         <T size={24} w="b">{title}</T>
         <T color={C.g}>{lang === 'ne' ? 'आफ्नो सजिलोवे खाताबाट जारी राख्नुहोस्।' : 'Continue with your SajiloWay account.'}</T>
         <Button title={t('Log in')} onPress={() => navigation.push('Login', { mode: 'in' })} />
@@ -67,6 +64,28 @@ export function Panel({ title, children }) {
   return <View style={{ padding: 18, gap: 13, backgroundColor: C.card, borderRadius: 22, borderWidth: 1, borderColor: C.line }}>
     {title && <T size={18} w="b">{title}</T>}
     {children}
+  </View>;
+}
+
+export function AccountPlaceholder({ compact = false }) {
+  const { lang, meError, refreshMe } = useApp();
+  if (meError) return <Panel>
+    <T color={C.red} accessibilityRole="alert">{meError}</T>
+    <Button kind="g" title={lang === 'ne' ? 'पुनः प्रयास' : 'Retry'} onPress={() => refreshMe(true)} />
+  </Panel>;
+  return <View testID="account-skeleton" accessibilityState={{busy:true}} style={{gap:16}}>
+    <Panel>
+      <View style={{flexDirection:'row',alignItems:'center',gap:14}}>
+        <Skel w={62} h={62} r={31}/>
+        <View style={{flex:1,gap:10}}><Skel w="52%" h={20}/><Skel w="80%" h={13}/></View>
+      </View>
+      <View style={{flexDirection:'row',gap:8}}>
+        {[0,1,2].map(k=><Skel key={k} w={0} h={58} r={16} style={{flex:1}}/>)}
+      </View>
+    </Panel>
+    {!compact && <Panel>{[60,72,46,55].map(w=><View key={w} style={{gap:8}}>
+      <Skel w={w+'%'} h={14}/><Skel h={44} r={16}/>
+    </View>)}</Panel>}
   </View>;
 }
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, View } from 'react-native';
-import { Image } from 'expo-image';
+import { LoadingImage as Image } from './index';
 import { getLang } from '../i18n';
 
 const clamp = (v, max) => Math.max(-max, Math.min(max, v));

@@ -5,7 +5,7 @@ import { C } from '../theme';
 import { getLang, t } from '../i18n';
 import { useCategories } from '../data';
 import { goTab } from '../nav';
-import { IconButton, Loading, T } from '../ui';
+import { Skel, T } from '../ui';
 import { Tile } from '../ui/CategoryTiles';
 import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
 
@@ -24,7 +24,17 @@ export default function Categories({ navigation }) {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       {!cats.list ? (
-        <Loading />
+        <View style={{ paddingTop: top, gap: 14, width: W, alignSelf: 'center' }}>
+          {[0, 1, 2].map(k => (
+            <View key={k} style={{ gap: 10 }}>
+              <Skel h={130} r={24} />
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Skel w="30%" h={34} r={17} />
+                <Skel w="40%" h={34} r={17} />
+              </View>
+            </View>
+          ))}
+        </View>
       ) : (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: top, paddingHorizontal: 18, gap: 14, paddingBottom: 60, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
           {tops.map((c, i) => {

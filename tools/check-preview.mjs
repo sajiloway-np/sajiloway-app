@@ -174,6 +174,10 @@ const mockApi = async r => {
       { title:'Test slide two', link:'/advertise/', style:'dark' }
     ]}}}
   };
+  if (path==='me/ads' && req.method()==='GET' && url.searchParams.has('status')) {
+    const status=url.searchParams.get('status');
+    if(status) rows[path].rows=rows[path].rows.filter(row=>row.status===status);
+  }
   if (path==='me/app-options' && fullMember) rows[path]={
     type:'account',me:fixture.me,urls:{},opts:{types:[['sale','For sale']],cond:[],units:[],ptypes:[['fixed','Fixed']]},cats:[{id:33,n:'Test category',c:[]}],
     locs:[],hints:{},photos:20,feature:[],helpTopics:[],i18n:{overview:'Overview',myAds:'My ads',saved:'Saved',profile:'Profile',postAd:'Post an ad',pickCat:'Pick a category',step1:'Category',step2:'Details',step3:'Price',step4:'Photos',step5:'Review',error:'Error'}
@@ -192,7 +196,8 @@ await member.addInitScript(data => {
   if(window.top!==window) return;
   localStorage.setItem('sw_onboarded','true');
   localStorage.setItem('sws_token','mock-only');
-  localStorage.setItem('sw_me',JSON.stringify(data));
+  if(location.search==='?cold-account') localStorage.removeItem('sw_me');
+  else localStorage.setItem('sw_me',JSON.stringify(data));
   localStorage.setItem('sw_lang','"en"');
 }, fixture);
 async function drag(client,x,y,dx,dy) {
@@ -481,6 +486,99 @@ try {
     note('SWIPE touch '+label+' passed');
   }
 } catch(e){note('SWIPE touch CHECK '+String(e).slice(0,260));await capture('touch-swipe-error');}
+// Gate a mock read until the placeholder is visible, independent of network timing.
+async function checkLoading(path, start, skeleton, ready, snapshot) {
+  let resume;
+  const release=new Promise(resolve=>{resume=resolve;});
+  const match=url=>url.pathname==='/wp-json/umc/v1/'+path;
+  const pause=async route=>{
+    if(route.request().method()==='GET') await release;
+    return mockApi(route);
+  };
+  await member.route(match,pause);
+  try {
+    await Promise.all([
+      member.waitForRequest(req=>req.method()==='GET' && match(new URL(req.url())),{timeout:3000}),
+      start()
+    ]);
+    await skeleton.waitFor({state:'visible',timeout:2200});
+    if(snapshot) await capture(snapshot);
+  } finally {
+    resume();
+    await member.unroute(match,pause);
+  }
+  await ready.waitFor();
+  await skeleton.waitFor({state:'hidden'});
+}
+try {
+  await member.reload();
+  await tab('Settings');
+  const skeleton=topPage(member).getByTestId('account-skeleton').first();
+  const liveAd=topPage(member).getByText('Live test',{exact:true});
+  await checkLoading('me/ads',()=>member.getByText('My ads',{exact:true}).last().click(),
+    skeleton,liveAd,'my-ads-loading');
+  note('MY ADS initial skeleton passed');
+  const strip=member.getByTestId('ad-status-scroll');
+  const chips=strip.getByRole('button');
+  const ys=await chips.evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().y));
+  if(ys.length!==7 || Math.max(...ys)-Math.min(...ys)>1) throw Error('Status buttons not in one row '+JSON.stringify(ys));
+  const rect=await strip.boundingBox();
+  const touch=await sandbox.newCDPSession(member);
+  const slide=async dir=>{
+    await drag(touch,rect.x+rect.width*(dir<0?0.84:0.16),rect.y+rect.height/2,dir*rect.width*0.68,1);
+    await member.waitForTimeout(250);
+    const card=await topPage(member).boundingBox({timeout:650});
+    if(!card || Math.abs(card.x)>2) throw Error('Status swipe interfered with page navigation');
+    return strip.evaluate(el=>el.scrollLeft);
+  };
+  const left=await slide(-1);
+  const right=await slide(1);
+  if(left<30 || right>=left-20) throw Error('Status scroll did not move both ways '+JSON.stringify({left,right}));
+  note('MY ADS single row and horizontal scroll passed');
+  await checkLoading('me/ads',()=>strip.getByText('Live',{exact:true}).click(),skeleton,liveAd);
+  if(await topPage(member).getByText('Expired test',{exact:true}).count()) throw Error('Wrong filtered ad list');
+  note('MY ADS filtered skeleton passed');
+} catch(e) {note('MY ADS CHECK '+String(e).slice(0,260));await capture('status-error');}
+try {
+  await checkLoading('me',async()=>{
+    await member.goto('http://localhost:8000/sajiloway-app/?cold-account');
+    await tab('Post');
+  },member.getByTestId('account-skeleton').last(),member.getByTestId('posting-steps'),'cold-account-loading');
+  note('ACCOUNT cold start skeleton passed');
+} catch(e) {note('COLD ACCOUNT CHECK '+String(e).slice(0,260));await capture('cold-account-error');}
+// The Settings counters use all ads (including pending), saved IDs and unread
+// messages. Change the mock website data while the same card stays on screen.
+try {
+  let counts={all:5,publish:2,pending:3,unread:4};
+  let saved=[71,72,73];
+  let badgeReads=0;
+  await member.route(url=>/^\/wp-json\/umc\/v1\/me(?:\/(?:saved|badges))?$/.test(url.pathname),r=>{
+    const path=new URL(r.request().url()).pathname;
+    if(path.endsWith('/saved')) return r.fulfill({json:{ids:saved,cards:saved.map(id=>({id,t:'Saved '+id}))}});
+    if(path.endsWith('/badges')) {
+      badgeReads++;
+      const {unread,...ads}=counts;
+      return r.fulfill({json:{unread,ads,comments:0}});
+    }
+    return r.fulfill({json:{...fixture,counts}});
+  });
+  const expectCounts=(ads,saved,unread,timeout)=>member.waitForFunction(expected=>
+    Object.entries(expected).every(([key,value])=>{
+      const counter=document.querySelector('[data-testid="account-count-'+key+'"]');
+      return counter?.getClientRects().length && counter.textContent.trim()===String(value);
+    }),{ads,saved,unread},{timeout});
+  await member.goto('http://localhost:8000/sajiloway-app/?settings-counts');
+  await tab('Settings');
+  await expectCounts(5,3,4,3500);
+  note('SETTINGS all ads, saved and unread counters passed');
+  const before=badgeReads;
+  counts={all:7,publish:2,pending:5,unread:0};
+  saved=[72];
+  await expectCounts(7,1,0,8500);
+  if(badgeReads<=before) throw Error('No badge refresh while Settings was open');
+  note('SETTINGS live counters passed');
+  await capture('settings-counts');
+} catch(e) {note('SETTINGS COUNTERS CHECK '+String(e).slice(0,260));await capture('settings-counts-error');}
 await sandbox.close();
 
 // A normal desktop pointer must work without touch emulation.

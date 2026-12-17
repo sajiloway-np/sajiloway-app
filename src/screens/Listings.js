@@ -11,7 +11,7 @@ import { goTab } from '../nav';
 import { useCategories } from '../data';
 import { follow, openWeb } from '../links';
 import { locate } from '../device';
-import { AdCard, BannerCard, Button, CardSkel, Chip, Empty, Icon, IconButton, Input, StackBack, T, toast, useBottomGap } from '../ui';
+import { AdCard, BannerCard, Button, CardSkel, Chip, Empty, Icon, IconButton, Input, Skel, StackBack, T, toast, useBottomGap } from '../ui';
 import Sheet from '../ui/Sheet';
 import TreePicker from '../ui/TreePicker';
 import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
@@ -54,7 +54,7 @@ export default function Listings({ navigation, route }) {
   const [look, setLook] = useState('grid');
   const [res, setRes] = useState(null);
   const [page, setPage] = useState(1);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
   const [more, setMore] = useState(false);
   const [err, setErr] = useState('');
   const [sheet, setSheet] = useState('');
@@ -91,6 +91,7 @@ export default function Listings({ navigation, route }) {
       const old = pg === 1 ? await remembered('/listings', params) : null;
       if (id !== reqId.current) return;
       if (old) {
+        setBusy(false);
         setRes(old.data);
         setPage(1);
       } else pg === 1 ? setBusy(true) : setMore(true);
@@ -219,12 +220,12 @@ export default function Listings({ navigation, route }) {
       {/* ads available / page */}
       <View style={[s.stats, { backgroundColor: C.card, borderColor: C.line }, shadow()]}>
         <View style={s.stat}>
-          <T w="b" size={18}>{res ? String(total) : '–'}</T>
+          {busy ? <Skel w={48} h={18} /> : <T w="b" size={18}>{res ? String(total) : '–'}</T>}
           <T size={11.5} color={C.g}>{t('ads available')}</T>
         </View>
         <View style={{ width: 1, backgroundColor: C.line }} />
         <View style={s.stat}>
-          <T w="b" size={18}>{t('Page %1$s of %2$s', Math.min(page, pages), pages)}</T>
+          {busy ? <Skel w="65%" h={18} /> : <T w="b" size={18}>{t('Page %1$s of %2$s', Math.min(page, pages), pages)}</T>}
           <T size={11.5} color={C.g}>{t('current page')}</T>
         </View>
       </View>
@@ -314,7 +315,7 @@ export default function Listings({ navigation, route }) {
         <TopPill style={{ paddingLeft: 16, paddingVertical: 4 }}>
           <View style={{ flexShrink: 1 }}>
             <T w="b" size={17} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.4 }}>{t('All listings')}</T>
-            <T size={11.5} color={C.g} lines={1}>{res ? t('%s ads available', String(total)) : t('Loading…')}</T>
+            {busy ? <Skel w={82} h={12} /> : res ? <T size={11.5} color={C.g} lines={1}>{t('%s ads available', String(total))}</T> : null}
           </View>
         </TopPill>
         <View style={{ flex: 1 }} />

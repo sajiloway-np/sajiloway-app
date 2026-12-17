@@ -1,11 +1,11 @@
 // "How SajiloWay works": the website's tutorial video, played inside the app in a pop-up.
 // video: { url, embed, ratio } from the website (SajiloWay → Settings → Pages & display → "Play tutorial").
-import React from 'react';
+import React, { useState } from 'react';
 import { Platform, View, useWindowDimensions } from 'react-native';
 import { C } from '../theme';
 import { t } from '../i18n';
 import { openWeb } from '../links';
-import { Button, Icon, T } from './index';
+import { Button, Icon, Skel, T } from './index';
 import Sheet from './Sheet';
 
 function ratioOf(r) {
@@ -15,6 +15,7 @@ function ratioOf(r) {
 
 export default function VideoSheet({ open, video, onClose }) {
   const { width, height } = useWindowDimensions();
+  const [loaded, setLoaded] = useState(null);
   if (!video) return null;
   const ratio = ratioOf(video.ratio);
   const w = Math.min(width, 640) - 40;
@@ -26,7 +27,7 @@ export default function VideoSheet({ open, video, onClose }) {
         {open && Platform.OS === 'web' ? (
           // The video player itself, inside the pop-up.
           React.createElement('iframe', {
-            src,
+            src, onLoad: () => setLoaded(src), onError: () => setLoaded(src),
             title: t('How SajiloWay works'),
             allow: 'autoplay; fullscreen; picture-in-picture; encrypted-media',
             allowFullScreen: true,
@@ -41,6 +42,7 @@ export default function VideoSheet({ open, video, onClose }) {
             <Button kind="w" small full={false} title={t('Play video')} onPress={() => openWeb(src)} />
           </View>
         )}
+        {open && Platform.OS==='web' && loaded!==src && <Skel h="100%" r={0} style={{position:'absolute',top:0,left:0}} />}
       </View>
       <T size={13.5} color={C.g} style={{ marginTop: 12 }}>{t('Watch a short video on buying and selling.')}</T>
     </Sheet>

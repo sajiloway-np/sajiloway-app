@@ -6,13 +6,25 @@ import { applyScheme } from './theme';
 import * as Localization from 'expo-localization';
 import Constants from 'expo-constants';
 import * as store from './storage';
-import { setLang } from './i18n';
+import { setLang, t } from './i18n';
 import { setAuth, get, post } from './api';
 import { pushToken, notifState } from './device';
 import { APP_VERSION } from './config';
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
+
+// Poll only while the user is looking at the totals, and pause in background.
+export function useAccountBadges(active) {
+  const { token, refreshBadges } = useApp();
+  useEffect(() => {
+    if (!active || !token) return;
+    const timer = setInterval(() => {
+      if (AppState.currentState !== 'background' && !(typeof document !== 'undefined' && document.hidden)) refreshBadges();
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [active, token, refreshBadges]);
+}
 
 export const TYPES = ['chat', 'my_ads', 'comments', 'saved', 'near', 'news'];
 // The app's menu bar (new design): Home · All listings · Post · Saved · Settings.
@@ -36,6 +48,11 @@ export function AppProvider({ children }) {
   const [lang, setLangState] = useState('en');
   const [token, setToken] = useState('');
   const [me, setMe] = useState(null);
+  const [meError, setMeError] = useState('');
+  const meLoading = !!token && !me?.me && !meError;
+  const badgeVersion = useRef(0);
+  const badgeRead = useRef(null);
+  const pendingCounts = useRef({});
   const [config, setConfig] = useState(null);
   const [onboarded, setOnboarded] = useState(true);
   const [saved, setSaved] = useState([]); // ad ids
@@ -69,6 +86,8 @@ export function AppProvider({ children }) {
   const signOutLocal = useCallback(async () => {
     session.current = '';
     pending.current = null;
+    badgeRead.current = null;
+    setMeError('');
     setAuth({ token: '' });
     setOptions(null);
     setToken('');
@@ -148,17 +167,51 @@ export function AppProvider({ children }) {
     if (!token || session.current !== token) return Promise.resolve(null);
     if (updated) setMe(old => ({ ...old, me: updated }));
     if (!force && pending.current) return pending.current;
+    setMeError('');
+    ++badgeVersion.current;
+    pendingCounts.current = {};
     const task = get('/me').then(m => {
-      if (session.current !== token || pending.current !== task || !m?.me) return null;
-      setMe(m);
-      store.set('me', m);
-      return m;
-    }).catch(() => null).finally(() => {
+      if (session.current !== token || pending.current !== task) return null;
+      if (!m?.me) throw new Error(t('Something went wrong. Please try again.'));
+      // While /me was in flight a newer ad list or chat may have arrived.
+      const fresh = { ...m, counts: { ...m.counts, ...pendingCounts.current } };
+      setMe(fresh);
+      store.set('me', fresh);
+      return fresh;
+    }).catch(error => {
+      if (session.current === token && pending.current === task) setMeError(error.message || t('Something went wrong. Please try again.'));
+      return null;
+    }).finally(() => {
       if (pending.current === task) pending.current = null;
     });
     pending.current = task;
     return task;
   }, [token]);
+
+  const updateCounts = useCallback(patch => {
+    if (!token || session.current !== token) return;
+    ++badgeVersion.current;
+    if (pending.current) Object.assign(pendingCounts.current, patch);
+    setMe(prev => {
+      if (!prev?.me || Object.keys(patch).every(k => prev.counts?.[k] === patch[k])) return prev;
+      return { ...prev, counts: { ...prev.counts, ...patch } };
+    });
+  }, [token]);
+
+  const refreshBadges = useCallback(async () => {
+    if (!token || session.current !== token || pending.current || badgeRead.current) return;
+    const revision = badgeVersion.current;
+    const request = get('/me/badges');
+    badgeRead.current = request;
+    try {
+      const result = await request;
+      if (revision !== badgeVersion.current || session.current !== token || !result?.ads) return;
+      const patch = { ...result.ads };
+      if (Number.isInteger(result.unread)) patch.unread = result.unread;
+      updateCounts(patch);
+    } catch { /* Preserve the last good totals until the next check. */ }
+    finally { if (badgeRead.current === request) badgeRead.current = null; }
+  }, [token, updateCounts]);
 
   useEffect(() => {
     if (!ready || !token) return;
@@ -176,6 +229,8 @@ export function AppProvider({ children }) {
     mergeGuest.current = true;
     session.current = tok;
     pending.current = null;
+    badgeRead.current = null;
+    setMeError('');
     setAuth({ token: tok });
     setToken(tok);
     setMe(m || null);
@@ -245,7 +300,7 @@ export function AppProvider({ children }) {
   }, [ready, token, lang, syncSaved]);
   // The companion plugin exposes a small read-only response for visible sessions.
   useEffect(()=>{
-    if (!token || memberOptions === false) return;
+    if (!token) return;
     let stopped=false, busy=false;
     const timer=setInterval(async()=>{
       if (busy || reading.current || AppState.currentState==='background' || (typeof document!=='undefined' && document.hidden)) return;
@@ -257,7 +312,7 @@ export function AppProvider({ children }) {
       finally { busy=false; }
     },5000);
     return ()=>{ stopped=true;clearInterval(timer); };
-  },[token,memberOptions,syncSaved]);
+  },[token,syncSaved]);
   const isSaved = useCallback(id => saved.includes(+id), [saved]);
   const toggleSaved = useCallback(async id => {
     id = +id;
@@ -337,7 +392,23 @@ export function AppProvider({ children }) {
     return list;
   }, [config, lang]);
 
+  // Saved IDs can outlive unpublished listings. Count only cards the Saved
+  // screen can show, including removals while their request is in flight.
+  const savedCount = useMemo(() => {
+    if (!token) return saved.length;
+    if (!savedCards) return savedError ? '—' : null;
+    const selected = new Set(saved);
+    return savedCards.filter(c => selected.has(+c.id)).length;
+  }, [saved, savedCards, savedError, token]);
+  const counts = me?.counts;
+  const totals = {
+    ads: counts?.all ?? ['publish','pending','draft','umc_rejected','umc_expired','umc_archived']
+      .reduce((sum,key) => sum + Number(counts?.[key] || 0), 0),
+    saved: savedCount,
+    unread: counts?.unread ?? 0,
+  };
   const value = {
+    totals, updateCounts, refreshBadges, meLoading, meError,
     ready, lang, changeLang, haptics, changeHaptics, scheme, themeMode, setThemeMode, token, me, refreshMe, signedIn, signOut, config, loadConfig, tabs,
     onboarded, finishOnboarding, saved, memberOptions, savedCards, savedError, syncSaved, adsVersion, adsChanged, isSaved, toggleSaved, place, savePlace, notif, setNotifPrefs, register,
     deviceId: () => ids.current.device,
