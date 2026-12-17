@@ -2,6 +2,9 @@
 // Screens, the floating menu bar, pop-ups, light / dark / auto look, notification taps and re-asking.
 import React, { useEffect, useState } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import PostAd from './src/screens/PostAd';
+import Account from './src/screens/Account';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,7 +15,7 @@ import { AppProvider, useApp } from './src/state';
 import { C, shadow } from './src/theme';
 import { t } from './src/i18n';
 import { post } from './src/api';
-import { follow } from './src/links';
+import { follow, setPageLinks } from './src/links';
 import { navRef, nav, setTabKeys } from './src/nav';
 import { Navigator } from './src/navigator';
 import { locationState, notifState, locate, askNotifications } from './src/device';
@@ -38,13 +41,13 @@ const SCREENS = {
   home: [Home],
   listings: [Listings],
   search: [Listings],
-  post: [WebTab, { page: 'post' }],
+  post: [PostAd],
   saved: [Saved],
   settings: [Settings],
   account: [Settings],
-  chat: [WebTab, { page: 'chat' }],
+  chat: [Account, { section: 'chat' }],
   map: [WebTab, { page: 'map' }],
-  myads: [WebTab, { page: 'myads' }],
+  myads: [Account, { section: 'ads' }],
 };
 
 // Pages that open on top. modal = pop-up that slides up (closed with ✕ or a swipe down).
@@ -57,13 +60,25 @@ const PAGES = {
   WebPage: { component: WebPage }, // a website page inside the app
   About: { component: About },
   Info: { component: Info },
+  Account: { component: Account },
+  PostAd: { component: PostAd },
 };
 Object.keys(SCREENS).forEach((k) => {
   PAGES['S_' + k] = { component: SCREENS[k][0], params: Object.assign({ stacked: 1 }, SCREENS[k][1]) };
 });
 
 /** The floating menu: two dark pills with the round yellow "+" between them, over a soft fade. */
-function TabBar({ tabs, active, onPress }) {
+function TabBar({ tabs, active, onPress: select }) {
+  const { haptics, refreshMe } = useApp();
+  const onPress = key => {
+    if (haptics) {
+      if (Platform.OS === 'web') {
+        if (typeof navigator !== 'undefined') navigator.vibrate?.(12);
+      } else Haptics.selectionAsync().catch(() => {});
+    }
+    select(key);
+    if (key === 'settings' || key === 'post') refreshMe();
+  };
   const insets = useSafeAreaInsets();
   const mid = tabs.findIndex((x) => x.key === 'post');
   const leftTabs = mid > -1 ? tabs.slice(0, mid) : tabs.slice(0, Math.ceil(tabs.length / 2));
@@ -89,7 +104,7 @@ function TabBar({ tabs, active, onPress }) {
 function TabItem({ tab, on, onPress }) {
   const a = React.useRef(new Animated.Value(on ? 1 : 0)).current;
   useEffect(() => {
-    Animated.spring(a, { toValue: on ? 1 : 0, useNativeDriver: Platform.OS !== 'web', speed: 16, bounciness: 9 }).start();
+    Animated.timing(a, { toValue: on ? 1 : 0, useNativeDriver: Platform.OS !== 'web', duration: 85 }).start();
   }, [on, a]);
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [s.item, pressed && { opacity: 0.7 }]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.label} hitSlop={4}>
@@ -103,7 +118,8 @@ function TabItem({ tab, on, onPress }) {
 }
 
 function Main() {
-  const { tabs } = useApp();
+  const { tabs, config } = useApp();
+  setPageLinks(config?.pages);
   const insets = useSafeAreaInsets();
   setTabKeys(tabs.map((x) => x.key));
   const list = React.useMemo(
@@ -192,9 +208,8 @@ function Root() {
   const app = useApp();
   useNotificationTaps(app.ready && app.onboarded);
   if (!app.ready) return <Loading />;
-  // key: switching light / dark redraws every screen with the new colours (the open tab is kept).
   return (
-    <View key={app.scheme} style={{ flex: 1, backgroundColor: C.bg }}>
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
       <StatusBar style={app.scheme === 'dark' ? 'light' : 'dark'} />
       {app.onboarded ? (
         <>

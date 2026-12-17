@@ -11,7 +11,7 @@ import { useData, fetchShared } from '../cache';
 import { useApp } from '../state';
 import { goTab } from '../nav';
 import { useNavigation, SceneBody } from '../navigator';
-import { follow, openWeb } from '../links';
+import { follow } from '../links';
 import { locate } from '../device';
 import { useCategories } from '../data';
 import { AdCard, AdPhoto, BannerCard, Button, Chip, Glass, GoArrow, Icon, IconButton, LOGO, Section, Skel, T, toast, useBottomGap } from '../ui';
@@ -31,7 +31,7 @@ export function Announcement() {
   if (!a || !a.text) return null;
   const pal = { yellow: [C.y, '#141414'], dark: [C.dk, '#fff'], red: [C.red, '#fff'], green: [C.green, '#fff'], blue: [C.blue, '#fff'], light: [C.card, C.k] }[a.color] || [C.y, '#141414'];
   return (
-    <Pressable onPress={a.link ? () => follow(nav, a.link, a.app) : undefined} style={[s0.ann, { backgroundColor: pal[0] }]} accessibilityRole={a.link ? 'link' : 'text'}>
+    <Pressable onPress={(a.link || a.app) ? () => follow(nav, a.link, a.app) : undefined} style={[s0.ann, { backgroundColor: pal[0] }]} accessibilityRole={a.link ? 'link' : 'text'}>
       {({ pressed }) => (
         <>
       <T w="s" size={13.5} color={pal[1]} center style={{ flex: 1 }}>{a.text}</T>
@@ -48,25 +48,35 @@ export function Slides({ placement, width }) {
   const items = (placement && placement.items) || [];
   const [i, setI] = useState(0);
   const ref = useRef(null);
-  const touching = useRef(false);
-  const inner = width - 36 - 16;
+  const pressed = useRef(false);
+  const last = useRef(0);
+  const index = useRef(0);
+  const inner = width - 52;
+  const step = inner + 8;
+  const count = items.length;
+  const move = (k, animated = true) => {
+    if (!count) return;
+    index.current = Math.max(0, Math.min(count - 1, k));
+    setI(index.current);
+    ref.current?.scrollTo({ x: index.current * step, animated });
+    last.current = Date.now();
+  };
   useEffect(() => {
-    if (items.length < 2) return;
-    const ms = Math.max(3, (placement && placement.interval) || 7) * 1000;
+    if (count < 2) return;
+    move(index.current, false);
+    const ms = Math.max(3, Number(placement.interval) || 7) * 1000;
     const id = setInterval(() => {
-      if (touching.current) return;
-      setI((x) => {
-        const n = (x + 1) % items.length;
-        try {
-          ref.current && ref.current.scrollTo({ x: n * (inner + 8), animated: true });
-        } catch (e) {
-          // Not needed: carry on quietly.
-        }
-        return n;
-      });
-    }, ms);
+      if (pressed.current || Date.now() - last.current < ms) return;
+      move((index.current + 1) % count);
+    }, 400);
     return () => clearInterval(id);
-  }, [items.length, inner, placement]);
+  }, [count, step, placement?.interval]);
+  const sync = e => {
+    last.current = Date.now();
+    const next = Math.max(0, Math.min(count - 1, Math.round(e.nativeEvent.contentOffset.x / step)));
+    if (next !== index.current) { index.current = next; setI(next); }
+  };
+  const release = () => { pressed.current = false; last.current = Date.now(); };
   if (!items.length) return null;
   return (
     <View style={[s0.banWrap, { backgroundColor: C.card }, shadow()]}>
@@ -77,19 +87,24 @@ export function Slides({ placement, width }) {
         snapToInterval={inner + 8}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ gap: 8 }}
-        onScrollBeginDrag={() => (touching.current = true)}
-        onScrollEndDrag={() => (touching.current = false)}
-        onMomentumScrollEnd={(e) => setI(Math.round(e.nativeEvent.contentOffset.x / (inner + 8)))}
-        style={{ borderRadius: 20 }}
+        onTouchStart={() => { pressed.current = true; }}
+        onTouchEnd={release}
+        onTouchCancel={release}
+        onScrollBeginDrag={() => { pressed.current = true; }}
+        onScrollEndDrag={release}
+        onMomentumScrollEnd={sync}
+        scrollEventThrottle={16}
+        onScroll={sync}
+        style={[{ borderRadius: 20 }, Platform.OS === 'web' && { scrollSnapType: 'x mandatory', overscrollBehaviorX: 'contain' }]}
       >
         {items.map((it, k) => (
-          <BannerCard key={k} item={it} style={{ width: inner }} onPress={() => follow(nav, it.link, it.app)} />
+          <BannerCard key={k} item={it} style={[{ width: inner, flexShrink: 0 }, Platform.OS === 'web' && { scrollSnapAlign: 'start', scrollSnapStop: 'always' }]} onPress={() => follow(nav, it.link, it.app)} />
         ))}
       </ScrollView>
       {items.length > 1 ? (
         <View style={s0.bdots}>
           {items.map((_, k) => (
-            <View key={k} style={[s0.bdot, { backgroundColor: k === i ? C.k : C.line2 }, k === i && { width: 36 }]} />
+            <Pressable key={k} accessibilityRole="button" accessibilityLabel={String(k + 1) + ' / ' + count} accessibilityState={{ selected: k === i }} hitSlop={4} onPress={() => move(k)} style={[s0.bdot, { backgroundColor: k === i ? C.k : C.line2 }, k === i && { width: 36 }]} />
           ))}
         </View>
       ) : null}
@@ -199,7 +214,7 @@ export default function Home({ navigation }) {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    app.loadConfig(true);
+    app.loadConfig(true); app.refreshMe();
     await load();
     setRefreshing(false);
   };
@@ -225,7 +240,7 @@ export default function Home({ navigation }) {
   // "Promote your ad": the website's promote page when it sends one, otherwise My ads (where an ad is promoted).
   const promote = () => {
     const l = (config && config.pages && config.pages.promote) || (config && config.links && config.links.promote);
-    openWeb(l && l !== '#' ? l : '/account/#ads', t('Promote your ad'));
+    follow(navigation, l && l !== '#' ? l : '/advertise/');
   };
 
   const tops = (cats.list || []).filter((c) => !+c.parent);
@@ -335,7 +350,7 @@ export default function Home({ navigation }) {
                 <View style={{ flex: 1 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <T w="b" size={17} lines={1} style={{ flexShrink: 1 }}>{seller.name}</T>
-                    {seller.verified ? <Icon name="vbadge" size={18} color="#1d9bf0" /> : null}
+                    {seller.verified ? <Icon name="vbadge" size={18} color={C.y} /> : null}
                   </View>
                   {seller.since ? <T size={12.5} color={C.g} lines={1}>{t('Selling on SajiloWay since %s', seller.since)}</T> : null}
                 </View>
@@ -368,8 +383,8 @@ export default function Home({ navigation }) {
 
       <TopBar>
         <TopPill onPress={() => goTab('settings')} label={t('Settings')}>
-          <View style={[s0.av, { backgroundColor: mine ? '#141414' : C.y }]}>
-            {mine && mine.avatar ? <Image source={{ uri: mine.avatar }} style={{ width: 36, height: 36 }} /> : mine ? <T w="b" size={14} color="#fff">{mine.initials || (mine.name || '?').slice(0, 1).toUpperCase()}</T> : <Icon name="user" size={18} color="#141414" width={1.9} />}
+          <View style={[s0.profilePhoto, { backgroundColor: mine ? '#141414' : C.y }]}>
+            {mine && mine.avatar ? <Image source={{ uri: mine.avatar }} contentFit="cover" style={StyleSheet.absoluteFill} /> : mine ? <T w="b" size={14} color="#fff">{mine.initials || (mine.name || '?').slice(0, 1).toUpperCase()}</T> : <Icon name="user" size={16} color="#141414" width={1.9} />}
           </View>
           <View style={{ flexShrink: 1 }}>
             <T size={11.5} color={C.g} lines={1}>{t('Namaste')}</T>
@@ -395,7 +410,7 @@ const s0 = StyleSheet.create({
   search: { marginHorizontal: 18, marginTop: 16, height: 60, borderRadius: 999, borderWidth: 1, flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 6, gap: 10 },
   sbtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   live: { position: 'absolute', borderRadius: 32, overflow: 'hidden', backgroundColor: '#222' },
-  av: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  profilePhoto: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   liveTitle: { marginTop: 8, textShadowColor: 'rgba(0,0,0,.45)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 8 },
   video: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18, borderRadius: 26, backgroundColor: '#141414', overflow: 'hidden' },
   videoRing: { position: 'absolute', right: -40, top: -50, width: 170, height: 170, borderRadius: 85, borderWidth: 26, borderColor: 'rgba(255,221,0,.12)' },

@@ -12,8 +12,9 @@ import { get, post } from '../api';
 import { useData, fetchShared, remembered } from '../cache';
 import { useApp } from '../state';
 import { goTab } from '../nav';
-import { follow, openWeb } from '../links';
+import { follow } from '../links';
 import { AdCard, AdPhoto, BannerCard, Button, CloseX, Empty, Glass, Icon, IconButton, Input, Skel, T, toast } from '../ui';
+import ZoomPhotos from '../ui/ZoomPhotos';
 import Sheet from '../ui/Sheet';
 import { useSheet, useSheetScroll } from '../navigator';
 
@@ -149,8 +150,7 @@ export default function Ad({ navigation, route }) {
   };
 
   const chat = () => {
-    toast(t('Chat with sellers arrives in the next update. For now it opens on the website.'));
-    setTimeout(() => openWeb(ad.url), 700);
+    navigation.push('Account', { section: 'chat', listing: ad.id, title: ad.title });
   };
 
   const share = () => ad && Share.share({ message: ad.title + '\n' + ad.url, url: ad.url, title: ad.title }).catch(() => {});
@@ -271,7 +271,7 @@ export default function Ad({ navigation, route }) {
                 {seller.avatar ? <Image source={{ uri: seller.avatar }} style={{ width: 24, height: 24 }} /> : <T w="b" size={11} color="#141414">{(seller.name || '?').slice(0, 1).toUpperCase()}</T>}
               </View>
               <T w="s" size={13.5} color={C.g} lines={1} style={{ flexShrink: 1 }}>{seller.name}</T>
-              {seller.verified ? <Icon name="vbadge" size={16} color="#1d9bf0" /> : null}
+              {seller.verified ? <Icon name="vbadge" size={16} color={C.y} /> : null}
               <View style={{ flex: 1 }} />
               {ad.views7 ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -356,7 +356,7 @@ export default function Ad({ navigation, route }) {
                 <View style={{ flex: 1 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <T w="b" size={16} lines={1} style={{ flexShrink: 1 }}>{seller.name}</T>
-                    {seller.verified ? <Icon name="vbadge" size={17} color="#1d9bf0" /> : null}
+                    {seller.verified ? <Icon name="vbadge" size={17} color={C.y} /> : null}
                   </View>
                   <T size={12.5} color={C.g} lines={1}>{[seller.type, seller.since ? t('Member since %s', seller.since) : ''].filter(Boolean).join(' · ')}</T>
                 </View>
@@ -412,11 +412,7 @@ export default function Ad({ navigation, route }) {
 
       <Modal visible={big > -1} transparent animationType="fade" onRequestClose={() => setBig(-1)} statusBarTranslucent>
         <View style={{ flex: 1, backgroundColor: '#000' }}>
-          <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} contentOffset={{ x: Math.max(0, big) * width, y: 0 }}>
-            {photos.map((u, k) => (
-              <Image key={k} source={{ uri: u }} style={{ width, height: '100%' }} contentFit="contain" />
-            ))}
-          </ScrollView>
+          {big >= 0 && <ZoomPhotos photos={photos} index={big} setIndex={setBig} bottom={Math.max(insets.bottom,18)} />}
           <View style={[st.bigClose, { bottom: Math.max(insets.bottom, 18) }]}>
             <CloseX onPress={() => setBig(-1)} />
           </View>

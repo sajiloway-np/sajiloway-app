@@ -1,14 +1,14 @@
 // Settings (menu bar): your account · App (language, look, notifications) · About SajiloWay (privacy, terms, about)
 // · Help & support (contact, FAQ, advertise) · sign out. Website pages open inside the app.
 import React, { useEffect, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Switch, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import Constants from 'expo-constants';
 import { C, getScheme } from '../theme';
 import { getLang, t } from '../i18n';
 import { useApp } from '../state';
-import { SITE, APP_VERSION } from '../config';
-import { openWeb } from '../links';
+import { APP_VERSION } from '../config';
+import { LOGO } from '../logoData';
 import { Button, Icon, Segmented, StackBack, T, useBottomGap } from '../ui';
 import { NotifSheet } from '../ui/forms';
 import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
@@ -59,7 +59,16 @@ export default function Settings({ navigation, route }) {
       { text: t('Sign out'), style: 'destructive', onPress: signOut },
     ]);
   };
-  const web = (path, title) => () => openWeb(SITE + path, title);
+  const account = section => () => navigation.push('Account', { section });
+  const [brand, setBrand] = useState(null);
+  const logo = (Platform.OS === 'web' ? './' : 'https://sajiloway-np.github.io/sajiloway-app/') + 'info/header-logo.json';
+  useEffect(() => {
+    let active = true;
+    fetch(logo).then(r => r.json()).then(uri => {
+      if (active && typeof uri === 'string' && uri.startsWith('data:image/')) setBrand({ uri });
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [logo]);
   const page = key => () => navigation.push('Info', { page: key });
 
   return (
@@ -105,10 +114,10 @@ export default function Settings({ navigation, route }) {
 
         {token ? (
           <Group title={t('Your account')}>
-            <Row icon="ads" label={t('My ads')} onPress={web('/account/#ads', t('My ads'))} />
-            <Row icon="chat" label={t('Messages')} onPress={web('/account/#chat', t('Messages'))} />
-            <Row icon="user" label={t('Profile')} onPress={web('/account/#profile', t('Profile'))} />
-            <Row icon="devices" label={t('Devices signed in')} onPress={web('/account/#devices', t('Devices signed in'))} last />
+            <Row icon="ads" label={t('My ads')} onPress={account('ads')} />
+            <Row icon="chat" label={t('Messages')} onPress={account('chat')} />
+            <Row icon="user" label={t('Profile')} onPress={account('profile')} />
+            <Row icon="devices" label={t('Devices signed in')} onPress={account('devices')} last />
           </Group>
         ) : null}
 
@@ -139,7 +148,11 @@ export default function Settings({ navigation, route }) {
               ]}
             />
           </View>
-          <Row icon="bell" label={t('Notifications')} sub={t('Choose what this phone should tell you about.')} onPress={() => setNotifOpen(true)} last />
+          <Row icon="devices" label={lang === 'ne' ? 'मेनु कम्पन' : 'Menu haptics'}
+            sub={lang === 'ne' ? 'समर्थित उपकरणमा मेनु छुँदा हल्का कम्पन।' : 'A light tap on supported devices when you switch tabs.'}
+            onPress={() => app.changeHaptics(!app.haptics)}
+            right={<Switch accessibilityLabel="Menu haptics" value={app.haptics} trackColor={{ true: C.y, false: C.line2 }} onValueChange={app.changeHaptics} />} />
+          <Row icon="bell"  label={t('Notifications')} sub={t('Choose what this phone should tell you about.')} onPress={() => setNotifOpen(true)} last />
         </Group>
 
         <Group title={t('About SajiloWay')}>
@@ -160,7 +173,10 @@ export default function Settings({ navigation, route }) {
           </Group>
         ) : null}
 
-        <T size={12} color={C.g3} center style={{ marginTop: 22 }}>
+        <View style={{ marginTop: 32, alignSelf: 'center', backgroundColor: '#fff', borderRadius: 14, padding: 10 }}>
+          <Image accessibilityLabel="SajiloWay" source={brand || LOGO} onError={() => setBrand(null)} style={{ width: 146, height: 40 }} contentFit="contain" />
+        </View>
+        <T size={12} color={C.g3} center style={{ marginTop: 8 }}>
           SajiloWay · {t('Version %s', (Constants.expoConfig && Constants.expoConfig.version) || APP_VERSION)}
         </T>
       </ScrollView>

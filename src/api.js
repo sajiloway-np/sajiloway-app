@@ -46,7 +46,9 @@ export async function request(method, path, { query, body, timeout = 25000, sign
   const q = qs(Object.assign({}, query, { umc_l: getLang() }, tag));
   const url = API + path + (path.indexOf('?') > -1 ? '&' : '?') + q;
   const headers = { Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const multipart = typeof FormData !== 'undefined' && body instanceof FormData;
+  const session = S.token;
+  if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json';
   if (S.token) {
     headers.Authorization = 'Bearer ' + S.token;
     if (!CROSS) headers['X-UMC-Token'] = S.token; // Some servers drop "Authorization"; the website also accepts this one.
@@ -58,7 +60,7 @@ export async function request(method, path, { query, body, timeout = 25000, sign
   if (signal && ctl) signal.addEventListener && signal.addEventListener('abort', () => ctl.abort());
   let res;
   try {
-    res = await fetch(url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, signal: ctl ? ctl.signal : undefined });
+    res = await fetch(url, { method, headers, body: multipart ? body : body !== undefined ? JSON.stringify(body) : undefined, signal: ctl ? ctl.signal : undefined });
   } catch (e) {
     if (timer) clearTimeout(timer);
     throw new ApiError(t('No internet connection. Please check it and try again.'), 'offline', 0);
@@ -72,7 +74,7 @@ export async function request(method, path, { query, body, timeout = 25000, sign
   }
   if (res.ok) return data;
   const code = data && data.code ? String(data.code) : '';
-  if (res.status === 401 && code === 'umc_app_token' && S.onSignedOut) {
+  if (session === S.token && res.status === 401 && code === 'umc_app_token' && S.onSignedOut) {
     S.onSignedOut(); // The website ended this phone's sign-in: sign out here too.
   }
   // The website's messages are already friendly and in the right language.
@@ -83,3 +85,4 @@ export async function request(method, path, { query, body, timeout = 25000, sign
 export const get = (path, query, opts) => request('GET', path, Object.assign({ query }, opts));
 export const post = (path, body, opts) => request('POST', path, Object.assign({ body: body || {} }, opts));
 export const del = (path, opts) => request('DELETE', path, opts);
+export const currentSession = token => !!token && token === S.token;

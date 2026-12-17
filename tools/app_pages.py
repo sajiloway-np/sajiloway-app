@@ -98,6 +98,50 @@ def build(dest, paths, job):
     return False
 
 
+class HeaderLogo(HTMLParser):
+    active = False
+    src = ''
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == 'a':
+            self.active = 'umc-h-logo' in (attrs.get('class') or '').split()
+        elif self.active and tag == 'img':
+            self.src = attrs.get('data-src') or attrs.get('src') or ''
+
+    def handle_endtag(self, tag):
+        if tag == 'a':
+            self.active = False
+
+
+def header_logo(dest):
+    import base64
+    for path in ['/', '/about/']:
+        try:
+            header = HeaderLogo()
+            header.feed(read(SITE + path))
+            if not header.src:
+                continue
+            uri = url.urljoin(SITE, header.src)
+            u = url.urlsplit(uri)
+            if u.scheme != 'https' or u.hostname not in ('sajiloway.com', 'www.sajiloway.com'):
+                continue
+            with http.urlopen(uri, timeout=10) as image:
+                mime = image.headers.get_content_type()
+                if mime not in ('image/png', 'image/webp', 'image/jpeg', 'image/svg+xml'):
+                    continue
+                raw = image.read(1000001)
+                if not raw or len(raw) > 1000000:
+                    continue
+            src = 'data:' + mime + ';base64,' + base64.b64encode(raw).decode()
+            (dest / 'header-logo.json').write_text(json.dumps(src))
+            print('Header logo:', u.path, mime, len(raw))
+            return
+        except Exception as exc:
+            print('Logo:', str(exc)[:80])
+    print('Header logo unavailable')
+
+
 if __name__ == '__main__':
     dest = Path(sys.argv[1])
     dest.mkdir(parents=True, exist_ok=True)
@@ -106,6 +150,7 @@ if __name__ == '__main__':
     except Exception:
         pages = PATHS
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        pool.submit(header_logo, dest)
         jobs = [(key, lang) for key in PATHS for lang in ('en', 'ne')]
         results = list(pool.map(lambda job: build(dest, pages, job), jobs))
     if not all(results):

@@ -26,7 +26,9 @@ const CACHE = {};
 function uri(name, color, width, fill, px) {
   const key = name + color + width + (fill ? 1 : 0) + px;
   if (!CACHE[key]) {
-    const body = (ICONS[name] || ICONS.grid).replace(/currentColor/g, color);
+    const body = (name === 'vbadge'
+      ? '<path fill="#ffdd00" stroke="#ad8a00" stroke-width=".6" d="M12 1 15 3 18.5 3.1 20 6.4 22.8 8.5 22 12 22.8 15.5 20 17.6 18.5 20.9 15 21 12 23 9 21 5.5 20.9 4 17.6 1.2 15.5 2 12 1.2 8.5 4 6.4 5.5 3.1 9 3Z"/><path d="m7.2 12 3.2 3.2 6.5-6.6" stroke="#141414" stroke-width="2.5" fill="none"/>'
+      : ICONS[name] || ICONS.grid).replace(/currentColor/g, color);
     // Drawn larger than shown (3×) so it stays sharp on every screen.
     const xml =
       '<svg xmlns="http://www.w3.org/2000/svg" width="' + px + '" height="' + px + '" viewBox="0 0 24 24" fill="' + (fill ? color : 'none') +

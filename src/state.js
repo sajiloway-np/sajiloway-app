@@ -43,11 +43,23 @@ export function AppProvider({ children }) {
   const [notif, setNotif] = useState(() => TYPES.reduce((o, k) => ((o[k] = true), o), {}));
   const ids = useRef({ device: '', guest: '' });
   const cfgAt = useRef(0);
+  const session = useRef('');
+  const pending = useRef(null);
+  const mergeGuest = useRef(false);
+  const [haptics, setHaptics] = useState(true);
+  const changeHaptics = value => {
+    setHaptics(value);
+    store.set('haptics', value);
+  };
 
   const signOutLocal = useCallback(async () => {
+    session.current = '';
+    pending.current = null;
     setAuth({ token: '' });
     setToken('');
     setMe(null);
+    setSaved([]);
+    store.set('saved', []);
     await store.setSecret('token', '');
     await store.set('me', null);
   }, []);
@@ -55,10 +67,10 @@ export function AppProvider({ children }) {
   /* ---------------- start (everything remembered is read at the same time – fast) */
   useEffect(() => {
     (async () => {
-      const [l0, tm, device0, guest0, tok, m, ob, sv, pl, n, cEn, cNe] = await Promise.all([
+      const [l0, tm, device0, guest0, tok, m, ob, sv, pl, n, cEn, cNe, feedback] = await Promise.all([
         store.get('lang', null), store.get('theme', 'auto'), store.get('device_id', ''), store.get('guest_key', ''),
         store.getSecret('token'), store.get('me', null), store.get('onboarded', false), store.get('saved', []),
-        store.get('place', null), store.get('notif', null), store.get('config_en', null), store.get('config_ne', null),
+        store.get('place', null), store.get('notif', null), store.get('config_en', null), store.get('config_ne', null), store.get('haptics', true),
       ]);
       let l = l0;
       if (!l) {
@@ -80,8 +92,10 @@ export function AppProvider({ children }) {
       }
       ids.current = { device, guest };
       setAuth({ token: tok || '', guest, onSignedOut: signOutLocal });
+      session.current = tok || '';
+      setHaptics(feedback !== false);
       setToken(tok || '');
-      setMe(m);
+      setMe(tok ? m : null);
       setOnboarded(!!ob);
       setSaved(sv || []);
       setPlace(pl);
@@ -115,39 +129,43 @@ export function AppProvider({ children }) {
   }, [ready, lang, loadConfig]);
 
   /* ---------------- member */
-  const refreshMe = useCallback(async () => {
-    if (!token) return null;
-    try {
-      const m = await get('/me');
+  // One active profile read per session. A save supersedes an older background read.
+  const refreshMe = useCallback((force = false, updated) => {
+    if (!token || session.current !== token) return Promise.resolve(null);
+    if (updated) setMe(old => ({ ...old, me: updated }));
+    if (!force && pending.current) return pending.current;
+    const task = get('/me').then(m => {
+      if (session.current !== token || pending.current !== task || !m?.me) return null;
       setMe(m);
       store.set('me', m);
       return m;
-    } catch (e) {
-      return null;
-    }
+    }).catch(() => null).finally(() => {
+      if (pending.current === task) pending.current = null;
+    });
+    pending.current = task;
+    return task;
   }, [token]);
 
   useEffect(() => {
-    if (ready && token) refreshMe();
+    if (!ready || !token) return;
+    refreshMe();
+    const resume = () => refreshMe();
+    const sub = AppState.addEventListener('change', s => { if (s === 'active') resume(); });
+    if (Platform.OS === 'web') window.addEventListener('focus', resume);
+    return () => {
+      sub.remove();
+      if (Platform.OS === 'web') window.removeEventListener('focus', resume);
+    };
   }, [ready, token, refreshMe]);
 
-  /** After sign-in / sign-up: keep the pass safely, take the guest's saved ads into the account. */
   const signedIn = useCallback(async (tok, m) => {
+    mergeGuest.current = true;
+    session.current = tok;
+    pending.current = null;
     setAuth({ token: tok });
     setToken(tok);
     setMe(m || null);
-    await store.setSecret('token', tok);
-    await store.set('me', m || null);
-    const local = await store.get('saved', []);
-    try {
-      const r = await post('/me/saved', { ids: local });
-      if (r && r.ids) {
-        setSaved(r.ids);
-        store.set('saved', r.ids);
-      }
-    } catch (e) {
-      // Not needed: carry on quietly.
-    }
+    await Promise.all([store.setSecret('token', tok), store.set('me', m || null)]);
   }, []);
 
   const signOut = useCallback(async () => {
@@ -162,9 +180,11 @@ export function AppProvider({ children }) {
   /* ---------------- saved ads (members: on the account; guests: on this phone) */
   useEffect(() => {
     if (!ready || !token) return;
-    post('/me/saved', {})
+    const local = mergeGuest.current ? saved : [];
+    mergeGuest.current = false;
+    post('/me/saved', local.length ? { ids: local } : {})
       .then((r) => {
-        if (r && r.ids) {
+        if (session.current === token && r && r.ids) {
           setSaved(r.ids);
           store.set('saved', r.ids);
         }
@@ -183,7 +203,7 @@ export function AppProvider({ children }) {
       if (token) {
         try {
           const r = await post('/me/saved', on ? { ids: [id] } : { remove: [id] });
-          if (r && r.ids) {
+          if (session.current === token && r && r.ids) {
             setSaved(r.ids);
             store.set('saved', r.ids);
           }
@@ -262,7 +282,7 @@ export function AppProvider({ children }) {
   }, [config, lang]);
 
   const value = {
-    ready, lang, changeLang, scheme, themeMode, setThemeMode, token, me, refreshMe, signedIn, signOut, config, loadConfig, tabs,
+    ready, lang, changeLang, haptics, changeHaptics, scheme, themeMode, setThemeMode, token, me, refreshMe, signedIn, signOut, config, loadConfig, tabs,
     onboarded, finishOnboarding, saved, isSaved, toggleSaved, place, savePlace, notif, setNotifPrefs, register,
     deviceId: () => ids.current.device,
   };

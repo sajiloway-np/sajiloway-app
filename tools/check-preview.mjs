@@ -116,6 +116,86 @@ try {
   await shot('info-error', 100);
 }
 
+// Local-only signed-in checks. All API calls here use fixtures, never a real member.
+const sandbox = await browser.newContext({ viewport:{ width:390,height:844 }, isMobile:true, hasTouch:true });
+const member = await sandbox.newPage();
+member.setDefaultTimeout(4500);
+member.on('pageerror', e => note('MEMBER ERROR ' + String(e).slice(0,200)));
+const fixture = { me: { id: 42, name: 'Preview member', email: 'member@example.invalid', phone:'9800000000', initials:'PM' }, counts:{}, recent:[], chats:[] };
+let submitted, uploaded = false;
+await member.route('**/*', async r => {
+  const req = r.request(), url = new URL(req.url());
+  if (url.hostname === 'localhost' && req.method() === 'GET') return r.continue();
+  if (!url.pathname.startsWith('/wp-json/umc/v1/')) return r.abort();
+  const path = url.pathname.split('/v1/')[1];
+  const rows = {
+    me: fixture, categories:[{ id: 33, name: 'Test category', parent:0 }], locations:[],
+    'me/attrs': {a:[], t:[]}, 'me/saved': {ids:[]}, 'app/config': {}, listings:{ items:[], total:0 },
+    banners: { placements:{home_slides:{ interval: 60, items:[
+      { title:'Test slide one', link:'/about/', style:'yellow' },
+      { title:'Test slide two', link:'/advertise/', style:'dark' }
+    ]}}}
+  };
+  if (path === 'me/upload') uploaded = req.headers()['content-type']?.includes('multipart/form-data');
+  if (path === 'me/ads' && req.method() === 'POST') submitted = req.postDataJSON();
+  return r.fulfill({ json: rows[path] || {id:55,msg:'Mock success',rows:[]} });
+});
+await member.addInitScript(data => {
+  localStorage.setItem('sw_onboarded','true');
+  localStorage.setItem('sws_token','mock-only');
+  localStorage.setItem('sw_me',JSON.stringify(data));
+  localStorage.setItem('sw_lang','"en"');
+}, fixture);
+const tab = name => member.getByRole('tab',{name,exact:true}).click();
+const btn = name => member.getByRole('button',{name,exact:true}).last();
+const capture = async name => { await member.waitForTimeout(350); await member.screenshot({ path: out + '/' + name + '.png' }); };
+try {
+  await member.goto('http://localhost:8000/sajiloway-app/');
+  await member.getByText('Test slide one').waitFor();
+  await capture('member-home');
+  const client = await sandbox.newCDPSession(member);
+  const box = await member.getByText('Test slide one').boundingBox();
+  const swipe = (type,x) => client.send('Input.dispatchTouchEvent',{type,touchPoints:x ? [{x,y:box.y+6}] : []});
+  await swipe('touchStart',320);
+  for (let x=290;x>=40;x-=25) { await swipe('touchMove',x); await member.waitForTimeout(18); }
+  await swipe('touchEnd');
+  await member.waitForTimeout(500);
+  await capture('member-swipe');
+  note('MANUAL SWIPE ' + await btn('2 / 2').getAttribute('aria-selected'));
+  await member.getByText('Test slide two').click();
+  await member.locator('.sadv').first().waitFor();
+  note('BANNER ROUTE passed');
+  await btn('Back').click();
+} catch(e) { note('BANNER CHECK '+String(e).slice(0,250)); }
+try {
+  await member.reload();
+  await tab('Settings');
+  await member.getByText('Menu haptics',{exact:true}).click();
+  await member.getByText('Dark',{exact:true}).click();
+  await capture('member-dark');
+  note('MENU HAPTICS '+await member.evaluate(()=>localStorage.getItem('sw_haptics')));
+  await member.getByText('Light',{exact:true}).click();
+  await member.getByText('Profile',{exact:true}).click();
+  await btn('Save profile').waitFor();
+  await btn('Back').click();
+  await tab('Post');
+  await capture('member-post');
+  await btn('Category').click();
+  await member.getByText('Test category',{exact:true}).click();
+  await member.getByLabel('Ad title',{exact:true}).fill('Preview test');
+  await member.getByLabel('Description',{exact:true}).fill('Preview test description');
+  await member.getByText('Free',{exact:true}).click();
+  const choose = member.waitForEvent('filechooser');
+  await btn('Add photos').click();
+  await (await choose).setFiles({ name:'sample.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64') });
+  await btn('Remove photo').waitFor();
+  await btn('Submit for review').click();
+  await member.getByText('Mock success').waitFor();
+  if (!uploaded || submitted?.status !== 'pending' || submitted?.images?.[0] !== 55 || submitted?.fields?.category !== 33) throw Error('Wrong submission');
+  note('MEMBER PROFILE AND MOCK AD passed');
+} catch(e) { note('MEMBER CHECK '+String(e).slice(0,310)); await capture('member-error'); }
+await sandbox.close();
+
 await browser.close();
 fs.writeFileSync(`${out}/report.txt`, log.join('\n') + '\n');
 console.log(log.join('\n'));

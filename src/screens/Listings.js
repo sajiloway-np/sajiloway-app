@@ -233,7 +233,7 @@ export default function Listings({ navigation, route }) {
       ) : null}
 
       {res && !busy && total ? (
-        <T size={12.5} color={C.blue} style={{ marginTop: 12, marginBottom: 10 }}>
+        <T size={12.5} color={C.y} w="s" style={{ marginTop: 12, marginBottom: 10, alignSelf: 'flex-start', backgroundColor: '#191919', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
           {t('Showing %1$s–%2$s of %3$s ads', 1, shown, total)}
         </T>
       ) : (

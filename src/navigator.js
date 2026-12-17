@@ -67,10 +67,10 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
   const far = modal ? D.height : D.width;
   const x = useRef(new Animated.Value(route.instant ? 0 : far)).current;
   useEffect(() => {
-    if (!route.instant) Animated.timing(x, { toValue: 0, duration: modal ? 300 : 260, useNativeDriver: ND }).start();
+    if (!route.instant) Animated.timing(x, { toValue: 0, duration: modal ? 165 : 125, useNativeDriver: ND }).start();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (route.closing) Animated.timing(x, { toValue: far, duration: 230, useNativeDriver: ND }).start(() => onClosed(route.key));
+    if (route.closing) Animated.timing(x, { toValue: far, duration: 120, useNativeDriver: ND }).start(() => onClosed(route.key));
   }, [route.closing]); // eslint-disable-line react-hooks/exhaustive-deps
   const pan = useMemo(
     () =>
@@ -175,7 +175,7 @@ function TabScene({ active, children }) {
   useEffect(() => {
     if (active) {
       a.setValue(0);
-      Animated.timing(a, { toValue: 1, duration: 110, useNativeDriver: ND }).start();
+      Animated.timing(a, { toValue: 1, duration: 60, useNativeDriver: ND }).start();
     }
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -190,7 +190,7 @@ export function SceneBody({ children }) {
   const a = useContext(SceneCtx);
   if (!a) return <View style={{ flex: 1 }}>{children}</View>;
   return (
-    <Animated.View style={{ flex: 1, opacity: a.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }), transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [2, 0] }) }] }}>
+    <Animated.View style={{ flex: 1, opacity: a.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }), transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [0, 0] }) }] }}>
       {children}
     </Animated.View>
   );

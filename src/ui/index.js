@@ -434,10 +434,10 @@ export const AdCard = memo(function AdCard({ ad, width, onPress, saved, onSave, 
 /** Banner / advertise card (home slides, listings and ad banners from the dashboard). */
 export function BannerCard({ item, onPress, ratio = 16 / 9, style }) {
   if (!item) return null;
-  const tap = item.link ? onPress : undefined;
+  const tap = item.link || item.app ? onPress : undefined;
   if (item.type === 'banner' && item.img) {
     return (
-      <Pressable onPress={tap} style={[{ aspectRatio: ratio, borderRadius: 20, overflow: 'hidden', backgroundColor: C.soft }, style]} accessibilityRole={item.link ? 'link' : 'image'} accessibilityLabel={item.title || 'Banner'}>
+      <Pressable onPress={tap} style={[{ aspectRatio: ratio, borderRadius: 20, overflow: 'hidden', backgroundColor: C.soft }, style]} accessibilityRole={tap ? 'link' : 'image'} accessibilityLabel={item.title || 'Banner'}>
         {({ pressed }) => (
           <>
         <Image source={{ uri: item.img }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
@@ -447,7 +447,7 @@ export function BannerCard({ item, onPress, ratio = 16 / 9, style }) {
             {item.text ? <T size={13} color="#fff" lines={2}>{item.text}</T> : null}
           </View>
         ) : null}
-        {item.link ? <View style={[st0.center, st0.go, { backgroundColor: '#fff' }]}><GoArrow pressed={pressed} size={18} color="#141414" /></View> : null}
+        {tap ? <View style={[st0.center, st0.go, { backgroundColor: '#fff' }]}><GoArrow pressed={pressed} size={18} color="#141414" /></View> : null}
           </>
         )}
       </Pressable>
@@ -456,7 +456,7 @@ export function BannerCard({ item, onPress, ratio = 16 / 9, style }) {
   // Same looks as the website's slides: yellow, dark, light, image.
   const look = { yellow: [C.y, '#141414', 'rgba(20,20,20,.68)'], dark: ['#0a0a0a', '#fff', 'rgba(255,255,255,.72)'], light: ['#fff3a6', '#141414', 'rgba(20,20,20,.65)'], image: ['#0a0a0a', '#fff', 'rgba(255,255,255,.8)'] }[item.style] || [C.y, '#141414', 'rgba(20,20,20,.68)'];
   return (
-    <Pressable onPress={tap} style={[{ aspectRatio: ratio, borderRadius: 20, overflow: 'hidden', backgroundColor: look[0], padding: 18, justifyContent: 'flex-end' }, style]} accessibilityRole={item.link ? 'link' : 'text'}>
+    <Pressable onPress={tap} style={[{ aspectRatio: ratio, borderRadius: 20, overflow: 'hidden', backgroundColor: look[0], padding: 18, justifyContent: 'flex-end' }, style]} accessibilityRole={tap ? 'link' : 'text'}>
       {({ pressed }) => (
         <>
       <View style={[st0.rings, { borderColor: item.style === 'dark' || item.style === 'image' ? 'rgba(255,221,0,.12)' : 'rgba(0,0,0,.05)' }]} />
@@ -475,11 +475,11 @@ export function BannerCard({ item, onPress, ratio = 16 / 9, style }) {
         {item.title}
       </T>
       {item.text ? <T size={13} color={look[2]} lines={2} style={{ marginTop: 4, maxWidth: '80%' }}>{item.text}</T> : null}
-      {item.button && item.link ? (
+      {item.button && tap ? (
         <View style={[st0.bannerBtn, { backgroundColor: item.style === 'yellow' ? '#141414' : C.y }]}>
           <T w="s" size={13} color={item.style === 'yellow' ? '#fff' : '#141414'} lines={1}>{item.button}</T>
         </View>
-      ) : item.link ? (
+      ) : tap ? (
         <View style={[st0.center, st0.go, { backgroundColor: '#fff' }]}><GoArrow pressed={pressed} size={18} color="#141414" /></View>
       ) : null}
         </>
