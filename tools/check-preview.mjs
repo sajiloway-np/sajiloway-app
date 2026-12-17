@@ -159,7 +159,7 @@ member.on('pageerror', e => note('MEMBER ERROR ' + String(e).slice(0,200)));
 const fixture = { me: { id: 42, name: 'Preview member', email: 'member@example.invalid', loc:20,phone:'9800000000', initials:'PM' }, counts:{}, recent:[], chats:[] };
 let submitted, uploaded = false, fullMember=false, favouriteIds=[];
 member.on('console',m=>{if(fullMember && ['warning','error'].includes(m.type()))note('FRAME '+m.text().slice(0,180));});
-await member.route('**/*', async r => {
+const mockApi = async r => {
   const req = r.request(), url = new URL(req.url());
   if (!url.pathname.startsWith('/wp-json/umc/v1/')) return url.hostname === 'localhost' && req.method() === 'GET' ? r.continue() : r.abort();
   const path = url.pathname.split('/v1/')[1];
@@ -186,7 +186,8 @@ await member.route('**/*', async r => {
   if (path === 'me/upload') uploaded = req.headers()['content-type']?.includes('multipart/form-data');
   if (path === 'me/ads' && req.method() === 'POST') { submitted = req.postDataJSON(); rows[path]={id:55,msg:'Mock success'}; }
   return r.fulfill({ json: rows[path] || {id:55,msg:'Mock success',rows:[]} });
-});
+};
+await member.route('**/*', mockApi);
 await member.addInitScript(data => {
   if(window.top!==window) return;
   localStorage.setItem('sw_onboarded','true');
@@ -426,6 +427,9 @@ try {
   await member.getByText('Enter your current password.').waitFor();
   await swipeBack(await sandbox.newCDPSession(member));
   await btn('Save password').waitFor({state:'hidden'});
+  await member.getByTestId('swipe-page').nth(1).waitFor({state:'detached'});
+  await btn('Save profile').waitFor();
+  if(await member.getByTestId('swipe-page').count()!==1) throw Error('Password swipe popped more than one page');
   await btn('Back').click();
   await member.waitForTimeout(320);
   await member.getByText('My ads',{exact:true}).last().click();
@@ -439,7 +443,92 @@ try {
   await member.waitForFunction(()=>[...document.querySelectorAll('input')].some(el=>el.value==='Original title'));
   note('PASSWORD validation, swipe and MY ADS passed');
 } catch(e) {note('OWNER CHECK '+String(e).slice(0,260));await capture('owner-error');}
+// Exercise scrollable pages after they have actually slid in. A successful
+// swipe removes the pushed screen, leaving the existing Settings tab selected.
+const topPage = p=>p.getByTestId('swipe-page').last();
+async function opened(p) {
+  await topPage(p).waitFor();
+  await p.waitForTimeout(210);
+}
+async function backToTab(p, name) {
+  await topPage(p).waitFor({state:'detached',timeout:1600});
+  await p.getByRole('tab',{name,exact:true,selected:true}).waitFor({timeout:1300});
+}
+try {
+  await member.reload();
+  await tab('Settings');
+  const touch=await sandbox.newCDPSession(member);
+  for(const [i,label] of ['Privacy policy','Terms of service','About us','Contact us','FAQ','Advertise'].entries()){
+    await member.getByText(label,{exact:true}).first().click();
+    await opened(member);
+    if(i===0){
+      const heading=topPage(member).locator('h1').first();
+      const startY=(await heading.boundingBox()).y;
+      await drag(touch,155,515,14,-150);
+      await member.waitForTimeout(220);
+      if ((await heading.boundingBox()).y>=startY-25) throw Error('Vertical page scroll blocked');
+      await drag(touch,18,300,17,1);
+      await member.waitForTimeout(200);
+      const rect=await topPage(member).boundingBox();
+      if (!rect || Math.abs(rect.x)>2) throw Error('Small drag failed to settle');
+      note('SWIPE scroll and short drag passed');
+    }
+    await drag(touch,i%2?12:104,318,180,12);
+    await backToTab(member,'Settings');
+    note('SWIPE touch '+label+' passed');
+  }
+} catch(e){note('SWIPE touch CHECK '+String(e).slice(0,260));await capture('touch-swipe-error');}
 await sandbox.close();
+
+// A normal desktop pointer must work without touch emulation.
+const desktop=await browser.newPage({viewport:{width:1080,height:810},hasTouch:false,isMobile:false});
+desktop.setDefaultTimeout(3500);
+await desktop.route('**/*',mockApi);
+await desktop.addInitScript(()=>localStorage.setItem('sw_onboarded','true'));
+try {
+  await desktop.goto('http://localhost:8000/sajiloway-app/');
+  await desktop.getByRole('tab',{name:'Settings',exact:true}).click();
+  await desktop.getByText('About us',{exact:true}).first().click();
+  await opened(desktop);
+  const backBox=await topPage(desktop).getByRole('button',{name:'Back',exact:true}).first().boundingBox();
+  const x=backBox.x+backBox.width/2, y=backBox.y+backBox.height/2;
+  await desktop.mouse.move(x,y);
+  await desktop.mouse.down();
+  await desktop.mouse.move(x+18,y+1,{steps:3});
+  await desktop.mouse.up();
+  await desktop.waitForTimeout(240);
+  const cancelled=await topPage(desktop).boundingBox({timeout:550}).catch(()=>null);
+  if(!cancelled || Math.abs(cancelled.x)>2) throw Error('Cancelled drag triggered Back');
+  note('SWIPE cancelled mouse drag over Back passed');
+  await desktop.mouse.move(225,360);
+  await desktop.mouse.down();
+  await desktop.mouse.move(520,373,{steps:12});
+  await desktop.waitForTimeout(45);
+  const pos=await topPage(desktop).boundingBox();
+  await desktop.mouse.up();
+  if (!pos || pos.x<40) throw Error('Page did not follow mouse while dragging');
+  await backToTab(desktop,'Settings');
+  note('SWIPE desktop drag passed');
+  await desktop.getByRole('tab',{name:'Post',exact:true}).click();
+  await desktop.getByRole('button',{name:'Log in',exact:true}).last().click();
+  await desktop.getByTestId('login-page').waitFor();
+  await opened(desktop);
+  await desktop.mouse.move(11,216);
+  await desktop.mouse.down();
+  await desktop.mouse.move(86,221,{steps:4});
+  await desktop.mouse.up();
+  await backToTab(desktop,'Post');
+  note('SWIPE desktop login flick passed');
+  await desktop.getByRole('button',{name:'Log in',exact:true}).last().click();
+  await opened(desktop);
+  await desktop.mouse.move(150,204);
+  for(let i=0;i<5;i++) await desktop.mouse.wheel(-28,1);
+  await backToTab(desktop,'Post');
+  note('SWIPE trackpad passed');
+} catch(e){
+  note('SWIPE desktop CHECK '+String(e).slice(0,260));
+  await desktop.screenshot({path:out+'/desktop-swipe-error.png'});
+} finally { await desktop.close(); }
 
 await browser.close();
 fs.writeFileSync(`${out}/report.txt`, log.join('\n') + '\n');

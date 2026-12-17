@@ -9,6 +9,7 @@ import { Animated, BackHandler, Dimensions, PanResponder, Platform, Pressable, S
 import { C } from './theme';
 import { BlurView } from 'expo-blur';
 import { CloseX } from './ui';
+import { bindSwipeBack, shouldGoBack } from './swipeBack';
 import { getScheme } from './theme';
 
 const RouteCtx = createContext(null);
@@ -65,7 +66,7 @@ export const navRef = {
 function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, insetTop, insetBottom }) {
   const D = Dimensions.get('window');
   const swipePage = !modal;
-  const dragStart = useRef(null);
+  const pageRef = useRef(null);
   const far = modal ? D.height : D.width;
   const x = useRef(new Animated.Value(route.instant ? 0 : far)).current;
   useEffect(() => {
@@ -74,58 +75,25 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
   useEffect(() => {
     if (route.closing) Animated.timing(x, { toValue: far, duration: 120, useNativeDriver: ND }).start(() => onClosed(route.key));
   }, [route.closing]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(()=>{
-    if (Platform.OS!=='web' || !top || route.closing || !swipePage) return;
-    const start=e=>{
-      dragStart.current=null;
-      if (e.touches.length!==1 || e.target.closest?.('input,select,textarea,[contenteditable=true]') || document.querySelector('.sw-overlay')) return;
-      if (e.touches[0].clientX>32) {
-        for (let el=e.target; el && el!==document.body; el=el.parentElement) {
-          if (el.scrollWidth>el.clientWidth+2 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return;
-        }
-      }
-      dragStart.current=e.touches[0];
-    };
-    const reset=()=>{ dragStart.current=null; Animated.timing(x,{toValue:0,duration:100,useNativeDriver:false}).start(); };
-    const move=e=>{
-      const p=dragStart.current;
-      if (!p) return;
-      if (e.touches.length!==1) return reset();
-      const dx=e.touches[0].clientX-p.clientX;
-      const dy=Math.abs(e.touches[0].clientY-p.clientY);
-      if (Math.max(Math.abs(dx),dy)<8) return;
-      if (dx<=0 || dy*1.25>dx) return reset();
-      if (e.cancelable) e.preventDefault();
-      x.setValue(Math.max(0,dx));
-    };
-    const end=e=>{
-      if(!dragStart.current) return;
-      const d=e.changedTouches[0].clientX-dragStart.current.clientX;
-      dragStart.current=null;
-      if(d>Math.min(110,far*.28)) goBack(); else reset();
-    };
-    const cancel=()=>{ if(dragStart.current) reset(); };
-    window.addEventListener('touchstart',start,true);
-    window.addEventListener('touchmove',move,{capture:true,passive:false});
-    window.addEventListener('touchend',end,true);
-    window.addEventListener('touchcancel',cancel,true);
-    return ()=>{
-      window.removeEventListener('touchstart',start,true);
-      window.removeEventListener('touchmove',move,true);
-      window.removeEventListener('touchend',end,true);
-      window.removeEventListener('touchcancel',cancel,true);
-    };
-  },[top,swipePage,route.closing,far,x,goBack]);
+  useEffect(() => {
+    if (ND || !top || route.closing || !swipePage || !pageRef.current) return;
+    return bindSwipeBack(
+      pageRef.current,
+      distance => x.setValue(distance),
+      () => Animated.timing(x, { toValue: 0, duration: 120, useNativeDriver: false }).start(),
+      goBack
+    );
+  }, [top, swipePage, route.closing, x, goBack]);
   const pan = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (_, g) => swipePage && g.numberActiveTouches === 1 && g.dx > 12 && g.dx > Math.abs(g.dy)*1.4,
-        onMoveShouldSetPanResponder: (e, g) => (modal ? g.dy > 8 && Math.abs(g.dx) < 24 : g.dx > 8 && Math.abs(g.dy) < 20),
+        onMoveShouldSetPanResponderCapture: (_, g) => swipePage && g.numberActiveTouches === 1 && g.dx > 8 && g.dx > Math.abs(g.dy),
+        onMoveShouldSetPanResponder: (e, g) => (modal ? g.dy > 8 && Math.abs(g.dx) < 24 : g.dx > 8 && g.dx > Math.abs(g.dy)),
         onPanResponderMove: (e, g) => x.setValue(Math.max(0, modal ? g.dy : g.dx)),
         onPanResponderRelease: (e, g) => {
           const d = modal ? g.dy : g.dx;
           const v = modal ? g.vy : g.vx;
-          if (d > (swipePage ? Math.min(110,far*.28) : far * (modal ? 0.18 : 0.33)) || v > 0.6) goBack();
+          if (modal ? d > far * 0.18 || v > 0.6 : d > Math.abs(g.dy) && shouldGoBack(d, v, far)) goBack();
           else Animated.spring(x, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start();
         },
         onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start(),
@@ -202,11 +170,13 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
     );
   }
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, s.card, { backgroundColor: C.bg, transform: [{ translateX: x }] },
-      swipePage && Platform.OS==='web' && {touchAction:'pan-y pinch-zoom'}]}
+    <Animated.View ref={pageRef} testID="swipe-page" style={[StyleSheet.absoluteFill, s.card, { backgroundColor: C.bg, transform: [{ translateX: x }] },
+      !ND && {touchAction:'pan-y pinch-zoom', overscrollBehaviorX:'contain'}]}
       {...(top && swipePage && ND ? pan.panHandlers : {})} pointerEvents={top && !route.closing ? 'auto' : 'none'}>
       {children}
-
+      {/* Cross-origin iframe input cannot bubble to the app. Leave a thin
+          drag area over its left edge, below the header. */}
+      {!ND && route.name === 'WebPage' && <View style={[s.edge, { top: insetTop + 64 }]} />}
     </Animated.View>
   );
 }
