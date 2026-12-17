@@ -21,7 +21,7 @@ const NE = {
   'Skip': 'छोड्नुहोस्',
   'Sign in': 'साइन इन',
   'Create account': 'खाता बनाउनुहोस्',
-  'Browse first': 'पहिले हेर्छु',
+  'Go to homepage': 'होमपेजमा जानुहोस्',
   'Location is turned off for this app. You can allow it later in your phone settings.': 'यो एपका लागि स्थान बन्द छ। पछि फोनको सेटिङमा गएर अनुमति दिन सक्नुहुन्छ।',
   'Notifications are turned off for this app. You can allow them later in your phone settings.': 'यो एपका लागि सूचनाहरू बन्द छन्। पछि फोनको सेटिङमा गएर अनुमति दिन सक्नुहुन्छ।',
   'You seem to be outside Nepal, so we will show ads from all over Nepal.': 'तपाईं नेपाल बाहिर हुनुहुन्छ जस्तो छ, त्यसैले सम्पूर्ण नेपालका विज्ञापन देखाउँछौं।',

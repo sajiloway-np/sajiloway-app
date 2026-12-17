@@ -30,7 +30,7 @@ export function GoogleButton({ style }) {
   );
 }
 
-export function LoginBody({ mode, setMode, onDone, onBrowse }) {
+export function LoginBody({ mode, setMode, onDone, onGoHome }) {
   const a = useRef(new Animated.Value(1)).current;
   const first = useRef(true);
   useEffect(() => {
@@ -72,11 +72,9 @@ export function LoginBody({ mode, setMode, onDone, onBrowse }) {
                   <T w="s" size={14} color={C.blue}>{t('Create account')}</T>
                 </Pressable>
               </View>
-              {onBrowse ? (
-                <Button testID="browse-first" kind="link" title={t('Browse first')} onPress={onBrowse}
-                  color={C.scheme === 'dark' ? '#ffffff' : '#594200'}
-                  style={{ alignSelf: 'center', minWidth: 148, height: 44, marginTop: 14,
-                    backgroundColor: C.ySoft, borderWidth: 1, borderColor: 'rgba(255,204,0,0.22)' }} />
+              {onGoHome ? (
+                <Button testID="go-home" title={t('Go to homepage')} small full={false} color="#000000"
+                  onPress={onGoHome} style={{ alignSelf: 'center', paddingHorizontal: 14, marginTop: 14 }} />
               ) : null}
             </>
           )}

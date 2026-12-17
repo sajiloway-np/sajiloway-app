@@ -56,6 +56,7 @@ export function AppProvider({ children }) {
   const [configs, setConfigs] = useState({});
   const config = configs[lang] || null;
   const [onboarded, setOnboarded] = useState(true);
+  const [loginAfterSkip, setLoginAfterSkip] = useState(false);
   const [saved, setSaved] = useState([]); // ad ids
   const [place, setPlace] = useState(null); // { id, slug, level } from "near me"
   const [notif, setNotif] = useState(() => TYPES.reduce((o, k) => ((o[k] = true), o), {}));
@@ -392,6 +393,16 @@ export function AppProvider({ children }) {
     await store.set('onboarded', true);
   }, []);
 
+  const skipOnboarding = useCallback(() => {
+    // Defer both permission reminders as if the user chose "Not now".
+    // Only the current visit to Home should receive the login prompt.
+    const now = Date.now();
+    store.set('asked_loc', now);
+    store.set('asked_push', now);
+    setLoginAfterSkip(true);
+    finishOnboarding();
+  }, [finishOnboarding]);
+
   const setThemeMode = useCallback(async (m) => {
     setThemeModeState(m);
     await store.set('theme', m);
@@ -426,7 +437,8 @@ export function AppProvider({ children }) {
   const value = {
     totals, updateCounts, refreshBadges, refreshAccount, refreshOptions, meError,
     ready, lang, changeLang, haptics, changeHaptics, scheme, themeMode, setThemeMode, token, me, refreshMe, signedIn, signOut, config, loadConfig, tabs,
-    onboarded, finishOnboarding, saved, memberOptions, savedCards, savedError, syncSaved, adsVersion, adsChanged, isSaved, toggleSaved, place, savePlace, notif, setNotifPrefs, register,
+    onboarded, finishOnboarding, skipOnboarding, loginAfterSkip, setLoginAfterSkip,
+    saved, memberOptions, savedCards, savedError, syncSaved, adsVersion, adsChanged, isSaved, toggleSaved, place, savePlace, notif, setNotifPrefs, register,
     deviceId: () => ids.current.device,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

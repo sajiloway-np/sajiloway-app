@@ -158,7 +158,7 @@ function PhotoTile({ img, title, sub, index, width, onPress, star }) {
 }
 
 /* ------------------------------------------------------------------ the page */
-export default function Home({ navigation }) {
+export default function Home({ navigation, active }) {
   const { width } = useWindowDimensions();
   const W = Math.min(width, 760);
   const inner = W - 36;
@@ -180,6 +180,21 @@ export default function Home({ navigation }) {
   const FE = useData('/listings', { feat: 1, per_page: 10 }, { ttl: 5 * 60 * 1000 });
   const featured = FE.data ? FE.data.items || [] : null;
   const [playing, setPlaying] = useState(false); // the "How SajiloWay works" video pop-up
+  const { loginAfterSkip, setLoginAfterSkip, token } = app;
+  useEffect(() => {
+    if (!loginAfterSkip) return;
+    // Do not interrupt another page, permission request, or an open sheet.
+    if (!active || token || notifOpen || playing || locating) {
+      setLoginAfterSkip(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setLoginAfterSkip(false);
+      navigation.navigate('SettingsLogin', { mode: 'in' });
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [active, token, notifOpen, playing, locating, loginAfterSkip, setLoginAfterSkip, navigation]);
+
   const banners = B.data || null;
   const latest = N.data ? N.data.items || [] : N.loading ? null : [];
   const err = N.error && !N.data ? N.error : '';

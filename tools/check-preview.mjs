@@ -813,12 +813,21 @@ try {
   const button=name=>welcome.getByRole('button',{name,exact:true});
   const toggle=welcome.getByTestId('welcome-theme');
   const thumb=welcome.getByTestId('welcome-theme-thumb');
+  const skip=welcome.getByTestId('welcome-skip');
+  const goHome=welcome.getByTestId('go-home');
+  const checkHomeButton=async mode=>{
+    const color=await goHome.getByText('Go to homepage',{exact:true}).evaluate(el=>getComputedStyle(el).color);
+    const bg=await goHome.evaluate(el=>getComputedStyle(el).backgroundColor);
+    if(color!=='rgb(0, 0, 0)' || bg!=='rgb(255, 221, 0)' || (await goHome.boundingBox()).height!==40)
+      throw Error('Go to homepage size or colors in '+mode+' mode: '+color+' on '+bg);
+    await welcome.screenshot({path:out+'/go-home-'+mode+'.png'});
+  };
   const animatedDirections=new Set();
   const progress=welcome.getByTestId('welcome-progress');
   const origin=await welcome.evaluate(()=>performance.timeOrigin);
   const steps=[
     ['Get started','सुरु गरौं'],['Allow location','स्थान अनुमति दिनुहोस्'],
-    ['Turn on notifications','सूचनाहरू खोल्नुहोस्'],['Browse first','पहिले हेर्छु']
+    ['Turn on notifications','सूचनाहरू खोल्नुहोस्'],['Go to homepage','होमपेजमा जानुहोस्']
   ];
   for(const [step,[en,ne]] of steps.entries()){
     await button(en).waitFor();
@@ -829,7 +838,9 @@ try {
     const [languageBox,modeBox]=await Promise.all([lang.boundingBox(),toggle.boundingBox()]);
     const dots=await progress.evaluate(el=>Array.from(el.children,c=>c.getBoundingClientRect().toJSON()));
     const controls=[languageBox,modeBox,...dots];
-    if(step) controls.push(await button('Back').boundingBox());
+    if(await skip.count()!==(step===0?1:0)) throw Error('Skip placement on step '+(step+1));
+    controls.push(await (step ? button('Back') : button('Skip')).boundingBox());
+    if(step===3) await checkHomeButton('light');
     const overlaps=(a,b)=>a.x<b.x+b.width && b.x<a.x+a.width && a.y<b.y+b.height && b.y<a.y+a.height;
     if(!dots.length || languageBox.x>=modeBox.x || controls.some((a,i)=>
       a.x<0 || a.x+a.width>width || controls.slice(i+1).some(b=>overlaps(a,b))))
@@ -843,6 +854,7 @@ try {
     }))) throw Error('Welcome theme icon clipped on step '+(step+1));
     await lang.click();
     await button(ne).waitFor();
+    if(step===0) await button('छोड्नुहोस्').waitFor();
     const direction=step%2===0 ? -1 : 1;
     const start=await thumb.boundingBox();
     // Sample through the click, allowing two frames at the final position.
@@ -880,15 +892,14 @@ try {
   if(await welcome.evaluate(()=>performance.timeOrigin)!==origin) throw Error('Welcome reloaded');
   if(animatedDirections.size!==2) throw Error('Missing intermediate frame in welcome switch animation');
   note('WELCOME language and theme switches on all four steps, 320 and 390 layout passed');
-  const browse=welcome.getByTestId('browse-first');
-  await browse.waitFor();
   await welcome.waitForTimeout(350);
-  const color=await browse.getByText('Browse first',{exact:true}).evaluate(el=>getComputedStyle(el).color);
-  if(color!=='rgb(255, 255, 255)') throw Error('Expected white Browse first text in dark mode, got '+color);
-  note('WELCOME yellow highlight slid both ways and dark-mode Browse first text is white');
-  await welcome.screenshot({path:out+'/browse-first-dark.png'});
-  await browse.click();
-  await welcome.getByRole('tab',{name:'All listings',exact:true}).waitFor();
+  await checkHomeButton('dark');
+  await goHome.click();
+  await welcome.getByText('Guest',{exact:true}).first().waitFor();
+  await welcome.waitForTimeout(3300);
+  if(await welcome.getByTestId('settings-login').count() || await welcome.getByTestId('login-page').count())
+    throw Error('Ordinary homepage entry unexpectedly opened login');
+  note('WELCOME yellow highlight slid both ways, compact yellow homepage button in both themes, no delayed login');
   if(await welcome.evaluate(()=>localStorage.getItem('sw_theme'))!=='"dark"') throw Error('Guest theme lost');
   // A saved choice must survive a change to the underlying device theme.
   await welcome.emulateMedia({colorScheme:'light'});
@@ -900,11 +911,44 @@ try {
   await welcome.screenshot({path:out+'/welcome-saved-mode.png'});
   const chosen=await darkChoice.evaluate(el=>getComputedStyle(el.parentElement).backgroundColor);
   if(chosen!=='rgb(24, 24, 23)') throw Error('Saved dark mode not selected in Settings after restart: '+chosen);
-  note('BROWSE FIRST guest entry and saved dark appearance after restart passed');
+  note('WELCOME guest entry and saved dark appearance after restart passed');
 } catch(e) {
-  note('BROWSE FIRST CHECK '+String(e).slice(0,260));
-  await welcome.screenshot({path:out+'/browse-first-error.png'});
+  note('WELCOME CHECK '+String(e).slice(0,260));
+  await welcome.screenshot({path:out+'/welcome-error.png'});
 } finally { await welcome.close(); }
+
+// Only the first step's Skip should schedule a one-off login prompt on Home.
+const skipped=await browser.newPage({...mobilePreview,colorScheme:'light'});
+skipped.setDefaultTimeout(5000);
+try {
+  await skipped.route('**/*',mockApi);
+  await skipped.addInitScript(()=>localStorage.setItem('sw_lang','"en"'));
+  await skipped.goto('http://localhost:8000/sajiloway-app/');
+  const skip=skipped.getByTestId('welcome-skip');
+  const guest=skipped.getByText('Guest',{exact:true}).first();
+  const popup=skipped.getByTestId('settings-login');
+  await skip.waitFor();
+  const start=Date.now();
+  await skip.click();
+  await guest.waitFor();
+  if(await popup.count()) throw Error('Skip opened login before Home');
+  await popup.waitFor();
+  const elapsed=Date.now()-start;
+  if(elapsed<2850 || elapsed>5000) throw Error('Unexpected Skip delay '+elapsed+'ms');
+  await popup.getByPlaceholder('Email or phone',{exact:true}).waitFor();
+  await popup.getByPlaceholder('Password',{exact:true}).waitFor();
+  await skipped.waitForTimeout(250);
+  await skipped.screenshot({path:out+'/skip-login.png'});
+  await skipped.getByLabel('Close',{exact:true}).last().click();
+  await popup.waitFor({state:'detached'});
+  await guest.waitFor();
+  await skipped.waitForTimeout(3250);
+  if(await popup.count()) throw Error('Skipped login opened twice');
+  note('WELCOME Skip reached Home, login popup after '+elapsed+'ms, dismissed once and stayed closed');
+} catch(e){
+  note('WELCOME SKIP CHECK '+String(e).slice(0,300));
+  await skipped.screenshot({path:out+'/skip-error.png'});
+} finally { await skipped.close(); }
 
 const transition=await browser.newPage({...mobilePreview,colorScheme:'light'});
 transition.setDefaultTimeout(5000);

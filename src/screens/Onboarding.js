@@ -134,7 +134,11 @@ export default function Onboarding() {
   const header = (
     <View style={[s.top, { paddingTop: insets.top + 9 }]}>
       <View style={s.left}>
-        {i > 0 ? <TopBtn name="back" label={t('Back')} onPress={back} /> : null}
+        {i === 0 ? (
+          <Button testID="welcome-skip" title={t('Skip')} kind="link" small full={false}
+            onPress={app.skipOnboarding}
+            style={[s.skip, { backgroundColor: dark ? C.soft : 'rgba(255,255,255,0.44)', borderColor: 'rgba(128,128,128,0.14)' }]} />
+        ) : <TopBtn name="back" label={t('Back')} onPress={back} />}
       </View>
       <View testID="welcome-progress" style={s.dots} pointerEvents="none">
         {[0, 1, 2, 3].map(k => (
@@ -170,7 +174,7 @@ export default function Onboarding() {
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
           <Animated.View style={[{ flex: 1 }, move]}>
             <ScrollView {...pull.props} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 22, paddingTop: 6, paddingBottom: insets.bottom + 30, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
-              <LoginBody width={Math.min(width, 560) - 44} mode={form} setMode={setForm} onDone={finishOnboarding} onBrowse={finishOnboarding} />
+              <LoginBody width={Math.min(width, 560) - 44} mode={form} setMode={setForm} onDone={finishOnboarding} onGoHome={finishOnboarding} />
             </ScrollView>
             {pull.indicator}
           </Animated.View>
@@ -210,6 +214,7 @@ const s = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingBottom: 8 },
   // Equal sides center the dots until a narrow screen needs room for the switches.
   left: { flex: 1, minWidth: 46, alignItems: 'flex-start' },
+  skip: { minWidth: 62, maxWidth: '100%', height: 44, paddingHorizontal: 10, borderWidth: 1 },
   dots: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   actions: { flex: 1, minWidth: 136, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
