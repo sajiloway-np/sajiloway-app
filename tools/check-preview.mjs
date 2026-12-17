@@ -845,7 +845,12 @@ try {
     await welcome.waitForFunction(dark=>
       document.querySelector('[data-testid="welcome-theme"]')?.getAttribute('aria-checked')===String(dark) &&
       JSON.parse(localStorage.getItem('sw_theme'))===(dark?'dark':'light'),step%2===1);
-    if(step===1) await welcome.screenshot({path:out+'/welcome-narrow-ne-dark.png'});
+    if(step===1){
+      // expo-image swaps the SVG after the palette changes. Capture the final
+      // frame, including the dark-mode pin and back arrow at phone width.
+      await welcome.waitForTimeout(350);
+      await welcome.screenshot({path:out+'/welcome-narrow-ne-dark.png'});
+    }
     await button('English').click();
     await button(en).waitFor();
     if(step===0) await welcome.screenshot({path:out+'/welcome-en-light.png'});
@@ -860,7 +865,17 @@ try {
   await browse.click();
   await welcome.getByRole('tab',{name:'All listings',exact:true}).waitFor();
   if(await welcome.evaluate(()=>localStorage.getItem('sw_theme'))!=='"dark"') throw Error('Guest theme lost');
-  note('BROWSE FIRST dark onboarding and guest entry passed');
+  // A saved choice must survive a change to the underlying device theme.
+  await welcome.emulateMedia({colorScheme:'light'});
+  await welcome.reload();
+  await welcome.getByRole('tab',{name:'Settings',exact:true}).click();
+  const darkChoice=welcome.getByText('Dark',{exact:true});
+  await darkChoice.waitFor();
+  await welcome.waitForTimeout(350);
+  await welcome.screenshot({path:out+'/welcome-saved-mode.png'});
+  const chosen=await darkChoice.evaluate(el=>getComputedStyle(el.parentElement).backgroundColor);
+  if(chosen!=='rgb(24, 24, 23)') throw Error('Saved dark mode not selected in Settings after restart: '+chosen);
+  note('BROWSE FIRST guest entry and saved dark appearance after restart passed');
 } catch(e) {
   note('BROWSE FIRST CHECK '+String(e).slice(0,260));
   await welcome.screenshot({path:out+'/browse-first-error.png'});
