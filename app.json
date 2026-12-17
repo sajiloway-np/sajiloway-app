@@ -2,6 +2,12 @@
   "expo": {
     "name": "SajiloWay",
     "slug": "sajiloway",
+    "owner": "sajiloway",
+    "extra": {
+      "eas": {
+        "projectId": "9361d09d-c52f-4992-a566-6b9855310831"
+      }
+    },
     "scheme": "sajiloway",
     "version": "0.1.0",
     "orientation": "portrait",
