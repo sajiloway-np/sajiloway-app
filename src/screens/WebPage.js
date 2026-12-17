@@ -5,6 +5,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Platform, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { C } from '../theme';
+import { API } from '../config';
 import { getLang, t } from '../i18n';
 import { T } from '../ui';
 import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
@@ -23,6 +24,20 @@ export default function WebPage({ route, navigation, onBack }) {
   const back = onBack || (() => navigation.goBack());
   const src = useMemo(() => appUrl(p.url), [p.url]);
   const [loading, setLoading] = useState(true);
+  const publicPage = Platform.OS === 'web' && ['about', 'privacy', 'terms', 'help'].includes(p.pageKey);
+  const [html, setHtml] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!publicPage) return;
+    let active = true;
+    setLoading(true); setFailed(false); setHtml(null);
+    fetch(API + '/app/page/' + p.pageKey + '?umc_l=' + (getLang() === 'ne' ? 'ne' : 'en'), { credentials: 'omit' })
+      .then(r => { if (!r.ok) throw Error('Page unavailable'); return r.json(); })
+      .then(data => { if (typeof data.html !== 'string') throw Error('Invalid page'); if (active) setHtml(data.html); })
+      .catch(() => { if (active) setFailed(true); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [publicPage, p.pageKey, src]);
 
   // In the phone app (until the page viewer is built in): the in-app viewer, then back here.
   useEffect(() => {
@@ -35,7 +50,13 @@ export default function WebPage({ route, navigation, onBack }) {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <View style={{ flex: 1, marginTop: top }}>
-        {Platform.OS === 'web' && src
+        {publicPage ? (html !== null ? React.createElement('iframe', {
+              title: p.title || 'SajiloWay',
+              sandbox: 'allow-popups allow-popups-to-escape-sandbox',
+              srcDoc: '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src https: data:; style-src \'unsafe-inline\';"><base target="_blank" href="' + new URL(src).origin + '/"><style>body{font:16px/1.6 system-ui,sans-serif;margin:20px;color:#222;background:#fff;overflow-wrap:anywhere}img{max-width:100%;height:auto}a{color:#765900}h1,h2,h3{line-height:1.2}table{max-width:100%}</style></head><body>' + html + '</body></html>',
+              style: { width: '100%', height: '100%', border: 0, background: C.bg },
+            }) : failed ? <View style={{ padding: 24 }}><T>{getLang() === 'ne' ? 'पृष्ठ खोल्न सकिएन।' : 'Page unavailable. Use the globe button to open the website.'}</T></View> : null)
+          : Platform.OS === 'web' && src
           ? React.createElement('iframe', {
               src,
               title: p.title || 'SajiloWay',
