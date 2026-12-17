@@ -810,17 +810,51 @@ try {
   await welcome.route('**/*',mockApi);
   await welcome.addInitScript(()=>localStorage.setItem('sw_lang','"en"'));
   await welcome.goto('http://localhost:8000/sajiloway-app/');
-  const press=name=>welcome.getByRole('button',{name,exact:true}).click();
-  await press('Get started');
-  await press('Not now');
-  await welcome.getByRole('button',{name:'Turn on notifications',exact:true}).waitFor();
-  await press('Not now');
+  const button=name=>welcome.getByRole('button',{name,exact:true});
+  const toggle=welcome.getByTestId('welcome-theme');
+  const progress=welcome.getByTestId('welcome-progress');
+  const origin=await welcome.evaluate(()=>performance.timeOrigin);
+  const steps=[
+    ['Get started','सुरु गरौं'],['Allow location','स्थान अनुमति दिनुहोस्'],
+    ['Turn on notifications','सूचनाहरू खोल्नुहोस्'],['Browse first','पहिले हेर्छु']
+  ];
+  for(const [step,[en,ne]] of steps.entries()){
+    await button(en).waitFor();
+    const width=step===1 ? 320 : 390;
+    await welcome.setViewportSize({width,height:width===320 ? 640 : 844});
+    await welcome.waitForTimeout(350);
+    const lang=button('नेपाली');
+    const [languageBox,modeBox]=await Promise.all([lang.boundingBox(),toggle.boundingBox()]);
+    const dots=await progress.evaluate(el=>Array.from(el.children,c=>c.getBoundingClientRect().toJSON()));
+    const controls=[languageBox,modeBox,...dots];
+    if(step) controls.push(await button('Back').boundingBox());
+    const overlaps=(a,b)=>a.x<b.x+b.width && b.x<a.x+a.width && a.y<b.y+b.height && b.y<a.y+a.height;
+    if(!dots.length || languageBox.x>=modeBox.x || controls.some((a,i)=>
+      a.x<0 || a.x+a.width>width || controls.slice(i+1).some(b=>overlaps(a,b))))
+      throw Error('Welcome control order or overlap on step '+(step+1));
+    if(await toggle.getAttribute('role')!=='switch' || await toggle.getAttribute('aria-checked')!==String(step%2===0))
+      throw Error('Unexpected welcome mode on step '+(step+1));
+    await lang.click();
+    await button(ne).waitFor();
+    await toggle.click();
+    await welcome.waitForFunction(dark=>
+      document.querySelector('[data-testid="welcome-theme"]')?.getAttribute('aria-checked')===String(dark) &&
+      JSON.parse(localStorage.getItem('sw_theme'))===(dark?'dark':'light'),step%2===1);
+    if(step===1) await welcome.screenshot({path:out+'/welcome-narrow-ne-dark.png'});
+    await button('English').click();
+    await button(en).waitFor();
+    if(step===0) await welcome.screenshot({path:out+'/welcome-en-light.png'});
+    if(step<3) await button(step===0 ? en : 'Not now').click();
+  }
+  if(await welcome.evaluate(()=>performance.timeOrigin)!==origin) throw Error('Welcome reloaded');
+  note('WELCOME language and theme switches on all four steps, 320 and 390 layout passed');
   const browse=welcome.getByTestId('browse-first');
   await browse.waitFor();
   await welcome.waitForTimeout(350);
   await welcome.screenshot({path:out+'/browse-first-dark.png'});
   await browse.click();
   await welcome.getByRole('tab',{name:'All listings',exact:true}).waitFor();
+  if(await welcome.evaluate(()=>localStorage.getItem('sw_theme'))!=='"dark"') throw Error('Guest theme lost');
   note('BROWSE FIRST dark onboarding and guest entry passed');
 } catch(e) {
   note('BROWSE FIRST CHECK '+String(e).slice(0,260));

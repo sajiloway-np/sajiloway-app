@@ -52,13 +52,16 @@ export function AppProvider({ children }) {
   const badgeVersion = useRef(0);
   const badgeRead = useRef(null);
   const pendingCounts = useRef({});
-  const [config, setConfig] = useState(null);
+  // Use translated copy immediately, even when the other language is still loading.
+  const [configs, setConfigs] = useState({});
+  const config = configs[lang] || null;
   const [onboarded, setOnboarded] = useState(true);
   const [saved, setSaved] = useState([]); // ad ids
   const [place, setPlace] = useState(null); // { id, slug, level } from "near me"
   const [notif, setNotif] = useState(() => TYPES.reduce((o, k) => ((o[k] = true), o), {}));
   const ids = useRef({ device: '', guest: '' });
-  const cfgAt = useRef(0);
+  const cfgAt = useRef({});
+  const cfgRequest = useRef({});
   const session = useRef('');
   const pending = useRef(null);
   const [options,setOptions] = useState(null);
@@ -132,20 +135,22 @@ export function AppProvider({ children }) {
       savedRef.current = (sv || []).map(Number); setSaved(savedRef.current);
       setPlace(pl);
       if (n) setNotif(n);
-      const c = l === 'ne' ? cNe : cEn;
-      if (c) setConfig(c);
+      setConfigs({ en: cEn, ne: cNe });
       setReady(true);
     })();
   }, [signOutLocal]);
 
   /* ---------------- the website's app settings (SajiloWay → Website → App) */
   const loadConfig = useCallback(async (force) => {
-    if (!force && Date.now() - cfgAt.current < 5 * 60 * 1000) return;
+    if (!force && Date.now() - (cfgAt.current[lang] || 0) < 5 * 60 * 1000) return;
+    const request = get('/app/config', null, { fresh: !!force });
+    cfgRequest.current[lang] = request;
     try {
-      const c = await get('/app/config',null,{fresh:!!force});
-      cfgAt.current = Date.now();
-      setConfig(c);
-      store.set('config_' + (c && lang), c);
+      const c = await request;
+      if (!c || cfgRequest.current[lang] !== request) return;
+      cfgAt.current[lang] = Date.now();
+      setConfigs(prev => ({ ...prev, [lang]: c }));
+      store.set('config_' + lang, c);
     } catch (e) {
       // Not needed: carry on quietly.
     }
@@ -347,9 +352,6 @@ export function AppProvider({ children }) {
     setLang(l);
     setLangState(l);
     await store.set('lang', l);
-    const c = await store.get('config_' + l, null);
-    if (c) setConfig(c);
-    cfgAt.current = 0;
   }, []);
 
   /* ---------------- this phone, registered with the website */

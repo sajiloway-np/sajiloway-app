@@ -1,6 +1,6 @@
 // First-run welcome: 1 welcome → 2 location → 3 notifications → 4 the full login screen.
 // Pages slide in by themselves (no scrolling needed – works the same on every phone and browser).
-// Back: the round button at the bottom, or swipe right. Words come from the dashboard (App → Settings → Welcome).
+// Back: the header button or a swipe right. Words come from the dashboard (App → Settings → Welcome).
 import { usePullRefresh } from '../ui/usePullRefresh';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, KeyboardAvoidingView, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -11,7 +11,8 @@ import { t } from '../i18n';
 import { useApp } from '../state';
 import { locate, askNotifications } from '../device';
 import * as store from '../storage';
-import { Button, Icon, IconButton, LOGO, T, toast } from '../ui';
+import { Button, Icon, LOGO, T, toast } from '../ui';
+import { TopBtn, TopPill } from '../ui/TopBar';
 import { LoginBody } from './Login';
 
 const ND = Platform.OS !== 'web';
@@ -33,7 +34,8 @@ export default function Onboarding() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const app = useApp();
-  const { config, lang, changeLang, savePlace, finishOnboarding } = app;
+  const { config, lang, changeLang, scheme, setThemeMode, savePlace, finishOnboarding } = app;
+  const dark = scheme === 'dark';
   const w = Object.assign({}, STD[lang], (config && config.welcome) || {});
   const [i, setI] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -96,28 +98,42 @@ export default function Onboarding() {
     { t: w.w3t, p: w.w3p, main: [t('Turn on notifications'), allowNotifications], alt: [t('Not now'), () => skip(3, 'asked_push')] },
   ];
   const move = { opacity: slide.interpolate({ inputRange: [-1, 0, 1], outputRange: [0, 1, 0] }), transform: [{ translateX: slide.interpolate({ inputRange: [-1, 0, 1], outputRange: [-width * 0.35, 0, width * 0.35] }) }] };
-  const dots = (
-    <View style={s.dots} pointerEvents="none">
-      {[0, 1, 2, 3].map((k) => (
-        <View key={k} pointerEvents="none" style={[s.dot, { backgroundColor: i === 3 ? C.line2 : 'rgba(20,20,20,.25)' }, k === i && { width: 22, backgroundColor: i === 3 ? C.k : '#141414' }]} />
-      ))}
+  // Keep the controls outside the sliding content and share them with the login step.
+  const header = (
+    <View style={[s.top, { paddingTop: insets.top + 9 }]}>
+      <View style={s.left}>
+        {i > 0 ? <TopBtn name="back" label={t('Back')} onPress={back} /> : null}
+      </View>
+      <View testID="welcome-progress" style={s.dots} pointerEvents="none">
+        {[0, 1, 2, 3].map(k => (
+          <View key={k} style={[s.dot, { backgroundColor: dark || i === 3 ? C.line2 : 'rgba(20,20,20,.25)' },
+            k === i && { width: 22, backgroundColor: dark ? C.y : C.k }]} />
+        ))}
+      </View>
+      <View style={s.actions}>
+        <TopBtn text={lang === 'ne' ? 'EN' : 'ने'} label={lang === 'ne' ? 'English' : 'नेपाली'}
+          onPress={() => changeLang(lang === 'ne' ? 'en' : 'ne')} />
+        <Pressable testID="welcome-theme" accessibilityRole="switch" accessibilityLabel={t('Dark')}
+          accessibilityState={{ checked: dark }} onPress={() => setThemeMode(dark ? 'light' : 'dark')}
+          style={({ pressed }) => pressed && { opacity: 0.8 }}>
+          <TopPill style={s.mode}>
+            <View style={[s.choice, !dark && { backgroundColor: C.y }]}>
+              <Icon name="sun" size={19} color={dark ? C.g : C.yInk} />
+            </View>
+            <View style={[s.choice, dark && { backgroundColor: C.y }]}>
+              <Icon name="moon" size={18} color={dark ? C.yInk : C.g} />
+            </View>
+          </TopPill>
+        </Pressable>
+      </View>
     </View>
-  );
-  const langBtn = (
-    <Pressable onPress={() => changeLang(lang === 'ne' ? 'en' : 'ne')} style={[s.lang, { backgroundColor: i === 3 ? C.soft : 'rgba(255,255,255,.7)' }]} accessibilityRole="button">
-      <T w="s" size={13} color={i === 3 ? C.k : '#141414'}>{lang === 'ne' ? 'English' : 'नेपाली'}</T>
-    </Pressable>
   );
 
   // Step 4: the real login screen, full screen.
   if (i === 3) {
     return (
       <View style={{ flex: 1, backgroundColor: C.bg }} {...pan.panHandlers}>
-        <View style={[s.top, { paddingTop: insets.top + 10 }]}>
-          <IconButton name="back" bg="soft" size={44} label={t('Back')} onPress={back} />
-          {dots}
-          {langBtn}
-        </View>
+        {header}
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
           <Animated.View style={[{ flex: 1 }, move]}>
             <ScrollView {...pull.props} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 22, paddingTop: 6, paddingBottom: insets.bottom + 30, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
@@ -132,25 +148,21 @@ export default function Onboarding() {
 
   const pg = pages[i];
   return (
-    <View style={{ flex: 1, backgroundColor: C.y }} {...pan.panHandlers}>
-      <View style={[s.top, { paddingTop: insets.top + 10 }]}>
-        {i > 0 ? <IconButton name="back" bg="#ffffff" color="#141414" size={44} label={t('Back')} onPress={back} /> : <View style={{ width: 44, height: 44 }} />}
-        {dots}
-        {langBtn}
-      </View>
+    <View style={{ flex: 1, backgroundColor: dark ? C.bg : C.y }} {...pan.panHandlers}>
+      {header}
       <Animated.View style={[{ flex: 1 }, move]}>
         <ScrollView {...pull.props} showsVerticalScrollIndicator={false}
           contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingBottom: insets.bottom + 20 }}>
           <View style={{ flex: 1, minHeight: 180, alignItems: 'center', justifyContent: 'center' }}>
-            <View style={s.hero}>
-              {i === 0 ? <Image source={LOGO} style={{ width: 92, height: 92 }} contentFit="contain" /> : <Icon name={ICONS[i]} size={60} color="#141414" width={1.4} />}
+            <View style={[s.hero, { backgroundColor: dark ? C.soft : C.card }]}>
+              {i === 0 ? <Image source={LOGO} style={{ width: 92, height: 92 }} contentFit="contain" /> : <Icon name={ICONS[i]} size={60} color={dark ? C.y : C.k} width={1.4} />}
             </View>
           </View>
           <View style={[s.panel, { backgroundColor: C.card }]}>
             <T w="b" size={26} style={{ letterSpacing: lang === 'ne' ? 0 : -0.5 }}>{pg.t}</T>
             <T size={15.5} color={C.g} style={{ marginTop: 8 }}>{pg.p}</T>
             <View style={{ marginTop: 22, gap: 8 }}>
-              <Button title={pg.main[0]} kind="dk" busy={busy} onPress={pg.main[1]} />
+              <Button title={pg.main[0]} kind={dark ? 'y' : 'dk'} busy={busy} onPress={pg.main[1]} />
               {pg.alt ? <Button title={pg.alt[0]} kind="link" onPress={pg.alt[1]} /> : null}
             </View>
           </View>
@@ -162,10 +174,14 @@ export default function Onboarding() {
 }
 
 const s = StyleSheet.create({
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingBottom: 6, minHeight: 50 },
-  dots: { position: 'absolute', left: 0, right: 0, bottom: 6, height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingBottom: 8 },
+  // Equal sides center the dots until a narrow screen needs room for the switches.
+  left: { flex: 1, minWidth: 46, alignItems: 'flex-start' },
+  dots: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  lang: { height: 38, paddingHorizontal: 14, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
-  hero: { width: 156, height: 156, borderRadius: 78, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center' },
+  actions: { flex: 1, minWidth: 136, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
+  mode: { minHeight: 46, paddingLeft: 4, paddingRight: 4, width: 82 },
+  choice: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  hero: { width: 156, height: 156, borderRadius: 78, alignItems: 'center', justifyContent: 'center' },
   panel: { borderRadius: 32, padding: 24 },
 });
