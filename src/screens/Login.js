@@ -1,6 +1,6 @@
 import { useSheetScroll } from '../navigator';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from '../theme';
@@ -42,7 +42,7 @@ export function LoginBody({ mode, setMode, onDone, onBrowse }) {
   }, [mode, a]);
   const ne = getLang() === 'ne';
   return (
-    <View>
+    <View testID="auth-content" style={{ flexShrink: 0 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
         <Image source={LOGO} style={{ width: 34, height: 34 }} contentFit="contain" />
         <T w="b" size={22} style={{ letterSpacing: -0.4 }}>SajiloWay</T>
@@ -85,14 +85,15 @@ export default function Login({ navigation, route }) {
   const top = useTopGap(12);
   const sheetScroll = useSheetScroll();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const W = Math.min(width, 560);
   const [mode, setMode] = useState((route.params && route.params.mode) || '');
   return (
     <View testID={popup ? "settings-login" : "login-page"} style={{ flex: 1, backgroundColor: C.bg }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView {...sheetScroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: popup ? 30 : top, paddingBottom: (popup ? 94 : 40) + insets.bottom, width: W, alignSelf: 'center', paddingHorizontal: 22 }}>
-          <LoginBody width={W} mode={mode} setMode={setMode} onDone={() => navigation.goBack()} />
+        <ScrollView {...sheetScroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
+          {/* Split free space evenly. Keep the back and close controls clear when the form needs to scroll. */}
+          <View style={[s.spacer, { minHeight: popup ? 30 : top }]} />
+          <LoginBody mode={mode} setMode={setMode} onDone={() => navigation.goBack()} />
+          <View style={[s.spacer, { minHeight: (popup ? 94 : 40) + insets.bottom }]} />
         </ScrollView>
       </KeyboardAvoidingView>
       {!popup && <TopBar><TopBtn name="back" label={t('Back')} onPress={() => navigation.goBack()} /></TopBar>}
@@ -101,5 +102,7 @@ export default function Login({ navigation, route }) {
 }
 
 const s = StyleSheet.create({
+  content: { flexGrow: 1, width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 22 },
+  spacer: { flexGrow: 1, flexBasis: 0 },
   google: { height: 52, borderRadius: 999, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
 });

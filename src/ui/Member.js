@@ -1,6 +1,6 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useState } from 'react';
-import { Platform, Pressable, ScrollView, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import * as Picker from 'expo-image-picker';
 import { C } from '../theme';
 import { post } from '../api';
@@ -11,14 +11,29 @@ import { Button, Chip, Input, T, useBottomGap } from './index';
 import TopBar, { TopBtn, TopPill, useTopGap } from './TopBar';
 import TreePicker from './TreePicker';
 
+const layout = StyleSheet.create({
+  column: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: 18 },
+  overlay: { position: 'absolute' },
+  progress: { paddingLeft: 6, paddingRight: 6, paddingVertical: 8, borderRadius: 28 },
+});
+
 export function MemberPage({ navigation, title, back = true, children, scroll, steps, controls }) {
   const top = useTopGap(10);
   const bottom = useBottomGap(24);
   const inset = useSafeAreaInsets();
   const { token, lang, refreshMe } = useApp();
+  // Keep the form scrollable underneath both overlays. Measure the actual
+  // heights so larger text, translations and errors never cover the last field.
+  const [stepHeight, setStepHeight] = useState(74);
+  const [controlHeight, setControlHeight] = useState(40);
+  const stepTop = top - 6;
+  const controlBottom = Math.max(inset.bottom, 12) + (back ? 4 : 80);
+  const paddingTop = steps ? stepTop + stepHeight + 12 : top;
+  const paddingBottom = controls ? controlBottom + controlHeight + 18 : bottom;
   return <View style={{ flex: 1, backgroundColor: C.bg }}>
-    {steps && <View style={{paddingTop:top,paddingHorizontal:18,width:'100%',maxWidth:640,alignSelf:'center'}}>{steps}</View>}
-    <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: steps ? 12 : top, paddingBottom: controls ? 22 : bottom, paddingHorizontal: 18, maxWidth: 640, width: '100%', alignSelf: 'center', gap: 16 }}>
+    <ScrollView ref={scroll} keyboardShouldPersistTaps="handled"
+      testID={steps ? 'posting-scroll' : undefined}
+      contentContainerStyle={[layout.column, { paddingTop, paddingBottom, gap: 16 }]}>
       {token ? children || <Panel>
         <T>{lang === 'ne' ? 'खाता लोड हुँदैछ…' : 'Loading account…'}</T>
         <Button kind="g" title={lang === 'ne' ? 'पुनः प्रयास' : 'Retry'} onPress={() => refreshMe(true)} />
@@ -29,7 +44,18 @@ export function MemberPage({ navigation, title, back = true, children, scroll, s
         <Button kind="dk" title={t('Create account')} onPress={() => navigation.push('Login', { mode: 'up' })} />
       </Panel>}
     </ScrollView>
-    {controls && <View style={{paddingTop:8,paddingBottom:Math.max(inset.bottom,12)+(back ? 4 : 80),paddingHorizontal:18,width:'100%',maxWidth:640,alignSelf:'center'}}>{controls}</View>}
+    {steps && (
+      <View pointerEvents="box-none" style={[layout.column, layout.overlay, { top: stepTop }]}
+        onLayout={e => setStepHeight(e.nativeEvent.layout.height)}>
+        <TopPill style={layout.progress}>{steps}</TopPill>
+      </View>
+    )}
+    {controls && (
+      <View pointerEvents="box-none" style={[layout.column, layout.overlay, { bottom: controlBottom }]}
+        onLayout={e => setControlHeight(e.nativeEvent.layout.height)}>
+        {controls}
+      </View>
+    )}
     <TopBar>
       {back && <TopBtn name="back" label={t('Back')} onPress={() => navigation.goBack()} />}
       <TopPill style={{ paddingLeft: 16 }}><T w="b" size={18} lines={1}>{title}</T></TopPill>

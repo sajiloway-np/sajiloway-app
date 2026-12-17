@@ -250,6 +250,29 @@ try {
     await button.click();
   };
   await nextStep();
+  const progress=member.getByTestId('posting-steps');
+  const actions=member.getByTestId('posting-actions');
+  const form=member.getByTestId('posting-scroll');
+  await actions.getByRole('button',{name:'Previous'}).waitFor();
+  const position=async()=>[(await progress.boundingBox()).y,(await actions.boundingBox()).y];
+  const start=await position();
+  const offset=await form.evaluate(el=>{el.scrollTop=96; return el.scrollTop;});
+  await capture('posting-scroll');
+  const end=await position();
+  const glass=el=>{
+    for(let n=el;n;n=n.parentElement){
+      const css=getComputedStyle(n);
+      if(css.backdropFilter && css.backdropFilter!=='none') return css.backdropFilter;
+    }
+    return 'none';
+  };
+  note('POST GLASS '+[await progress.evaluate(glass),await btn('Previous').evaluate(glass),await btn('Next').evaluate(glass)].join(' / '));
+  const gapClear=await actions.evaluate(el=>{
+    const b=el.getBoundingClientRect();
+    return !el.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2));
+  });
+  note('POST FIXED '+JSON.stringify({start,end,offset,gapClear}));
+  if(!offset || !gapClear || start.some((v,i)=>Math.abs(v-end[i])>1)) throw Error('Posting controls moved or blocked scrolling');
   await nextStep();
   await member.getByText(/Enter at least 4 characters/).waitFor();
   await capture('required-title');
@@ -352,10 +375,20 @@ try {
   const create=page.getByRole('button',{name:'Create account',exact:true}).first();
   await login.waitFor();
   note('AUTH widths '+(await login.boundingBox()).width+' '+(await create.boundingBox()).width);
+  const authPosition=async(id,mode)=>{
+    const screen=page.getByTestId(id);
+    const area=await screen.boundingBox();
+    const form=await screen.getByTestId('auth-content').boundingBox();
+    const dy=form.y+form.height/2-area.y-area.height/2;
+    const dx=form.x+form.width/2-area.x-area.width/2;
+    note('AUTH center '+id+' '+mode+' '+JSON.stringify({dx,dy,height:form.height,screen:area.height}));
+    if(Math.abs(dx)>2 || (area.height-form.height>=190 && Math.abs(dy)>2)) throw Error('Auth form off center');
+  };
   for(const mode of [login,create]){
     await mode.click();
     await page.getByTestId('settings-login').waitFor();
     await shot(mode===login?'settings-login':'settings-create',350);
+    await authPosition('settings-login',mode===login?'login':'create');
     await page.reload();
     await page.getByRole('tab',{name:'Settings'}).click();
   }
@@ -365,8 +398,23 @@ try {
     await page.getByRole('tab',{name:'Post',exact:true}).click();
     await page.getByRole('button',{name,exact:true}).last().click();
     await page.getByTestId('login-page').waitFor();
+    await shot(name==='Log in'?'page-login':'page-create',350);
+    await authPosition('login-page',name);
     note('AUTH full page '+name+' passed');
   }
+  await page.setViewportSize({width:320,height:568});
+  await page.waitForTimeout(250);
+  const formBody=page.getByTestId('login-page').getByTestId('auth-content');
+  const short=await formBody.evaluate(el=>{
+    const before=el.getBoundingClientRect().top;
+    el.scrollIntoView({block:'end'});
+    return [before,el.getBoundingClientRect().bottom,innerHeight];
+  });
+  note('AUTH short viewport '+JSON.stringify(short));
+  await shot('short-create',200);
+  await page.setViewportSize({width:430,height:932});
+  await page.waitForTimeout(300);
+  await authPosition('login-page','resized');
 } catch(e) {note('AUTH CHECK '+String(e).slice(0,240));}
 try {
   await member.reload();

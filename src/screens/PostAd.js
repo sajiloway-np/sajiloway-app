@@ -6,8 +6,22 @@ import { get, post, currentSession } from '../api';
 import { useApp } from '../state';
 import { C } from '../theme';
 import { t } from '../i18n';
-import { Button, Icon, T } from '../ui';
+import { Button, Glass, Icon, T } from '../ui';
 import { MemberPage, Field, Options, Panel, PlaceOrCategory, photos, upload } from '../ui/Member';
+
+// Blur only the individual controls so the gap between them stays clear.
+function PostingButton({ kind, ...props }) {
+  const fill = { g: C.soft, dk: C.dk, y: C.y }[kind];
+  return (
+    <Glass intensity={40} tint={kind === 'dk' ? 'dark' : undefined}
+      style={{ borderRadius: 22, overflow: 'hidden', flexShrink: 1, backgroundColor: 'transparent' }}>
+      <Button small kind={kind} {...props} style={{
+        minWidth: 96, paddingHorizontal: 14, backgroundColor: fill + 'd9',
+        borderWidth: 1, borderColor: kind === 'g' ? C.k + '1a' : 'rgba(255,255,255,.24)',
+      }} />
+    </Glass>
+  );
+}
 
 export default function PostAd({ navigation, route }) {
   const { me, token } = useApp();
@@ -167,7 +181,7 @@ function Editor({ user, navigation, id, back }) {
     {!id && <Button kind="g" title={l('Post another ad','अर्को विज्ञापन राख्नुहोस्')} onPress={() => { set(empty); pictures([]); details({}); finish(null); schemaSet(null); accept(false); go(0); }} />}
   </Panel></MemberPage>;
   const steps = (
-    <View testID="posting-steps" style={{flexDirection:'row',marginVertical:6}}>
+    <View testID="posting-steps" style={{flexDirection:'row',flex:1}}>
       {labels.map((label,i)=><Pressable key={i} disabled={i>=step || !!busy} accessibilityRole="button"
         accessibilityLabel={(i+1)+' '+label} accessibilityState={{selected:i===step}} onPress={()=>go(i)}
         style={{flex:1,alignItems:'center',gap:6}}>
@@ -179,14 +193,27 @@ function Editor({ user, navigation, id, back }) {
       </Pressable>)}
     </View>
   );
-  const controls = (<View style={{gap:6}}>
-    {!!error && <T center size={13} color={C.red} accessibilityRole="alert">{error}</T>}
-    <View style={{flexDirection:'row',gap:10,justifyContent:'space-between'}}>
-      {step>0 ? <Button full={false} kind="g" small disabled={!!busy} title={l('Previous','अघिल्लो')} onPress={()=>go(step-1)} /> : <View/>}
-      {step<4 ? <Button full={false} small style={{minWidth:96}} kind="dk" title={l('Next','अर्को')} disabled={!!busy || (!!form.category && !schema)} onPress={advance} />
-        : <Button full={false} small style={{flexShrink:1}} title={l('Submit for review','समीक्षाका लागि पठाउनुहोस्')} busy={busy==='submit'} disabled={!!busy || !schema || !!schema.error} onPress={()=>save(false)} />}
+  const controls = (
+    <View pointerEvents="box-none" style={{ gap: 6 }}>
+      {!!error && (
+        <Glass intensity={40} style={{ backgroundColor: C.card + 'ed', borderRadius: 14, padding: 8 }}>
+          <T center size={13} color={C.red} accessibilityRole="alert">{error}</T>
+        </Glass>
+      )}
+      <View testID="posting-actions" pointerEvents="box-none"
+        style={{ flexDirection: 'row', gap: 10, justifyContent: 'space-between' }}>
+        {step > 0 ? (
+          <PostingButton kind="g" disabled={!!busy} title={l('Previous','अघिल्लो')} onPress={() => go(step-1)} />
+        ) : <View />}
+        {step < 4 ? (
+          <PostingButton kind="dk" title={l('Next','अर्को')} disabled={!!busy || (!!form.category && !schema)} onPress={advance} />
+        ) : (
+          <PostingButton kind="y" title={l('Submit for review','समीक्षाका लागि पठाउनुहोस्')}
+            busy={busy==='submit'} disabled={!!busy || !schema || !!schema.error} onPress={() => save(false)} />
+        )}
+      </View>
     </View>
-  </View>);
+  );
   return <MemberPage {...page} steps={steps} controls={controls}>
     <View ref={contentRef} collapsable={false} pointerEvents={busy ? 'none' : 'auto'} style={{gap:14}}>
     {step===0 && <Panel title={l('Pick a category','वर्ग छान्नुहोस्')}>
