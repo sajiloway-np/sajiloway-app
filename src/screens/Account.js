@@ -1,7 +1,7 @@
-import { useHorizontalSwipe } from '../navigator';
+import MyAds from './MyAds';
 import {goTab} from '../nav';
-import React, { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { LoadingImage as Image } from '../ui';
 import { C } from '../theme';
 import { t } from '../i18n';
@@ -15,10 +15,13 @@ export default function Account({ navigation, route, active }) {
   const { section } = route.params;
   useAccountBadges(active && section === 'overview');
   const title = section==='password' ? (lang==='ne'?'पासवर्ड बदल्नुहोस्':'Change password') : section==='comments' ? (lang==='ne'?'टिप्पणी':'Comments') : section==='help' ? (lang==='ne'?'सहायता अनुरोध':'Support requests') : section === 'overview' ? (lang==='ne'?'मेरो खाता':'My account') : t(({ profile: 'Profile', ads: 'My ads', devices: 'Devices signed in', chat: 'Messages' })[section]);
+  if (token && me?.me) {
+    if (section==='ads') return <MyAds key={me.me.id} navigation={navigation}/>;
+    if (!['overview','password','profile'].includes(section))
+      return <Records key={me.me.id} title={title} navigation={navigation} params={route.params}/>;
+  }
   return <MemberPage navigation={navigation} title={title}>
-    {token && me?.me && (section==='password' ? <Password key={me.me.id} person={me.me} navigation={navigation}/> : section === 'overview' ? <Overview navigation={navigation}/> : section === 'profile'
-      ? <Profile key={me.me.id} person={me.me} navigation={navigation} />
-      : <Records key={me.me.id} navigation={navigation} params={route.params} />)}
+    {token && me?.me && (section==='password' ? <Password key={me.me.id} person={me.me} navigation={navigation}/> : section === 'overview' ? <Overview navigation={navigation}/> : <Profile key={me.me.id} person={me.me} navigation={navigation} />)}
   </MemberPage>;
 }
 
@@ -147,58 +150,76 @@ function Password({person,navigation}) {
   </Panel>;
 }
 
-function StatusFilters({ label, items, value, onChange }) {
-  const horizontalTouch = useHorizontalSwipe();
-  const scroll = useRef(null);
-  const width = useRef(0);
-  const positions = useRef({});
-  const choose = key => {
-    const chip = positions.current[key];
-    if (chip) scroll.current?.scrollTo({ x: Math.max(0, chip.x + (chip.width - width.current) / 2), animated: true });
-    onChange(key);
-  };
-  return <View style={{ gap: 8 }}>
-    <T size={13} w="s">{label}</T>
-    <ScrollView horizontal ref={scroll} testID="ad-status-scroll"
-      onTouchStart={()=>{ if(horizontalTouch) horizontalTouch.current=true; }}
-      keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={Platform.OS==='web'}
-      onLayout={e=>{width.current=e.nativeEvent.layout.width;}}
-      style={Platform.OS==='web' ? {scrollbarWidth:'thin',overscrollBehaviorX:'contain'} : undefined}
-      contentContainerStyle={{gap:7,alignItems:'center',paddingBottom:2}}>
-      {Object.entries(items).map(([key,name])=>
-        <View key={key} onLayout={e=>{positions.current[key]=e.nativeEvent.layout;}}>
-          <Chip on={key===value} label={name} onPress={()=>choose(key)}/>
-        </View>)}
-    </ScrollView>
-  </View>;
+function SupportForm({onSent}) {
+  const {memberOptions, token, lang} = useApp();
+  const ne = lang==='ne';
+  const defaults = [
+    ['ad',ne?'मेरो विज्ञापन / स्वीकृति':'My ad / approval'],
+    ['account',ne?'मेरो खाता':'My account'],
+    ['report',ne?'समस्या वा प्रयोगकर्ताको रिपोर्ट':'Report a problem or a user'],
+    ['promote',ne?'विशेष विज्ञापन / प्रचार':'Featuring / advertising'],
+    ['other',ne?'अन्य':'Something else']
+  ];
+  const topics = memberOptions?.helpTopics?.length ? memberOptions.helpTopics : defaults;
+  const [choice,choose] = useState('ad');
+  const topic = topics.some(([key])=>key===choice) ? choice : topics[0][0];
+  const [message, type] = useState('');
+  const [error,fail] = useState('');
+  const [busy,wait] = useState(false);
+  const sending = useRef(false);
+  const length = Array.from(message.trim()).length;
+  const valid = length>=10 && length<=3000;
+  async function sendRequest() {
+    if (!valid || sending.current || !currentSession(token)) return;
+    sending.current=true;
+    wait(true); fail('');
+    try {
+      const result = await post('/me/help',{topic,message:message.trim()});
+      if (!currentSession(token)) return;
+      if (!result?.msg) throw new Error(t('Something went wrong. Please try again.'));
+      toast(result.msg);
+      type('');
+      onSent();
+    } catch(e) { fail(e.message); }
+    finally { sending.current=false; wait(false); }
+  }
+  return <Panel title={ne?'सहायता लिनुहोस्':'Ask for help'}>
+    <T w="s" size={13}>{ne?'विषय':'Topic'}</T>
+    <View style={{gap:7,flexDirection:'row',flexWrap:'wrap'}}>
+      {topics.map(([key,label])=><Chip key={key} label={label} on={topic===key}
+        onPress={()=>{if(!busy)choose(key);}}/>)}
+    </View>
+    <Field required testID="support-message" multiline editable={!busy} maxLength={3000}
+      label={ne?'सन्देश':'Message'} value={message} onChangeText={v=>{type(v);fail('');}}/>
+    <View style={{flexDirection:'row',justifyContent:'space-between',gap:8}}>
+      <T size={12} color={length>0 && !valid?C.red:C.g}>{ne?'कम्तीमा १० अक्षर':'At least 10 characters'}</T>
+      <T size={12} color={C.g}>{length} / 3000</T>
+    </View>
+    {!!error && <T color={C.red} accessibilityRole="alert">{error}</T>}
+    <Button testID="support-send" title={ne?'अनुरोध पठाउनुहोस्':'Send request'} busy={busy}
+      disabled={!valid} onPress={sendRequest}/>
+  </Panel>;
 }
 
-function RecordsSkeleton({ section, conversation }) {
-  const ads = section === 'ads';
+function RecordsSkeleton({ conversation }) {
   return <View testID="account-skeleton" accessibilityState={{busy:true}} style={{gap:16}}>
     {conversation ? <Panel>
       {[54,68,44,64].map((w,i)=><Skel key={w} h={54} r={14} w={w+'%'} style={{alignSelf:i%2?'flex-end':'flex-start'}}/>)}
       <Skel h={120} r={16}/>
     </Panel> : [0,1,2].map(i=><Panel key={i}>
       <View style={{flexDirection:'row',gap:12,alignItems:'center'}}>
-        {ads && <Skel w={78} h={72} r={14}/>}
         <View style={{flex:1,gap:10}}>
           <Skel w={i%2?'58%':'72%'} h={16}/><Skel w="45%" h={13}/><Skel w="62%" h={11}/>
         </View>
       </View>
-      {ads && <><Skel h={40} r={20}/><Skel h={40} r={20}/></>}
     </Panel>)}
   </View>;
 }
 
-function Records({ navigation, params }) {
+function Records({ navigation, params, title }) {
   const { section, thread, listing } = params;
-  const { lang, me, refreshMe, refreshBadges, updateCounts, adsVersion, adsChanged, memberOptions, token } = useApp();
+  const { lang, me, refreshMe, refreshBadges, updateCounts, refreshOptions, token } = useApp();
   const ne = lang === 'ne';
-  const [status,filter]=useState('');
-  const [search,type]=useState('');
-  const [q,query]=useState('');
-  const [feature,select]=useState(null);
   const [page, move] = useState(1);
   const [result, show] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -213,9 +234,7 @@ function Records({ navigation, params }) {
     try {
       const result = await (confirm.remove ? del(confirm.url) : post(confirm.url,confirm.payload || {}));
       if(!currentSession(token)) return;
-      if(section==='ads') adsChanged(result.row);
-      if(section==='help'||section==='comments') write('');
-      select(null);
+      if(section==='comments') write('');
       toast(result.msg); ask(null); reload(n=>n+1);
     } catch(e) { fail(e.message); }
     finally {wait(false);}
@@ -227,24 +246,31 @@ function Records({ navigation, params }) {
       <Button small kind="g" title={t('Cancel')} disabled={busy} onPress={()=>ask(null)}/>
     </View> : <Button small kind="g" title={label} disabled={busy} onPress={()=>ask({url,remove,payload})}/>;
   const path = section==='comments' ? '/items/'+params.ad+'/comments' : listing ? '/me/chats/ad/' + listing : thread ? '/me/chats/' + thread : '/me/' + (section === 'chat' ? 'chats' : section);
-  const key = JSON.stringify([path, page, lang, status, q]);
+  const key = JSON.stringify([path,page,lang]);
   const data = result?.key === key ? result.value : null;
-  useEffect(() => {
-    let live = true;
+  const read = useRef(null);
+  const load = useCallback(async () => {
+    read.current?.abort();
+    const request = read.current = new AbortController();
     setLoading(true);
     fail('');
-    get(path, section==='ads' ? {page,status,q} : {page}).then(r => {
-      if (!live) return;
+    try {
+      const r = await get(path,{page},{fresh:true,signal:request.signal});
+      if (request.signal.aborted || !currentSession(token)) return;
       if (!r) throw new Error(t('Something went wrong. Please try again.'));
       show({key, value:r});
-      if (section==='ads' && !status && !q && Number.isInteger(r.total)) updateCounts({all:r.total});
       if (section==='chat') {
         if (Number.isInteger(r.unread)) updateCounts({unread:r.unread});
         else if (listing) refreshBadges();
       }
-    }).catch(e => { if (live) fail(e.message); }).finally(()=>{ if (live) setLoading(false); });
-    return () => { live = false; };
-  }, [key, path, page, version, adsVersion, status, q, section, listing, updateCounts, refreshBadges]);
+    } catch(e) { if (!request.signal.aborted) fail(e.message); }
+    finally { if (!request.signal.aborted) setLoading(false); }
+  }, [key,path,page,section,listing,token,updateCounts,refreshBadges]);
+  useEffect(() => {
+    load();
+    return () => read.current?.abort();
+  }, [load,version]);
+  const refresh = () => Promise.all([load(),refreshMe(true),section==='help' && refreshOptions()]);
   const send = async () => {
     if (!body.trim() || busy) return;
     wait(true); fail('');
@@ -255,27 +281,17 @@ function Records({ navigation, params }) {
     } catch (e) { fail(e.message); }
     finally { wait(false); }
   };
-  const initial = section === 'ads' && !q && !status ? me.recent : section === 'chat' ? me.chats : [];
+  const initial = section === 'chat' ? me.chats : [];
   const rows = data?.rows || (page === 1 ? initial : []) || [];
   const conversation = !!(thread || listing);
   const placeholder = !data && !error && (conversation || !rows.length);
-  return <>
-    {section==='help' && <Panel title={ne?'सहायता लिनुहोस्':'Ask for help'}>
-      <Field multiline label={ne?'सन्देश':'Message'} value={body} onChangeText={v=>{write(v);ask(null);}}/>
-      {body.trim().length>=10 ? action(ne?'पठाउनुहोस्':'Send request','/me/help',false,{topic:'other',message:body.trim()}) : <T size={13} color={C.g}>{ne?'कम्तीमा १० अक्षर':'Enter at least 10 characters.'}</T>}
-    </Panel>}
-    {section === 'ads' && <>
-      <Button title={t('Post a free ad')} icon="plus" onPress={() => navigation.push('PostAd')} />
-      <Panel>
-        <Field label={ne?'आफ्नो विज्ञापन खोज्नुहोस्':'Search my ads'} value={search} onChangeText={type} returnKeyType="search" onSubmitEditing={()=>{move(1);query(search.trim());}}/>
-        <Button small kind="g" title={t('Search')} onPress={()=>{move(1);query(search.trim());}}/>
-        <StatusFilters label={ne?'अवस्था':'Status'} value={status} onChange={v=>{filter(v);move(1);ask(null);select(null);}}
-          items={ne?{'':'सबै',publish:'सक्रिय',pending:'समीक्षामा',draft:'मस्यौदा',umc_rejected:'अस्वीकृत',umc_expired:'म्याद सकिएको',umc_archived:'बिक्री भयो'}:
-          {'':'All',publish:'Live',pending:'Pending',draft:'Drafts',umc_rejected:'Rejected',umc_expired:'Expired',umc_archived:'Sold / closed'}}/>
-      </Panel>
+  return <MemberPage navigation={navigation} title={title} onRefresh={refresh}>
+    {section==='help' && <>
+      <SupportForm onSent={load}/>
+      <T w="s" size={16}>{ne?'अघिल्ला अनुरोधहरू':'Request history'}</T>
     </>}
     {loading && !placeholder && <Skel h={5} r={3}/>}
-    {placeholder ? <RecordsSkeleton section={section} conversation={conversation} /> : conversation ? <Panel title={params.title}>
+    {placeholder ? <RecordsSkeleton conversation={conversation} /> : conversation ? <Panel title={params.title}>
       {data?.msgs?.map(m => <View key={m.id} style={{ alignSelf: m.mine ? 'flex-end' : 'flex-start', backgroundColor: m.mine ? C.ySoft : C.soft, maxWidth: '90%', borderRadius: 14, padding: 12 }}>
         <T>{m.body}</T><T size={11} color={C.g}>{m.day} · {m.time}</T>
       </View>)}
@@ -293,28 +309,7 @@ function Records({ navigation, params }) {
           {!r.me && action(t('Sign out'),'/me/devices/'+r.id,true)}
         </> : section === 'chat' ? <Pressable onPress={() => navigation.push('Account', { section, thread: r.id, title: r.other?.name })}>
           <T w="b">{r.other?.name} {r.unread ? '(' + r.unread + ')' : ''}</T><T lines={2}>{r.last}</T><T color={C.g} size={12}>{r.when}</T>
-        </Pressable> : <>
-          <View style={{ flexDirection: 'row', gap: 12 }}>
-            {!!r.img && <Image source={{ uri:r.img }} style={{ width: 78, height: 72, borderRadius: 14 }} contentFit="cover" />}
-            <View style={{ flex: 1, gap: 4 }}><T w="b">{r.t}</T><T>{r.p}</T><T size={12} color={C.g}>{r.so || r.sl} · {r.date}</T></View>
-          </View>
-          {!!r.note && <T size={13} color={C.g}>{r.note}</T>}
-          {!!r.promo && <T w="s">{r.promo.status==='requested' ? (ne?'अनुरोध पठाइयो':'Feature requested') : (ne?'विशेष':'Featured')}</T>}
-          {!!r.reason && <T color={C.red}>{r.reason}</T>}
-          {r.status === 'publish' && <Button small kind="g" title={ne ? 'विज्ञापन हेर्नुहोस्' : 'View ad'} onPress={() => navigation.push('Ad', { id: r.id })} />}
-          {r.status!=='umc_archived' && <Button small title={['umc_rejected','umc_expired'].includes(r.status) ? (ne?'सम्पादन गरी फेरि राख्नुहोस्':'Edit and repost') : r.status==='draft' ? (ne ? 'जारी राख्नुहोस्' : 'Continue draft') : (ne?'सम्पादन':'Edit ad')} onPress={() => navigation.push('PostAd', { draft: r.id })} />}
-          {['publish','pending'].includes(r.status) && !r.so && !r.sold && !r.promo && !r.f && !!memberOptions?.feature?.length && <>
-            <Button small title={ne?'विशेष बनाउनुहोस्':'Feature ad'} onPress={()=>{ask(null);select(feature===r.id?null:r.id);}}/>
-            {feature===r.id && memberOptions.feature.map(o=><View key={o.key}>
-              {confirm?.url==='/me/ads/'+r.id+'/feature' && confirm.payload.type!==o.key ? null :
-                action([o.title,o.priceText,o.daysText,o.where].filter(Boolean).join(' · '),'/me/ads/'+r.id+'/feature',false,{type:o.key})}
-            </View>)}
-          </>}
-          {r.status==='publish' && !!(r.cmAll||r.cmNew) && <Button small kind="g" title={(ne?'टिप्पणी':'Comments')+' ('+(r.cmNew||r.cmAll)+')'} onPress={()=>navigation.push('Account',{section:'comments',ad:r.id})}/>}
-          {r.status==='publish' && !r.so && !r.sold && action(ne?'बिक्री भयो':'Mark as sold','/me/ads/'+r.id+'/sold')}
-          {r.status==='publish' && !!(r.so || r.sold) && action(ne?'अफलाइन राख्नुहोस्':'Take offline','/me/ads/'+r.id+'/offline')}
-          {action(ne?'विज्ञापन हटाउनुहोस्':'Delete ad','/me/ads/'+r.id,true)}
-        </>}
+        </Pressable> : null}
       </Panel>)}
       {section==='comments' && data && <Panel>
         <Field multiline label={ne?'सार्वजनिक जवाफ':'Public reply'} maxLength={1000} value={body} onChangeText={v=>{ask(null);write(v);}}/>
@@ -325,6 +320,6 @@ function Records({ navigation, params }) {
       {(data?.more || page < data?.pages) && <Button title={ne ? 'अर्को' : 'Next'} onPress={() => { show(null); move(page+1); }} />}
     </>}
     {!!error && <T color={C.red}>{error}</T>}
-    <Button small kind="g" title={ne ? 'ताजा गर्नुहोस्' : 'Refresh'} onPress={() => { reload(v => v + 1); refreshMe(true); }} />
-  </>;
+    {!!error && <Button small kind="g" title={ne?'पुनः प्रयास':'Retry'} onPress={load}/>}
+  </MemberPage>;
 }

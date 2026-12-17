@@ -1,6 +1,7 @@
 // Saved ads (menu bar). Members: from the account · guests: kept on this phone. Pull down to refresh.
-import React, { useCallback, useEffect, useState } from 'react';
-import { FlatList, RefreshControl, View, useWindowDimensions } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { FlatList, View, useWindowDimensions } from 'react-native';
+import { usePullRefresh } from '../ui/usePullRefresh';
 import { C } from '../theme';
 import { getLang, t } from '../i18n';
 import { get } from '../api';
@@ -20,20 +21,26 @@ export default function Saved({ navigation, route }) {
   const bottom = useBottomGap(10);
   const [guest, setItems] = useState(null);
   const [guestError, setErr] = useState('');
-  const [refreshing, setRefreshing] = useState(false);
 
   const items = token ? savedCards || (savedError ? [] : null) : guest;
   const err = token ? savedError : guestError;
-  const load = useCallback(async () => {
+  const sequence = useRef(0);
+  const load = useCallback(async (fresh = false) => {
+    const request = ++sequence.current;
     setErr('');
     try {
       if (token) {
-        await syncSaved();
+        const synced = await syncSaved(null, fresh);
+        if (!synced && fresh) toast(t('Something went wrong. Please try again.'));
       } else if (saved.length) {
-        const r = await get('/cards', { ids: saved.join(',') });
-        setItems((r && r.items) || []);
+        const r = await get('/cards', { ids: saved.join(',') }, { fresh });
+        if (request !== sequence.current) return;
+        if (!Array.isArray(r?.items)) throw new Error(t('Something went wrong. Please try again.'));
+        setItems(r.items);
       } else setItems([]);
     } catch (e) {
+      if (request !== sequence.current) return;
+      if (fresh) toast(e.message);
       setErr(e.message);
       setItems((x) => x || []);
     }
@@ -41,7 +48,9 @@ export default function Saved({ navigation, route }) {
 
   useEffect(() => {
     load();
+    return () => { ++sequence.current; };
   }, [load]);
+  const pull = usePullRefresh(() => load(true), top);
 
   const list = (items || []).filter((x) => isSaved(x.id));
   const rows = [];
@@ -56,7 +65,7 @@ export default function Saved({ navigation, route }) {
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={<View style={{ paddingHorizontal: 18 }}><StackBack route={route} navigation={navigation} /></View>}
         contentContainerStyle={{ paddingTop: top, paddingBottom: bottom, width: W, alignSelf: 'center' }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} tintColor={C.k} progressViewOffset={top} />}
+        {...pull.props}
         renderItem={({ item: r }) => (
           <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 18, marginBottom: 12 }}>
             {r.ads.map((ad) => (
@@ -70,13 +79,14 @@ export default function Saved({ navigation, route }) {
               {Array.from({ length: cols * 2 }).map((_, k) => <CardSkel key={k} width={cardW} />)}
             </View>
           ) : err ? (
-            <Empty icon="globe" title={err} button={t('Try again')} onPress={load} />
+            <Empty icon="globe" title={err} button={t('Try again')} onPress={() => load(true)} />
           ) : (
             <Empty icon="heart" title={t('Your saved ads appear here.')} text={t('Tap the heart on any ad to save it.')} button={t('Browse all ads')} onPress={() => goTab('listings', { key: Date.now() })} />
           )
         }
       />
       </SceneBody>
+      {pull.indicator}
       <TopBar>
         <TopPill style={{ paddingLeft: 16, paddingVertical: 4 }}>
           <View style={{ flexShrink: 1 }}>

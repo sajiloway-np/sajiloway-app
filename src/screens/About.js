@@ -1,3 +1,4 @@
+import { usePullRefresh } from '../ui/usePullRefresh';
 import React from 'react';
 import { Platform, ScrollView, View, Text, Pressable } from 'react-native';
 import { useApp } from '../state';
@@ -297,6 +298,7 @@ export default function About({ navigation }) {
   const data = useCategories();
   const top = useTopGap(8);
   const bottom = useBottomGap(10);
+  const pull = usePullRefresh(() => data.reload(), top);
   const ne = lang === 'ne';
   const msg = (id, arg = 'SajiloWay') => copy[id][ne ? 1 : 0].replace('%s', arg);
   const p = (id, color = muted, size = 15, style) => line('p', msg(id), size, color, '400', style);
@@ -353,9 +355,10 @@ export default function About({ navigation }) {
     band('ip-final', box('ip-final-in', box('', bold(62, ink, 21), p(63, ink, 14)), buttons('ip-cta-b'))),
   ];
   return h(View, { style: { flex: 1, backgroundColor: 'white' } },
-    h(ScrollView, { contentContainerStyle: { paddingTop: top, paddingBottom: bottom } },
+    h(ScrollView, { ...pull.props, contentContainerStyle: { paddingTop: top, paddingBottom: bottom } },
       web ? h('style', null, css) : null,
       web ? h('div', { className: 'ip', id: 'umc-about', lang: ne ? 'ne' : 'en' }, ...body) : box('', ...body)),
+    pull.indicator,
     h(TopBar, null,
       h(TopBtn, { name: 'back', label: t('Back'), onPress: () => navigation.goBack() }),
       h(View, { pointerEvents: 'none', style: { flex: 1 } }),

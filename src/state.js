@@ -143,7 +143,7 @@ export function AppProvider({ children }) {
   const loadConfig = useCallback(async (force) => {
     if (!force && Date.now() - cfgAt.current < 5 * 60 * 1000) return;
     try {
-      const c = await get('/app/config');
+      const c = await get('/app/config',null,{fresh:!!force});
       cfgAt.current = Date.now();
       setConfig(c);
       store.set('config_' + (c && lang), c);
@@ -170,7 +170,7 @@ export function AppProvider({ children }) {
     setMeError('');
     ++badgeVersion.current;
     pendingCounts.current = {};
-    const task = get('/me').then(m => {
+    const task = get('/me',null,{fresh:!!force}).then(m => {
       if (session.current !== token || pending.current !== task) return null;
       if (!m?.me) throw new Error(t('Something went wrong. Please try again.'));
       // While /me was in flight a newer ad list or chat may have arrived.
@@ -246,19 +246,29 @@ export function AppProvider({ children }) {
     await signOutLocal();
   }, [signOutLocal]);
 
+  const optionsVersion = useRef(0);
+  const refreshOptions = useCallback(async () => {
+    if (!token || session.current !== token) return;
+    const version = ++optionsVersion.current;
+    try {
+      const data = await get('/me/app-options', null, { timeout: 6500, fresh: true });
+      if (version === optionsVersion.current && session.current === token)
+        setOptions({ token, lang, data: data?.i18n ? data : false });
+    } catch {
+      // Do not remove existing topics or form options on a transient failure.
+      if (version === optionsVersion.current && session.current === token)
+        setOptions(old => old?.token === token && old.lang === lang ? old : { token, lang, data: false });
+    }
+  }, [token, lang]);
   useEffect(() => {
-    if (!token) return;
-    let live = true;
-    get('/me/app-options',null,{timeout:6500}).then(data=>{
-      if (live) setOptions({token,lang,data:data?.i18n ? data : false});
-    }).catch(()=>{ if(live) setOptions({token,lang,data:false}); });
-    return ()=>{ live=false; };
-  }, [token,lang]);
+    refreshOptions();
+    return () => { ++optionsVersion.current; };
+  }, [refreshOptions]);
 
   // Apply taps immediately, serialize website mutations and ignore superseded responses.
-  const syncSaved = useCallback((change) => {
+  const syncSaved = useCallback((change, force = false) => {
     if (!token || token !== session.current) return Promise.resolve(false);
-    if (!change && reading.current) return reading.current;
+    if (!change && !force && reading.current) return reading.current;
     const version = ++sequence.current;
     const current = () => session.current === token && version === sequence.current;
     const task = queue.current.then(async () => {
@@ -313,6 +323,11 @@ export function AppProvider({ children }) {
     },5000);
     return ()=>{ stopped=true;clearInterval(timer); };
   },[token,syncSaved]);
+  const refreshAccount = useCallback(async () => {
+    if (!token) return loadConfig(true);
+    const [profile, synced] = await Promise.all([refreshMe(true), syncSaved(null, true)]);
+    if (session.current === token && (!profile || !synced)) throw new Error(t('Something went wrong. Please try again.'));
+  }, [token, refreshMe, syncSaved, loadConfig]);
   const isSaved = useCallback(id => saved.includes(+id), [saved]);
   const toggleSaved = useCallback(async id => {
     id = +id;
@@ -408,7 +423,7 @@ export function AppProvider({ children }) {
     unread: counts?.unread ?? 0,
   };
   const value = {
-    totals, updateCounts, refreshBadges, meLoading, meError,
+    totals, updateCounts, refreshBadges, refreshAccount, refreshOptions, meLoading, meError,
     ready, lang, changeLang, haptics, changeHaptics, scheme, themeMode, setThemeMode, token, me, refreshMe, signedIn, signOut, config, loadConfig, tabs,
     onboarded, finishOnboarding, saved, memberOptions, savedCards, savedError, syncSaved, adsVersion, adsChanged, isSaved, toggleSaved, place, savePlace, notif, setNotifPrefs, register,
     deviceId: () => ids.current.device,

@@ -1,55 +1,33 @@
-// Categories and places from the website (kept on the phone for a day, refreshed in the background).
-import { useEffect, useState } from 'react';
-import { get } from './api';
-import * as store from './storage';
+// Share categories and places with the form pickers and every open screen.
+import { useCallback, useMemo } from 'react';
+import { useData } from './cache';
 import { useApp } from './state';
+import { t } from './i18n';
 
-const MEM = {};
-const DAY = 24 * 3600 * 1000;
+const HOUR = 60 * 60 * 1000;
 
-async function cached(key, path) {
-  if (MEM[key] && Date.now() - MEM[key].at < DAY) return MEM[key].v;
-  const s = await store.get('c_' + key, null);
-  const fresh = async () => {
-    const v = await get(path);
-    MEM[key] = { v, at: Date.now() };
-    store.set('c_' + key, MEM[key]);
-    return v;
-  };
-  if (s && s.v) {
-    MEM[key] = s;
-    if (Date.now() - s.at > 3600 * 1000) fresh().catch(() => {}); // Older than an hour: refresh quietly.
-    return s.v;
-  }
-  return fresh();
-}
-
-/** { list, byId, children(id), locs, locById, locChildren(id) } in the chosen language. */
 export function useCategories() {
   const { lang } = useApp();
-  const [d, setD] = useState({});
-  useEffect(() => {
-    let live = true;
-    Promise.all([cached('cats_' + lang, '/categories').catch(() => []), cached('locs_' + lang, '/locations').catch(() => [])]).then(([cats, locs]) => {
-      if (!live) return;
-      cats = Array.isArray(cats) ? cats : [];
-      locs = Array.isArray(locs) ? locs : [];
-      const byId = {};
-      cats.forEach((c) => (byId[c.id] = c));
-      const locById = {};
-      locs.forEach((l) => (locById[l.id] = l));
-      setD({
-        list: cats,
-        byId,
-        children: (id) => cats.filter((c) => +c.parent === +id),
-        locs,
-        locById,
-        locChildren: (id) => locs.filter((l) => +l.parent === +id),
-      });
-    });
-    return () => {
-      live = false;
+  const { data: categories, loading: loadingCats, reload: reloadCats } =
+    useData('/categories', null, { ttl: HOUR, previousKey: 'c_cats_' + lang });
+  const { data: locations, loading: loadingLocs, reload: reloadLocs } =
+    useData('/locations', null, { ttl: HOUR, previousKey: 'c_locs_' + lang });
+  const reload = useCallback(async () => {
+    const [cats, locs] = await Promise.all([reloadCats(true), reloadLocs(true)]);
+    if (!Array.isArray(cats) || !Array.isArray(locs)) throw new Error(t('Something went wrong. Please try again.'));
+  }, [reloadCats, reloadLocs]);
+  return useMemo(() => {
+    if (loadingCats || loadingLocs) return { reload };
+    const list = Array.isArray(categories) ? categories : [];
+    const locs = Array.isArray(locations) ? locations : [];
+    const byId = {};
+    list.forEach(c => { byId[c.id] = c; });
+    const locById = {};
+    locs.forEach(l => { locById[l.id] = l; });
+    return {
+      list, byId, locs, locById, reload,
+      children: id => list.filter(c => +c.parent === +id),
+      locChildren: id => locs.filter(l => +l.parent === +id),
     };
-  }, [lang]);
-  return d;
+  }, [categories, locations, loadingCats, loadingLocs, reload]);
 }

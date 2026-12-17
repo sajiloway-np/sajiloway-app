@@ -1,8 +1,10 @@
 // Parts that move into the app in the next updates (post an ad, chat, map, my ads):
 // a clear page with a button that opens the same page of the website inside the app.
+import { usePullRefresh } from '../ui/usePullRefresh';
 import React from 'react';
 import { ScrollView, View } from 'react-native';
 import { C } from '../theme';
+import { useApp } from '../state';
 import { getLang, t } from '../i18n';
 import { SITE } from '../config';
 import { openWeb } from '../links';
@@ -20,11 +22,13 @@ const PAGES = {
 export default function WebTab({ route, navigation }) {
   const top = useTopGap(8);
   const bottom = useBottomGap(10);
+  const { loadConfig } = useApp();
+  const pull = usePullRefresh(() => loadConfig(true), top);
   const p = PAGES[(route.params && route.params.page) || 'post'] || PAGES.post;
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <SceneBody>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: top, paddingHorizontal: 18, paddingBottom: bottom, width: '100%', maxWidth: 640, alignSelf: 'center' }}>
+      <ScrollView {...pull.props} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: top, paddingHorizontal: 18, paddingBottom: bottom, width: '100%', maxWidth: 640, alignSelf: 'center' }}>
         <StackBack route={route} navigation={navigation} />
         <View style={{ backgroundColor: '#0a0a0a', borderRadius: 30, padding: 24, alignItems: 'center', overflow: 'hidden' }}>
           <View style={{ position: 'absolute', right: -60, top: -60, width: 200, height: 200, borderRadius: 100, borderWidth: 30, borderColor: 'rgba(255,221,0,.08)' }} />
@@ -38,6 +42,7 @@ export default function WebTab({ route, navigation }) {
         <T size={12.5} color={C.g2} center style={{ marginTop: 14, paddingHorizontal: 20 }}>{t('Opens on the website for now – it moves into the app in the next updates.')}</T>
       </ScrollView>
       </SceneBody>
+      {pull.indicator}
       <TopBar>
         <TopPill style={{ paddingLeft: 16 }}>
           <T w="b" size={18} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.5 }}>{t(p.title)}</T>

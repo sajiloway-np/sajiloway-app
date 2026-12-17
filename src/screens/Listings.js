@@ -1,7 +1,8 @@
 // All listings – like the website's listings page: "Post your ad now", search with place and Near me,
 // ads available / page, Filters · Newest · grid or list, "Showing 1–12 of 12 ads", cards that load as you scroll.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, ScrollView, Platform, Pressable, RefreshControl, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { FlatList, ScrollView, Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { usePullRefresh } from '../ui/usePullRefresh';
 import { C, getScheme, shadow } from '../theme';
 import { ff } from '../fonts';
 import { getLang, t } from '../i18n';
@@ -60,7 +61,7 @@ export default function Listings({ navigation, route }) {
   const [sheet, setSheet] = useState('');
   const [draft, setDraft] = useState({});
   const input = useRef(null);
-  const { adsVersion } = useApp();
+  const { adsVersion, loadConfig, syncSaved } = useApp();
   const loading = useRef(false);
   const reqId = useRef(0);
 
@@ -81,22 +82,22 @@ export default function Listings({ navigation, route }) {
   const banner = B.data && B.data.placements && B.data.placements.listings_banner ? B.data.placements.listings_banner.items[0] : null;
 
   const run = useCallback(
-    async (pg = 1) => {
+    async (pg = 1, fresh = false) => {
       if (pg > 1 && loading.current) return;
       loading.current = true;
       const id = ++reqId.current;
       const params = { ...f, per_page: PER, page: pg, offset:(pg-1)*PER };
       setErr('');
       // First page: show the remembered copy at once, then the fresh one.
-      const old = pg === 1 ? await remembered('/listings', params) : null;
+      const old = pg === 1 && !fresh ? await remembered('/listings', params) : null;
       if (id !== reqId.current) return;
       if (old) {
         setBusy(false);
         setRes(old.data);
         setPage(1);
-      } else pg === 1 ? setBusy(true) : setMore(true);
+      } else if (!fresh) pg === 1 ? setBusy(true) : setMore(true);
       try {
-        const r = await fetchShared('/listings', params, { persist: pg === 1 });
+        const r = await fetchShared('/listings', params, { persist: pg === 1, fresh });
         if (id !== reqId.current) return;
         if (!Array.isArray(r?.items)) throw new Error(t('Something went wrong. Please try again.'));
         setRes((old) => (pg === 1 || !old ? r : { ...r, items: old.items.concat(r.items.filter((a) => !old.items.some((b) => b.id === a.id))) }));
@@ -104,7 +105,8 @@ export default function Listings({ navigation, route }) {
       } catch (e) {
         if (id !== reqId.current) return;
         setErr(e.message);
-        if (pg === 1 && !old) setRes(null);
+        if (fresh) toast(e.message);
+        else if (pg === 1 && !old) setRes(null);
       }
       if (id === reqId.current) {
         loading.current = false;
@@ -118,6 +120,10 @@ export default function Listings({ navigation, route }) {
   useEffect(() => {
     run(1);
   }, [run, adsVersion]);
+
+  const pull = usePullRefresh(() => Promise.all([
+    run(1, true), B.reload(true), cats.reload(), loadConfig(true), syncSaved(null, true),
+  ]), top, !sheet);
 
   const submit = () => setF((x) => ({ ...x, q: q.trim() }));
   const clearAll = () => {
@@ -274,7 +280,7 @@ export default function Listings({ navigation, route }) {
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingTop: top, paddingBottom: bottom, width: W, alignSelf: 'center' }}
-        refreshControl={<RefreshControl refreshing={false} onRefresh={() => run(1)} tintColor={C.k} progressViewOffset={top} />}
+        {...pull.props}
         onEndReached={() => res && !err && !busy && !more && page < pages && run(page + 1)}
         onEndReachedThreshold={0.6}
         renderItem={({ item: r }) => (
@@ -310,6 +316,7 @@ export default function Listings({ navigation, route }) {
         }
       />
       </SceneBody>
+      {pull.indicator}
 
       <TopBar>
         <TopPill style={{ paddingLeft: 16, paddingVertical: 4 }}>

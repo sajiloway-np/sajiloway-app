@@ -10,6 +10,7 @@ import { useApp, useAccountBadges } from '../state';
 import { APP_VERSION } from '../config';
 import { LOGO } from '../logoData';
 import { Button, Skel, Icon, Segmented, StackBack, T, useBottomGap } from '../ui';
+import { usePullRefresh } from '../ui/usePullRefresh';
 import { AccountPlaceholder } from '../ui/Member';
 import { NotifSheet } from '../ui/forms';
 import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
@@ -47,6 +48,7 @@ export default function Settings({ navigation, route, active }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const m = me && me.me;
   useAccountBadges(active);
+  const pull = usePullRefresh(() => token ? Promise.all([app.refreshAccount(), app.loadConfig(true)]) : app.loadConfig(true), top, active);
   const p = route.params || {};
 
   useEffect(() => {
@@ -75,7 +77,7 @@ export default function Settings({ navigation, route, active }) {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <SceneBody>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: top, paddingBottom: bottom, paddingHorizontal: 18, width: '100%', maxWidth: 640, alignSelf: 'center' }}>
+      <ScrollView {...pull.props} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: top, paddingBottom: bottom, paddingHorizontal: 18, width: '100%', maxWidth: 640, alignSelf: 'center' }}>
         <StackBack route={route} navigation={navigation} />
         {token && !m ? <AccountPlaceholder compact /> : token ? (
           <Pressable testID="account-card" accessibilityRole="button" accessibilityLabel={t('Your account')} onPress={account('overview')} style={[s.profile, { backgroundColor: C.y }]}>
@@ -180,6 +182,7 @@ export default function Settings({ navigation, route, active }) {
           SajiloWay · {t('Version %s', (Constants.expoConfig && Constants.expoConfig.version) || APP_VERSION)}
         </T>
       </ScrollView>
+      {pull.indicator}
       </SceneBody>
 
       <TopBar>

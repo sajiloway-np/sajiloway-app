@@ -39,7 +39,7 @@ function qs(query) {
  * request('GET', '/listings', { query: { q: 'car' } })
  * request('POST', '/app/signin', { body: {...} })
  */
-export async function request(method, path, { query, body, timeout = 25000, signal } = {}) {
+export async function request(method, path, { query, body, timeout = 25000, signal, fresh = false } = {}) {
   // Preview link only: its own tag, so the website's cache keeps a separate copy made for the preview
   // (a cached copy made for another address would be refused by the browser).
   const tag = CROSS ? { _app: window.location.host } : null;
@@ -60,7 +60,9 @@ export async function request(method, path, { query, body, timeout = 25000, sign
   if (signal && ctl) signal.addEventListener && signal.addEventListener('abort', () => ctl.abort());
   let res;
   try {
-    res = await fetch(url, { method, headers, body: multipart ? body : body !== undefined ? JSON.stringify(body) : undefined, signal: ctl ? ctl.signal : undefined });
+    res = await fetch(url, { method, headers,
+      ...(Platform.OS === 'web' && method === 'GET' && (fresh || (session && path.startsWith('/me'))) ? {cache:'no-store'} : {}),
+      body: multipart ? body : body !== undefined ? JSON.stringify(body) : undefined, signal: ctl ? ctl.signal : undefined });
   } catch (e) {
     if (timer) clearTimeout(timer);
     throw new ApiError(t('No internet connection. Please check it and try again.'), 'offline', 0);

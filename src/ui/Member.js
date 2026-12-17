@@ -5,6 +5,7 @@ import * as Picker from 'expo-image-picker';
 import { C } from '../theme';
 import { post } from '../api';
 import { t } from '../i18n';
+import { usePullRefresh } from './usePullRefresh';
 import { useApp } from '../state';
 import { useCategories } from '../data';
 import { Button, Chip, Input, Skel, T, useBottomGap } from './index';
@@ -17,11 +18,12 @@ const layout = StyleSheet.create({
   progress: { paddingLeft: 6, paddingRight: 6, paddingVertical: 8, borderRadius: 28 },
 });
 
-export function MemberPage({ navigation, title, back = true, children, scroll, steps, controls }) {
+export function MemberPage({ navigation, title, back = true, children, scroll, steps, controls, headerRight, onRefresh }) {
   const top = useTopGap(10);
   const bottom = useBottomGap(24);
   const inset = useSafeAreaInsets();
-  const { token, lang } = useApp();
+  const { token, lang, refreshAccount } = useApp();
+  const pull = usePullRefresh(onRefresh || refreshAccount, top);
   // Keep the form scrollable underneath both overlays. Measure the actual
   // heights so larger text, translations and errors never cover the last field.
   const [stepHeight, setStepHeight] = useState(74);
@@ -31,7 +33,7 @@ export function MemberPage({ navigation, title, back = true, children, scroll, s
   const paddingTop = steps ? stepTop + stepHeight + 12 : top;
   const paddingBottom = controls ? controlBottom + controlHeight + 18 : bottom;
   return <View style={{ flex: 1, backgroundColor: C.bg }}>
-    <ScrollView ref={scroll} keyboardShouldPersistTaps="handled"
+    <ScrollView {...pull.props} ref={scroll} keyboardShouldPersistTaps="handled"
       testID={steps ? 'posting-scroll' : undefined}
       contentContainerStyle={[layout.column, { paddingTop, paddingBottom, gap: 16 }]}>
       {token ? children || <AccountPlaceholder /> : <Panel>
@@ -41,6 +43,7 @@ export function MemberPage({ navigation, title, back = true, children, scroll, s
         <Button kind="dk" title={t('Create account')} onPress={() => navigation.push('Login', { mode: 'up' })} />
       </Panel>}
     </ScrollView>
+    {pull.indicator}
     {steps && (
       <View pointerEvents="box-none" style={[layout.column, layout.overlay, { top: stepTop }]}
         onLayout={e => setStepHeight(e.nativeEvent.layout.height)}>
@@ -55,7 +58,8 @@ export function MemberPage({ navigation, title, back = true, children, scroll, s
     )}
     <TopBar>
       {back && <TopBtn name="back" label={t('Back')} onPress={() => navigation.goBack()} />}
-      <TopPill style={{ paddingLeft: 16 }}><T w="b" size={18} lines={1}>{title}</T></TopPill>
+      <TopPill style={{ paddingLeft: 16 }}><T w="b" size={18} lines={1} style={{flexShrink:1}}>{title}</T></TopPill>
+      {headerRight && <><View style={{flex:1}}/>{headerRight}</>}
     </TopBar>
   </View>;
 }

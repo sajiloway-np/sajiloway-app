@@ -1,9 +1,10 @@
 // Home: glass header · banner slides · search (rolling words) · live listings · the website's categories ·
 // New on SajiloWay (3×2) · Popular places · Seller of the Week · pull down to refresh.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, FlatList, PanResponder, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, FlatList, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { LoadingImage as Image } from '../ui';
 import { LinearGradient } from 'expo-linear-gradient';
+import { usePullRefresh } from '../ui/usePullRefresh';
 import { C, shadow } from '../theme';
 import { getLang, t } from '../i18n';
 import { get } from '../api';
@@ -170,7 +171,6 @@ export default function Home({ navigation }) {
   const [seller, setSeller] = useState(null);
   const [sellerLoading, setSellerLoading] = useState(false);
   const [liveCat, setLiveCat] = useState(0);
-  const [refreshing, setRefreshing] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [locating, setLocating] = useState(false);
 
@@ -198,7 +198,7 @@ export default function Home({ navigation }) {
     setSellerLoading(false);
     if (home && home.seller) return setSeller(home.seller);
     const first = (FE.data && FE.data.items && FE.data.items[0]) || (latest || [])[0];
-    if (!first) return;
+    if (!first) { if (FE.data && N.data) setSeller(null); return; }
     let gone = false;
     setSellerLoading(true);
     (async () => {
@@ -214,13 +214,6 @@ export default function Home({ navigation }) {
   }, [FE.data, N.data, config]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = () => Promise.all([B.reload(true), N.reload(true), FE.reload(true)]);
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    app.loadConfig(true); app.refreshMe();
-    await load();
-    setRefreshing(false);
-  };
 
   const nearMe = async () => {
     if (place) return goTab('listings', { loc: place.id, key: Date.now() });
@@ -255,6 +248,13 @@ export default function Home({ navigation }) {
   useEffect(()=>{
     if (app.adsVersion) { N.reload(true); FE.reload(true); if (liveCat) LC.reload(true); }
   },[app.adsVersion]);
+  const pull = usePullRefresh(async () => {
+    const [[, latestAds], selected] = await Promise.all([
+      load(), LC.reload(true), cats.reload(), app.loadConfig(true),
+      app.token && app.refreshAccount(),
+    ]);
+    if (!latestAds || (liveCat && !selected)) throw new Error(t('Something went wrong. Please try again.'));
+  }, top, !playing && !notifOpen);
   const liveAds = useMemo(() => (liveCat ? (LC.data ? LC.data.items || [] : []) : latest ? latest.slice(0, 8) : []), [liveCat, LC.data, latest]);
   const liveLoading = liveCat ? LC.loading : latest === null;
   const fresh = latest ? (latest.length >= 14 ? latest.slice(8, 14) : latest.slice(0, 6)) : null;
@@ -268,7 +268,7 @@ export default function Home({ navigation }) {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingTop: top, paddingBottom: bottom, width: W, alignSelf: 'center' }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.k} progressViewOffset={top} />}
+        {...pull.props}
       >
         <Announcement />
         {banners && banners.placements ? <Slides placement={banners.placements.home_slides} width={W} /> : B.loading ? <View style={{ marginHorizontal: 18 }}><Skel h={(inner - 16) * 0.5625 + 16} r={28} /></View> : null}
@@ -403,6 +403,7 @@ export default function Home({ navigation }) {
         ) : null}
       </ScrollView>
       </SceneBody>
+      {pull.indicator}
 
       <TopBar>
         <TopPill onPress={() => mine ? navigation.push('Account',{section:'overview'}) : goTab('settings')} label={mine ? t('Your account') : t('Settings')}>

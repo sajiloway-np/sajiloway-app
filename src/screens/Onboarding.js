@@ -1,6 +1,7 @@
 // First-run welcome: 1 welcome → 2 location → 3 notifications → 4 the full login screen.
 // Pages slide in by themselves (no scrolling needed – works the same on every phone and browser).
 // Back: the round button at the bottom, or swipe right. Words come from the dashboard (App → Settings → Welcome).
+import { usePullRefresh } from '../ui/usePullRefresh';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, KeyboardAvoidingView, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
@@ -36,6 +37,7 @@ export default function Onboarding() {
   const w = Object.assign({}, STD[lang], (config && config.welcome) || {});
   const [i, setI] = useState(0);
   const [busy, setBusy] = useState(false);
+  const pull = usePullRefresh(() => app.loadConfig(true), 8, !busy);
   const [form, setForm] = useState('');
   const slide = useRef(new Animated.Value(0)).current; // 1 = coming from the right, -1 = from the left
   const iRef = useRef(0);
@@ -118,9 +120,10 @@ export default function Onboarding() {
         </View>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
           <Animated.View style={[{ flex: 1 }, move]}>
-            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 22, paddingTop: 6, paddingBottom: insets.bottom + 30, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
+            <ScrollView {...pull.props} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 22, paddingTop: 6, paddingBottom: insets.bottom + 30, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
               <LoginBody width={Math.min(width, 560) - 44} mode={form} setMode={setForm} onDone={finishOnboarding} onBrowse={finishOnboarding} />
             </ScrollView>
+            {pull.indicator}
           </Animated.View>
         </KeyboardAvoidingView>
       </View>
@@ -135,20 +138,24 @@ export default function Onboarding() {
         {dots}
         {langBtn}
       </View>
-      <Animated.View style={[{ flex: 1, paddingHorizontal: 16, paddingBottom: insets.bottom + 20 }, move]}>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <View style={s.hero}>
-            {i === 0 ? <Image source={LOGO} style={{ width: 92, height: 92 }} contentFit="contain" /> : <Icon name={ICONS[i]} size={60} color="#141414" width={1.4} />}
+      <Animated.View style={[{ flex: 1 }, move]}>
+        <ScrollView {...pull.props} showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingBottom: insets.bottom + 20 }}>
+          <View style={{ flex: 1, minHeight: 180, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={s.hero}>
+              {i === 0 ? <Image source={LOGO} style={{ width: 92, height: 92 }} contentFit="contain" /> : <Icon name={ICONS[i]} size={60} color="#141414" width={1.4} />}
+            </View>
           </View>
-        </View>
-        <View style={[s.panel, { backgroundColor: C.card }]}>
-          <T w="b" size={26} style={{ letterSpacing: lang === 'ne' ? 0 : -0.5 }}>{pg.t}</T>
-          <T size={15.5} color={C.g} style={{ marginTop: 8 }}>{pg.p}</T>
-          <View style={{ marginTop: 22, gap: 8 }}>
-            <Button title={pg.main[0]} kind="dk" busy={busy} onPress={pg.main[1]} />
-            {pg.alt ? <Button title={pg.alt[0]} kind="link" onPress={pg.alt[1]} /> : null}
+          <View style={[s.panel, { backgroundColor: C.card }]}>
+            <T w="b" size={26} style={{ letterSpacing: lang === 'ne' ? 0 : -0.5 }}>{pg.t}</T>
+            <T size={15.5} color={C.g} style={{ marginTop: 8 }}>{pg.p}</T>
+            <View style={{ marginTop: 22, gap: 8 }}>
+              <Button title={pg.main[0]} kind="dk" busy={busy} onPress={pg.main[1]} />
+              {pg.alt ? <Button title={pg.alt[0]} kind="link" onPress={pg.alt[1]} /> : null}
+            </View>
           </View>
-        </View>
+        </ScrollView>
+        {pull.indicator}
       </Animated.View>
     </View>
   );

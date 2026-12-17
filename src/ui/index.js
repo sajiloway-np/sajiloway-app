@@ -67,11 +67,11 @@ export function GoArrow({ pressed, name = 'arrow', size = 16, color, width = 2 }
   );
 }
 
-export const Button = memo(function Button({ title, onPress, kind = 'y', icon, iconRight, small, busy, disabled, style, full = true, color }) {
+export const Button = memo(function Button({ title, testID, onPress, kind = 'y', icon, iconRight, small, busy, disabled, style, full = true, color }) {
   const bg = { y: C.y, dk: C.dk, k: C.dk, o: C.card, g: C.soft, link: 'transparent', w: '#ffffff' }[kind];
   const fg = color || { y: C.yInk, dk: C.onDk, k: C.onDk, o: C.k, g: C.k, link: C.k, w: '#141414' }[kind];
   return (
-    <Pressable
+    <Pressable testID={testID}
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={{ busy: !!busy, disabled: !!(disabled || busy) }}

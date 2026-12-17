@@ -6,7 +6,7 @@ import { getLang } from './i18n';
 import * as store from './storage';
 
 const MEM = {}; // key -> { at, data }
-const FLIGHT = {}; // key -> promise (one request at a time for the same data)
+const FLIGHT = {}; // key -> the current shared read
 const SUBS = {}; // key -> Set(fn)
 
 const keyOf = (path, query) => getLang() + '|' + path + '|' + JSON.stringify(query || {});
@@ -15,29 +15,43 @@ function publish(key, data) {
   (SUBS[key] || new Set()).forEach((fn) => fn(data));
 }
 
-/** Fetch once (shared). Remembered on the phone when persist is on. */
-export async function fetchShared(path, query, { persist = true } = {}) {
+/** A pull can supersede an older read. Everyone awaiting that read gets
+ * the newer result, so a late response cannot roll the page or cache back. */
+export function fetchShared(path, query, { persist = true, fresh = false } = {}) {
   const key = keyOf(path, query);
-  if (!FLIGHT[key]) {
-    FLIGHT[key] = get(path, query)
-      .then((data) => {
-        MEM[key] = { at: Date.now(), data };
-        if (persist) store.set('d_' + key, MEM[key]);
-        publish(key, data);
-        return data;
-      })
-      .finally(() => {
-        delete FLIGHT[key];
-      });
-  }
-  return FLIGHT[key];
+  const pending = FLIGHT[key];
+  if (pending && (!fresh || pending.fresh)) return pending.promise;
+  const read = { fresh };
+  read.promise = get(path, query, { fresh })
+    .then((data) => {
+      if (read.replacement) return read.replacement;
+      MEM[key] = { at: Date.now(), data };
+      if (persist) store.set('d_' + key, MEM[key]);
+      publish(key, data);
+      return data;
+    }, error => {
+      if (read.replacement) return read.replacement;
+      throw error;
+    })
+    .finally(() => {
+      if (FLIGHT[key] === read) delete FLIGHT[key];
+    });
+  if (pending) pending.replacement = read.promise;
+  FLIGHT[key] = read;
+  return read.promise;
 }
 
 /** Read the remembered copy without asking the website (null when there is none). */
-export async function remembered(path, query) {
+export async function remembered(path, query, previousKey) {
   const key = keyOf(path, query);
   if (MEM[key]) return MEM[key];
-  const s = await store.get('d_' + key, null);
+  let s = await store.get('d_' + key, null);
+  // Preserve categories and locations stored before these used the shared cache.
+  if (!s && previousKey) {
+    const previous = await store.get(previousKey, null);
+    if (Array.isArray(previous?.v)) s = { data: previous.v, at: previous.at };
+  }
+  if (MEM[key]) return MEM[key];
   if (s && s.data) MEM[key] = s;
   return s && s.data ? s : null;
 }
@@ -46,12 +60,14 @@ export async function remembered(path, query) {
  * const { data, error, loading, reload } = useData('/listings', { per_page: 14 }, { ttl: 60000 })
  * ttl: how long the copy counts as fresh (no new request inside that time).
  */
-export function useData(path, query, { ttl = 5 * 60 * 1000, persist = true, skip = false } = {}) {
+export function useData(path, query, { ttl = 5 * 60 * 1000, persist = true, skip = false, previousKey } = {}) {
   const key = keyOf(path, query);
   const [data, setData] = useState(() => (MEM[key] ? MEM[key].data : undefined));
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(!MEM[key]);
   const live = useRef(true);
+  const currentKey = useRef(key);
+  currentKey.current = key;
   const q = useRef(query);
   q.current = query;
 
@@ -64,14 +80,19 @@ export function useData(path, query, { ttl = 5 * 60 * 1000, persist = true, skip
 
   // Everyone showing the same data gets the fresh copy.
   useEffect(() => {
-    const fn = (d) => live.current && setData(d);
+    const fn = (d) => {
+      if (!live.current || key !== currentKey.current) return;
+      setData(d);
+      setError('');
+      setLoading(false);
+    };
     (SUBS[key] = SUBS[key] || new Set()).add(fn);
     return () => SUBS[key].delete(fn);
   }, [key]);
 
   const reload = useCallback(
     async (force) => {
-      if (skip) return;
+      if (skip || key !== currentKey.current) return;
       const m = MEM[key];
       if (!force && m && Date.now() - m.at < ttl) {
         setData(m.data);
@@ -79,16 +100,16 @@ export function useData(path, query, { ttl = 5 * 60 * 1000, persist = true, skip
         return m.data;
       }
       try {
-        const d = await fetchShared(path, q.current, { persist });
-        if (live.current) {
+        const d = await fetchShared(path, q.current, { persist, fresh: !!force });
+        if (live.current && key === currentKey.current) {
           setData(d);
           setError('');
         }
         return d;
       } catch (e) {
-        if (live.current) setError(e.message || 'error');
+        if (live.current && key === currentKey.current) setError(e.message || 'error');
       } finally {
-        if (live.current) setLoading(false);
+        if (live.current && key === currentKey.current) setLoading(false);
       }
     },
     [key, ttl, persist, skip] // eslint-disable-line react-hooks/exhaustive-deps
@@ -99,10 +120,10 @@ export function useData(path, query, { ttl = 5 * 60 * 1000, persist = true, skip
     let gone = false;
     (async () => {
       if (!MEM[key] && persist) {
-        const s = await remembered(path, q.current);
-        if (!gone && s) {
-          setData(s.data);
-          setLoading(false);
+        const s = await remembered(path, q.current, previousKey);
+        if (!gone) {
+          setData(s?.data);
+          setLoading(!s);
         }
       } else if (MEM[key]) {
         setData(MEM[key].data);

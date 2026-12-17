@@ -6,6 +6,7 @@ import { Linking, Modal, Pressable, ScrollView, Share, StyleSheet, View, useWind
 import { LoadingImage as Image } from '../ui';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { usePullRefresh } from '../ui/usePullRefresh';
 import { C, R, shadow } from '../theme';
 import { getLang, t } from '../i18n';
 import { get, post } from '../api';
@@ -66,7 +67,7 @@ export default function Ad({ navigation, route }) {
   const [photo, setPhoto] = useState(0);
   const [ratio, setRatio] = useState(0); // width ÷ height of the first photo
   const sheetCtl = useSheet(); // opens at 3/4 of the screen; grows to full when scrolled up
-  // Scrolled up: the pop-up grows to full height. At the top, dragging down anywhere closes it.
+  // Scroll up to expand. Pull the content to refresh, or the handle to close.
   const sheetScroll = useSheetScroll({ onScroll: (e) => sheetCtl && e.nativeEvent.contentOffset.y > 4 && sheetCtl.expand() });
   const [big, setBig] = useState(-1); // full-screen photo viewer (index) or -1
   const [phone, setPhone] = useState('');
@@ -79,28 +80,44 @@ export default function Ad({ navigation, route }) {
   const [fetchingSimilar, setFetchingSimilar] = useState(false);
   const viewed = useRef(false);
 
-  const load = async () => {
+  const sequence = useRef(0);
+  const load = async (fresh = false) => {
+    const request = ++sequence.current;
     setErr('');
     try {
       const path = '/items/' + (+id || 0);
-      const old = await remembered(path);
-      if (old && old.data) setAd(old.data); // opened before: show at once
-      const a = await fetchShared(path);
+      if (!fresh) {
+        const old = await remembered(path);
+        if (request !== sequence.current) return;
+        if (old?.data) setAd(old.data);
+      }
+      const a = await fetchShared(path, null, { fresh });
+      if (request !== sequence.current) return;
+      if (!a?.id) throw new Error(t('Something went wrong. Please try again.'));
       setAd(a);
+      if (fresh) {
+        setPhone('');
+        const last = (a.photos?.length || 0) - 1;
+        setPhoto(index => Math.max(0, Math.min(index, last)));
+        setBig(index => index > last ? -1 : index);
+      }
       if (!viewed.current) {
         viewed.current = true;
         post('/items/' + a.id + '/view', {}).catch(() => {});
       }
-      if (a.similar && a.similar.length) setSimilar(a.similar);
+      if (a.similar?.length) setSimilar(a.similar);
       else if (a.category) {
         setFetchingSimilar(true);
-        fetchShared('/listings', { cat: a.category, per_page: 7, sort: 'new' })
-          .then((r) => setSimilar((r.items || []).filter((x) => x.id !== a.id).slice(0, 6)))
-          .catch(() => {})
-          .finally(() => setFetchingSimilar(false));
-      }
+        const related = await fetchShared('/listings', { cat: a.category, per_page: 7, sort: 'new' }, { fresh }).catch(() => null);
+        if (request === sequence.current && related) setSimilar((related.items || []).filter(x => x.id !== a.id).slice(0, 6));
+      } else setSimilar([]);
     } catch (e) {
-      setErr(e.status === 404 ? t('This ad is no longer available.') : e.message);
+      if (request !== sequence.current) return;
+      if (e.status === 404 || e.status === 410) setErr(t('This ad is no longer available.'));
+      else if (fresh && ad) toast(e.message);
+      else setErr(e.message);
+    } finally {
+      if (request === sequence.current) setFetchingSimilar(false);
     }
   };
 
@@ -109,7 +126,12 @@ export default function Ad({ navigation, route }) {
 
   useEffect(() => {
     load();
+    return () => { ++sequence.current; };
   }, [id, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pull = usePullRefresh(() => Promise.all([
+    load(true), B.reload(true), app.syncSaved(null, true),
+  ]), 12, big < 0 && !report);
 
   const photos = ad ? ad.photos || [] : card && card.ims ? card.ims : card && card.img ? [card.img] : [];
   const title = ad ? ad.title : card ? card.t : '';
@@ -180,8 +202,14 @@ export default function Ad({ navigation, route }) {
 
   if (err) {
     return (
-      <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: 60 }}>
-        <Empty icon="ads" title={err} button={t('Try again')} onPress={load} />
+      <View style={{ flex: 1, backgroundColor: C.bg }}>
+        <ScrollView {...pull.props} contentContainerStyle={{ paddingTop: 60 }}>
+          <Empty icon="ads" title={err} button={t('Try again')} onPress={pull.refresh} />
+        </ScrollView>
+        {pull.indicator}
+        <View style={[st.barWrap, { alignItems: 'center', paddingBottom: Math.max(insets.bottom, 14) }]} pointerEvents="box-none">
+          <CloseX onPress={() => navigation.goBack()} />
+        </View>
       </View>
     );
   }
@@ -197,10 +225,7 @@ export default function Ad({ navigation, route }) {
       <ScrollView
         showsVerticalScrollIndicator={false}
         {...sheetScroll}
-        onScrollEndDrag={(e) => {
-          // iPhone: pulled down past the top closes the pop-up.
-          if (sheetCtl && e.nativeEvent.contentOffset.y < -70) sheetCtl.close();
-        }}
+        {...pull.props}
         contentContainerStyle={{ paddingBottom: 120 + insets.bottom, width: W, alignSelf: 'center' }}
       >
         {/* photos */}
@@ -394,6 +419,7 @@ export default function Ad({ navigation, route }) {
         ) : null}
 
       </ScrollView>
+      {pull.indicator}
 
       {/* [Call] [Chat] over a soft fade */}
       {ad && sold ? (

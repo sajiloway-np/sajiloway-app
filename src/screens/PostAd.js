@@ -69,7 +69,7 @@ function Editor({ user, navigation, id, back, onRetryCategories }) {
       {invalid?.key===key && <T size={14} color={C.red} accessibilityRole="alert">{invalid.message}</T>}
     </View>;
   }
-  const { lang, adsChanged, token, memberOptions } = useApp();
+  const { lang, adsChanged, token, memberOptions, refreshOptions, refreshMe } = useApp();
   const ne = lang === 'ne';
   const l = (en, np) => ne ? np : en;
   const empty = { listing_type: 'sale', price_type: 'fixed', location: user.loc || '' };
@@ -186,7 +186,13 @@ function Editor({ user, navigation, id, back, onRetryCategories }) {
     }
     finally { locked.current = false; wait(''); }
   }
-  const page = {navigation,back,scroll,title:id ? l('Edit ad','विज्ञापन सम्पादन') : t('Post an ad')};
+  const refreshEditor = async () => {
+    // Keep entered text, selected images, step and pending validation intact.
+    if (!ready && id) { fail(''); retry(n => n+1); }
+    if (form.category && schema?.error) retrySchema(n => n+1);
+    await Promise.all([refreshMe(true), refreshOptions(), categories.reload()]);
+  };
+  const page = {navigation,back,scroll,onRefresh:refreshEditor,title:id ? l('Edit ad','विज्ञापन सम्पादन') : t('Post an ad')};
   if (!ready) return <MemberPage {...page}>
     <Panel>
       {error ? <>

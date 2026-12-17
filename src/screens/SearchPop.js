@@ -1,6 +1,7 @@
 // Search pop-up (from the search button in the header): results appear inside the pop-up while you type –
 // matching categories, places and ads. Tap an ad to open it; nothing jumps to another page.
 import { useSheetScroll } from '../navigator';
+import { usePullRefresh } from '../ui/usePullRefresh';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { C, getScheme } from '../theme';
@@ -14,7 +15,7 @@ import { AdCard, CardSkel, Chip, Icon, Skel, T } from '../ui';
 const POPULAR = ['Car', 'Flat', 'Scooter', 'iPhone', 'Land', 'Job'];
 
 export default function SearchPop({ navigation }) {
-  const sheetScroll = useSheetScroll(); // at the top, dragging down closes the pop-up
+  const sheetScroll = useSheetScroll();
   const { width } = useWindowDimensions();
   const W = Math.min(width, 760);
   const cats = useCategories();
@@ -25,6 +26,7 @@ export default function SearchPop({ navigation }) {
   const [recent, setRecent] = useState([]);
   const input = useRef(null);
   const req = useRef(0);
+  const search = useRef(null);
 
   useEffect(() => {
     store.get('recent_q', []).then(setRecent);
@@ -32,24 +34,43 @@ export default function SearchPop({ navigation }) {
     return () => clearTimeout(id);
   }, []);
 
+  async function load(params, fresh = false) {
+    const id = ++req.current;
+    search.current = params;
+    if (!fresh) setBusy(true);
+    try {
+      const r = await fetchShared('/listings', params, { persist: false, fresh });
+      if (id === req.current) setAds(r.items || []);
+    } catch (e) {
+      if (id !== req.current) return;
+      if (fresh) throw e;
+      setAds([]);
+    } finally {
+      if (id === req.current) setBusy(false);
+    }
+  }
+
+  // Keep the last search, including a selected place, for a deliberate pull.
+  const pull = usePullRefresh(() => Promise.all([
+    cats.reload(),
+    search.current && load(search.current, true),
+  ]), 98);
+
   // Results while typing (a short pause first, so we don't ask the website on every letter).
   useEffect(() => {
     const word = q.trim();
     const id = ++req.current;
     if (word.length < 2 && !cat) {
+      search.current = null;
       setAds(null);
       setBusy(false);
       return;
     }
     setBusy(true);
-    const timer = setTimeout(async () => {
-      try {
-        const r = await fetchShared('/listings', { q: word, cat: cat ? cat.id : '', per_page: 12, sort: 'new' }, { persist: false });
-        if (id === req.current) setAds(r.items || []);
-      } catch (e) {
-        if (id === req.current) setAds([]);
-      }
-      if (id === req.current) setBusy(false);
+    const params = { q: word, cat: cat ? cat.id : '', per_page: 12, sort: 'new' };
+    search.current = params;
+    const timer = setTimeout(() => {
+      if (req.current === id) load(params);
     }, 300);
     return () => clearTimeout(timer);
   }, [q, cat, getLang()]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -104,7 +125,7 @@ export default function SearchPop({ navigation }) {
         ) : null}
       </View>
 
-      <ScrollView {...sheetScroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 20, paddingBottom: 60 }}>
+      <ScrollView {...sheetScroll} {...pull.props} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 20, paddingBottom: 60 }}>
         {!word && !cat ? (
           <>
             {recent.length ? (
@@ -153,12 +174,7 @@ export default function SearchPop({ navigation }) {
                 <T w="b" size={15} color={C.g} style={{ marginBottom: 8 }}>{t('Places')}</T>
                 <View style={s.wrap}>
                   {placeHits.map((l) => (
-                    <Chip key={l.id} icon="pin" label={l.name} onPress={async () => {
-                      const id = ++req.current;
-                      setBusy(true);
-                      const r = await fetchShared('/listings', { loc: l.id, per_page: 12, sort: 'new' }, { persist: false }).catch(() => null);
-                      if (id === req.current) { setAds((r && r.items) || []); setBusy(false); }
-                    }} />
+                    <Chip key={l.id} icon="pin" label={l.name} onPress={() => load({ loc: l.id, per_page: 12, sort: 'new' })} />
                   ))}
                 </View>
               </View>
@@ -185,6 +201,7 @@ export default function SearchPop({ navigation }) {
           </>
         )}
       </ScrollView>
+      {pull.indicator}
     </View>
   );
 }

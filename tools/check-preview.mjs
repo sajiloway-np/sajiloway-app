@@ -159,13 +159,17 @@ member.on('pageerror', e => note('MEMBER ERROR ' + String(e).slice(0,200)));
 const fixture = { me: { id: 42, name: 'Preview member', email: 'member@example.invalid', loc:20,phone:'9800000000', initials:'PM' }, counts:{}, recent:[], chats:[] };
 let submitted, uploaded = false, fullMember=false, favouriteIds=[];
 member.on('console',m=>{if(fullMember && ['warning','error'].includes(m.type()))note('FRAME '+m.text().slice(0,180));});
+const helpTopics=[['ad','My ad / approval'],['account','My account'],['other','Something else']];
+const ownerAd={id:501,t:'Live test',status:'publish',sl:'Live',cmAll:2,c:'Other Deals',l:'Bhaktapur',d:'Today',
+  p:'Rs 5,200',seller:'Preview member',views:17,date:new Date().toISOString().slice(0,10),
+  img:'http://localhost:8000/sajiloway-app/check/1-welcome.png'};
 const mockApi = async r => {
   const req = r.request(), url = new URL(req.url());
   if (!url.pathname.startsWith('/wp-json/umc/v1/')) return url.hostname === 'localhost' && req.method() === 'GET' ? r.continue() : r.abort();
   const path = url.pathname.split('/v1/')[1];
   const rows = {
     'items/77': {id:77,title:'Photo test',photos:['http://localhost:8000/sajiloway-app/check/1-welcome.png','http://localhost:8000/sajiloway-app/check/1-welcome.png'],price:{value:'2100'}, seller:{name:'Preview seller',verified:true}},
-    'me/ads':{rows:[{id:501,t:'Live test',status:'publish',sl:'Live',cmAll:2},{id:502,t:'Expired test',status:'umc_expired',sl:'Expired',sold:true},{id:503,t:'Sold test',status:'publish',so:'Sold',sold:true}]},
+    'me/ads':{rows:[ownerAd,{id:502,t:'Expired test',status:'umc_expired',sl:'Expired',sold:true},{id:503,t:'Sold test',status:'publish',so:'Sold',sold:true}]},
     'me/ads/502':{fields:{category:33},title:'Original title',content:'Original description'},
     me: fixture, categories:[{ id: 33, name: 'Test category', parent:0 }], locations:[{id:20,parent:0,name:"Kathmandu"}],
     'me/attrs': {a:[], t:[]}, 'me/saved': {ids:[]}, 'app/config': {}, listings:{ items:[], total:0 },
@@ -180,7 +184,7 @@ const mockApi = async r => {
   }
   if (path==='me/app-options' && fullMember) rows[path]={
     type:'account',me:fixture.me,urls:{},opts:{types:[['sale','For sale']],cond:[],units:[],ptypes:[['fixed','Fixed']]},cats:[{id:33,n:'Test category',c:[]}],
-    locs:[],hints:{},photos:20,feature:[],helpTopics:[],i18n:{overview:'Overview',myAds:'My ads',saved:'Saved',profile:'Profile',postAd:'Post an ad',pickCat:'Pick a category',step1:'Category',step2:'Details',step3:'Price',step4:'Photos',step5:'Review',error:'Error'}
+    locs:[],hints:{},photos:20,feature:[{key:'week',title:'One week',daysText:'7 days',priceText:'Rs 200'}],helpTopics,i18n:{overview:'Overview',myAds:'My ads',saved:'Saved',profile:'Profile',postAd:'Post an ad',pickCat:'Pick a category',step1:'Category',step2:'Details',step3:'Price',step4:'Photos',step5:'Review',error:'Error'}
   };
   if (path==='me/saved') {
     const body=req.method()==='POST'?req.postDataJSON():{};
@@ -534,11 +538,155 @@ try {
   const left=await slide(-1);
   const right=await slide(1);
   if(left<30 || right>=left-20) throw Error('Status scroll did not move both ways '+JSON.stringify({left,right}));
+  if(!await strip.evaluate(el=>getComputedStyle(el).scrollbarWidth==='none'||getComputedStyle(el,'::-webkit-scrollbar').display==='none'))
+    throw Error('Status scrollbar still visible');
   note('MY ADS single row and horizontal scroll passed');
   await checkLoading('me/ads',()=>strip.getByText('Live',{exact:true}).click(),skeleton,liveAd);
   if(await topPage(member).getByText('Expired test',{exact:true}).count()) throw Error('Wrong filtered ad list');
   note('MY ADS filtered skeleton passed');
 } catch(e) {note('MY ADS CHECK '+String(e).slice(0,260));await capture('status-error');}
+
+// A pull must cause a new read before the periodic account timer fires. Use
+// visible text for the touch target, avoiding the inputs and horizontal chips.
+const touchPull=await sandbox.newCDPSession(member);
+async function pullFor(anchor,path) {
+  await anchor.waitFor();
+  await anchor.evaluate(el=>{
+    for(let p=el;p;p=p.parentElement)
+      if(/auto|scroll/.test(getComputedStyle(p).overflowY)) p.scrollTop=0;
+  });
+  await member.waitForTimeout(300);
+  const b=await anchor.boundingBox();
+  if(!b || b.y<60 || b.y>620) throw Error('Pull anchor outside visible content '+JSON.stringify(b));
+  await Promise.all([
+    member.waitForRequest(r=>r.method()==='GET' && new URL(r.url()).pathname==='/wp-json/umc/v1/'+path,{timeout:2200}),
+    drag(touchPull,b.x+b.width/2,b.y+b.height/2,2,155)
+  ]);
+}
+async function openOwner() {
+  await member.reload();
+  await tab('Settings');
+  await member.getByText('My ads',{exact:true}).last().click();
+  await opened(member);
+  await member.getByTestId('owner-ad-501').waitFor();
+}
+const byId=id=>member.getByTestId(id);
+try {
+  await openOwner();
+  const card=byId('owner-ad-501');
+  const text=await card.innerText();
+  if(![/ID\s*501/i,/Bhaktapur/,/Other Deals/,/17\s*views/i].every(re=>re.test(text)))
+    throw Error('Incomplete owner metadata '+text.slice(0,160));
+  const action=name=>card.getByRole('button',{name,exact:true});
+  const [view,edit,feature]=await Promise.all(['View ad','Edit ad','Feature ad'].map(name=>action(name).boundingBox()));
+  if(!view || !edit || !feature || Math.max(view.y,edit.y,feature.y)-Math.min(view.y,edit.y,feature.y)>2)
+    throw Error('Owner quick actions are stacked');
+  await action('Delete ad').waitFor();
+  await byId('my-ads-support').waitFor();
+  await byId('my-ads-post').click();
+  await byId('posting-steps').last().waitFor();
+  note('MY ADS compact actions, metadata and header post passed');
+} catch(e) {note('COMPACT CARD CHECK '+String(e).slice(0,300));await capture('compact-error');}
+const ownerList=url=>url.pathname==='/wp-json/umc/v1/me/ads';
+try {
+  // Page two holds both an in-range and an older ad under a category absent
+  // from page one. The general category catalogue contains only Test category.
+  const daysAgo=n=>new Date(Date.now()-n*86400000).toISOString().slice(0,10);
+  const sample=Array.from({length:20},(_,i)=>({...ownerAd,id:501+i,t:'Preview offer '+i,img:'',cmAll:0}));
+  const bike={...ownerAd,id:521,t:'City bike',c:'Bicycles',date:daysAgo(2),cmAll:0};
+  sample.push(bike,{...bike,id:522,t:'Older bike',date:daysAgo(60)});
+  await member.route(ownerList,r=>{
+    if(r.request().method()!=='GET') return mockApi(r);
+    const p=new URL(r.request().url()).searchParams;
+    const first=(Number(p.get('page')||1)-1)*20;
+    const list=sample.filter(a=>a.t.toLowerCase().includes((p.get('q')||'').toLowerCase()));
+    return r.fulfill({json:{rows:list.slice(first,first+20),total:list.length,pages:Math.ceil(list.length/20)}});
+  });
+  await openOwner();
+  const search=byId('my-ads-search');
+  await search.fill('City bike');
+  await byId('my-ads-submit').click();
+  await byId('owner-ad-521').waitFor();
+  await search.fill('');
+  await byId('my-ads-submit').click();
+  await byId('owner-ad-501').waitFor();
+  await byId('my-ads-filters').click();
+  await btn('Bicycles').waitFor();
+  if(await btn('Test category').isVisible()) throw Error('Unposted category in filter');
+  await btn('Custom range').click();
+  await member.getByLabel('From',{exact:true}).fill('2026-02-30');
+  if(await byId('filter-apply').isEnabled()) throw Error('Invalid calendar date accepted');
+  await member.getByLabel('From',{exact:true}).fill('2026-02-25');
+  await member.getByLabel('To',{exact:true}).fill('2026-02-20');
+  if(await byId('filter-apply').isEnabled()) throw Error('Reversed date range accepted');
+  await btn('Last 7 days').click();
+  await btn('Bicycles').click();
+  await capture('my-ads-filter');
+  await byId('filter-apply').click();
+  await byId('filter-apply').waitFor({state:'hidden'});
+  const onlyBike=async()=>{
+    await byId('owner-ad-521').waitFor();
+    if(await topPage(member).locator('[data-testid^="owner-ad-"]').count()!==1) throw Error('Date or category not applied');
+  };
+  await onlyBike();
+  note('MY ADS inline search, posted categories across pages and date filter passed');
+  bike.t='Updated city bike';
+  await pullFor(byId('owner-ad-521').getByText('City bike',{exact:true}),'me/ads');
+  await byId('owner-ad-521').getByText(bike.t,{exact:true}).waitFor();
+  await onlyBike();
+  await capture('my-ads-refreshed');
+  await byId('my-ads-filters').click();
+  await byId('filter-clear').click();
+  await byId('owner-ad-501').waitFor();
+  note('PULL My ads refreshed and retained filters passed');
+} catch(e) {note('OWNER FILTER CHECK '+String(e).slice(0,300));await capture('filter-error');}
+finally {await member.unroute(ownerList);}
+const helpPath=url=>url.pathname==='/wp-json/umc/v1/me/help';
+try {
+  const requests=[];
+  await member.route(helpPath,r=>{
+    if(r.request().method()==='POST') {
+      requests.push(r.request().postDataJSON());
+      return r.fulfill({json:{msg:'Support request received'}});
+    }
+    return r.fulfill({json:{rows:requests.map((a,i)=>({id:i+1,msg:'[My account] '+a.message,sl:'Sent',when:'Just now'}))}});
+  });
+  await openOwner();
+  await byId('my-ads-support').click();
+  await opened(member);
+  const message=byId('support-message'),send=byId('support-send');
+  await send.waitFor();
+  await topPage(member).getByText('My account',{exact:true}).click();
+  await message.fill('Short');
+  if(await send.isEnabled()){
+    await send.click();
+    await topPage(member).getByText(/10 characters/i).first().waitFor();
+  }
+  if(requests.length) throw Error('Invalid support message submitted');
+  const body='Can you help me check my account?';
+  await message.fill(body);
+  await capture('support-compose');
+  await send.click();
+  await topPage(member).getByText('[My account] '+body,{exact:true}).waitFor();
+  if(requests.length!==1 || requests[0].topic!=='account' || requests[0].message!==body || await message.inputValue())
+    throw Error('Support request data, reset or submission count incorrect');
+  await capture('support-result');
+  note('SUPPORT topic, validation, mock send and history passed');
+} catch(e) {note('SUPPORT CHECK '+String(e).slice(0,300));await capture('support-error');}
+finally {await member.unroute(helpPath);}
+const listingsPath=url=>url.pathname==='/wp-json/umc/v1/listings';
+try {
+  let items=[];
+  await member.route(listingsPath,r=>r.fulfill({json:{items,total:items.length,pages:1}}));
+  await member.reload();
+  await tab('All listings');
+  await member.getByText('No ads found',{exact:true}).last().waitFor();
+  items=[{id:599,t:'Listing added externally',p:'Rs 500'}];
+  await pullFor(member.getByText('Page 1 of 1',{exact:true}).last(),'listings');
+  await byId('listing-row').getByText(items[0].t,{exact:true}).waitFor();
+  note('PULL All listings fresh data passed');
+} catch(e) {note('LISTINGS PULL CHECK '+String(e).slice(0,300));await capture('listings-pull-error');}
+finally {await member.unroute(listingsPath);}
 try {
   await checkLoading('me',async()=>{
     await member.goto('http://localhost:8000/sajiloway-app/?cold-account');
@@ -578,6 +726,11 @@ try {
   if(badgeReads<=before) throw Error('No badge refresh while Settings was open');
   note('SETTINGS live counters passed');
   await capture('settings-counts');
+  counts={all:8,publish:3,pending:5,unread:1};
+  saved=[72,74];
+  await pullFor(member.getByTestId('account-card').getByText('Preview member',{exact:true}),'me');
+  await expectCounts(8,2,1,2000);
+  note('PULL Settings counters refreshed before next poll passed');
 } catch(e) {note('SETTINGS COUNTERS CHECK '+String(e).slice(0,260));await capture('settings-counts-error');}
 await sandbox.close();
 
@@ -628,6 +781,19 @@ try {
   for(let i=0;i<5;i++) await desktop.mouse.wheel(-28,1);
   await backToTab(desktop,'Post');
   note('SWIPE trackpad passed');
+  await desktop.getByRole('tab',{name:'Settings',exact:true}).click();
+  const heading=await desktop.getByText('Your SajiloWay account',{exact:true}).last().boundingBox();
+  await desktop.waitForTimeout(250);
+  await desktop.mouse.move(heading.x+20,heading.y+8);
+  await desktop.mouse.down();
+  await desktop.mouse.move(heading.x+21,heading.y+150,{steps:8});
+  await desktop.getByTestId('pull-refresh').waitFor();
+  await Promise.all([
+    desktop.waitForRequest(r=>new URL(r.url()).pathname==='/wp-json/umc/v1/app/config'),
+    desktop.mouse.up()
+  ]);
+  await desktop.getByTestId('pull-refresh').waitFor({state:'detached'});
+  note('PULL desktop mouse and indicator passed');
 } catch(e){
   note('SWIPE desktop CHECK '+String(e).slice(0,260));
   await desktop.screenshot({path:out+'/desktop-swipe-error.png'});

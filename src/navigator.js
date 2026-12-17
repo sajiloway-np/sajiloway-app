@@ -161,7 +161,7 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
           <Animated.View style={[s.grabTop, { top: Animated.add(topV, -30) }]} {...pan.panHandlers}>
             <View style={[s.grab, { backgroundColor: 'rgba(255,255,255,.92)' }]} />
           </Animated.View>
-          <Animated.View style={[s.sheet, { top: topV, backgroundColor: C.bg }]} {...cardPan.panHandlers}>
+          <Animated.View style={[s.sheet, { top: topV, backgroundColor: C.bg }]} {...(route.name === 'Ad' || route.name === 'Search' ? {} : cardPan.panHandlers)}>
             <SheetCtx.Provider value={sheet}>{children}</SheetCtx.Provider>
             {!ownClose ? (
               <View style={[s.closeBottom, { bottom: Math.max(insetBottom, 14) }]} pointerEvents="box-none">

@@ -1,3 +1,4 @@
+import { usePullRefresh } from '../ui/usePullRefresh';
 import { useSheetScroll } from '../navigator';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -83,19 +84,23 @@ export function LoginBody({ mode, setMode, onDone, onBrowse }) {
 export default function Login({ navigation, route }) {
   const popup = route.name === 'SettingsLogin';
   const top = useTopGap(12);
+  const { loadConfig } = useApp();
+  // Settings opens a sheet where a downward drag means dismiss.
+  const pull = usePullRefresh(() => loadConfig(true), top, !popup);
   const sheetScroll = useSheetScroll();
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState((route.params && route.params.mode) || '');
   return (
     <View testID={popup ? "settings-login" : "login-page"} style={{ flex: 1, backgroundColor: C.bg }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView {...sheetScroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
+        <ScrollView {...sheetScroll} {...pull.props} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
           {/* Split free space evenly. Keep the back and close controls clear when the form needs to scroll. */}
           <View style={[s.spacer, { minHeight: popup ? 30 : top }]} />
           <LoginBody mode={mode} setMode={setMode} onDone={() => navigation.goBack()} />
           <View style={[s.spacer, { minHeight: (popup ? 94 : 40) + insets.bottom }]} />
         </ScrollView>
       </KeyboardAvoidingView>
+      {pull.indicator}
       {!popup && <TopBar><TopBtn name="back" label={t('Back')} onPress={() => navigation.goBack()} /></TopBar>}
     </View>
   );
