@@ -206,11 +206,11 @@ await member.addInitScript(data => {
   else localStorage.setItem('sw_me',JSON.stringify(data));
   localStorage.setItem('sw_lang','"en"');
 }, fixture);
-async function drag(client,x,y,dx,dy) {
+async function drag(client,x,y,dx,dy,held,release='touchEnd') {
   const touch = (type,i) => client.send('Input.dispatchTouchEvent',{type,touchPoints:i===null?[]:[{x:x+i*dx/10,y:y+i*dy/10}]});
   await touch('touchStart',0);
   for(let i=1;i<=10;i++){await touch('touchMove',i); await member.waitForTimeout(23);}
-  await touch('touchEnd',null);
+  try { await held?.(); } finally { await touch(release,null); }
 }
 const swipeBack = client => drag(client,135,365,200,5);
 const tab = name => member.getByRole('tab',{name,exact:true}).click();
@@ -551,7 +551,21 @@ try {
 // A pull must cause a new read before the periodic account timer fires. Use
 // visible text for the touch target, avoiding the inputs and horizontal chips.
 const touchPull=await sandbox.newCDPSession(member);
-async function pullFor(anchor,path,method='GET') {
+// Measure the actual content. An indicator appearing over a static screen
+// would otherwise satisfy the refresh checks.
+async function checkTravel(anchor, originalY, min) {
+  await anchor.evaluate(async (el,{originalY,min})=>{
+    const start=performance.now();
+    let dy;
+    do {
+      await new Promise(requestAnimationFrame);
+      dy=el.getBoundingClientRect().top-originalY;
+      if(min ? dy>=min : Math.abs(dy)<2) return;
+    } while(performance.now()-start<550);
+    throw Error('Unexpected pull displacement '+dy+'px (expected '+(min?'at least '+min:'near zero')+')');
+  },{originalY,min});
+}
+async function pullFor(anchor,path,method='GET',checkMotion=false) {
   await anchor.waitFor();
   await anchor.evaluate(el=>{
     for(let p=el;p;p=p.parentElement)
@@ -562,8 +576,13 @@ async function pullFor(anchor,path,method='GET') {
   if(!b || b.y<60 || b.y>620) throw Error('Pull anchor outside visible content '+JSON.stringify(b));
   await Promise.all([
     member.waitForRequest(r=>r.method()===method && new URL(r.url()).pathname==='/wp-json/umc/v1/'+path,{timeout:2200}),
-    drag(touchPull,b.x+b.width/2,b.y+b.height/2,2,155)
+    drag(touchPull,b.x+b.width/2,b.y+b.height/2,2,155,
+      checkMotion ? ()=>checkTravel(anchor,b.y,18) : undefined)
   ]);
+  if(checkMotion) {
+    await member.getByTestId('pull-refresh').waitFor({state:'detached'});
+    await checkTravel(anchor,b.y,0);
+  }
 }
 async function openOwner() {
   await member.reload();
@@ -597,8 +616,10 @@ try {
   const sample=Array.from({length:20},(_,i)=>({...ownerAd,id:501+i,t:'Preview offer '+i,img:'',cmAll:0}));
   const bike={...ownerAd,id:521,t:'City bike',c:'Bicycles',date:daysAgo(2),cmAll:0};
   sample.push(bike,{...bike,id:522,t:'Older bike',date:daysAgo(60)});
+  let ownerReads=0;
   await member.route(ownerList,r=>{
     if(r.request().method()!=='GET') return mockApi(r);
+    ownerReads++;
     const p=new URL(r.request().url()).searchParams;
     const first=(Number(p.get('page')||1)-1)*20;
     const list=sample.filter(a=>a.t.toLowerCase().includes((p.get('q')||'').toLowerCase()));
@@ -632,8 +653,21 @@ try {
   };
   await onlyBike();
   note('MY ADS inline search, posted categories across pages and date filter passed');
+  const filteredCard=byId('owner-ad-521');
+  const title=filteredCard.getByText('City bike',{exact:true});
+  const readsBefore=ownerReads;
+  for(const [distance,release] of [[38,'touchEnd'],[115,'touchCancel']]) {
+    const b=await title.boundingBox();
+    await drag(touchPull,b.x+b.width/2,b.y+b.height/2,1,distance,()=>checkTravel(title,b.y,5),release);
+    await member.getByTestId('pull-refresh').waitFor({state:'detached'});
+    await checkTravel(title,b.y,0);
+    if(ownerReads!==readsBefore) throw Error('A short or cancelled drag refreshed ads');
+  }
+  note('PULL touch short and cancelled drags settle without refreshing passed');
   bike.t='Updated city bike';
-  await pullFor(byId('owner-ad-521').getByText('City bike',{exact:true}),'me/ads');
+  // The title changes during refresh, so track its card throughout the gesture.
+  await pullFor(filteredCard,'me/ads','GET',true);
+  note('PULL touch page follows and returns passed');
   await byId('owner-ad-521').getByText(bike.t,{exact:true}).waitFor();
   await onlyBike();
   await capture('my-ads-refreshed');
@@ -644,11 +678,14 @@ try {
 } catch(e) {note('OWNER FILTER CHECK '+String(e).slice(0,300));await capture('filter-error');}
 finally {await member.unroute(ownerList);}
 const helpPath=url=>url.pathname==='/wp-json/umc/v1/me/help';
+let releaseSend;
+const supportGate=new Promise(resolve=>{releaseSend=resolve;});
 try {
   const requests=[];
-  await member.route(helpPath,r=>{
+  await member.route(helpPath,async r=>{
     if(r.request().method()==='POST') {
       requests.push(r.request().postDataJSON());
+      await supportGate;
       return r.fulfill({json:{msg:'Support request received'}});
     }
     return r.fulfill({json:{rows:requests.map((a,i)=>({id:i+1,msg:'[My account] '+a.message,sl:'Sent',when:'Just now'}))}});
@@ -670,14 +707,26 @@ try {
   await pullFor(topPage(member).getByText('Ask for help',{exact:true}),'me/help');
   if(await message.inputValue()!==body) throw Error('Refreshing lost the support draft');
   await capture('support-compose');
-  await send.click();
+  await Promise.all([
+    member.waitForRequest(req=>req.method()==='POST' && helpPath(new URL(req.url()))),
+    send.click()
+  ]);
+  await send.getByText('Send request',{exact:true}).waitFor();
+  if(await send.isEnabled() || await send.getByTestId('skeleton').count())
+    throw Error('Pending send became enabled or displayed a skeleton');
+  // Simulate a second activation while the first request is paused.
+  await send.dispatchEvent('click');
+  await capture('support-sending');
+  if(requests.length!==1) throw Error('Support request was submitted twice');
+  note('BUTTON pending send label and duplicate prevention passed');
+  releaseSend();
   await topPage(member).getByText('[My account] '+body,{exact:true}).waitFor();
   if(requests.length!==1 || requests[0].topic!=='account' || requests[0].message!==body || await message.inputValue())
     throw Error('Support request data, reset or submission count incorrect');
   await capture('support-result');
   note('SUPPORT topic, validation, mock send and history passed');
 } catch(e) {note('SUPPORT CHECK '+String(e).slice(0,300));await capture('support-error');}
-finally {await member.unroute(helpPath);}
+finally {releaseSend();await member.unroute(helpPath);}
 try {
   await member.reload();
   await pullFor(member.getByText('Live listings',{exact:true}).first(),'banners');
@@ -819,12 +868,14 @@ try {
   await desktop.mouse.down();
   await desktop.mouse.move(heading.x+21,heading.y+150,{steps:8});
   await desktop.getByTestId('pull-refresh').waitFor();
+  await checkTravel(accountHeading,heading.y,18);
   await Promise.all([
     desktop.waitForRequest(r=>new URL(r.url()).pathname==='/wp-json/umc/v1/app/config'),
     desktop.mouse.up()
   ]);
   await desktop.getByTestId('pull-refresh').waitFor({state:'detached'});
-  note('PULL desktop mouse and indicator passed');
+  await checkTravel(accountHeading,heading.y,0);
+  note('PULL desktop mouse, page movement, return and indicator passed');
 } catch(e){
   note('SWIPE desktop CHECK '+String(e).slice(0,260));
   await desktop.screenshot({path:out+'/desktop-swipe-error.png'});

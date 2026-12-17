@@ -2,14 +2,14 @@
 // · Help & support (contact, FAQ, advertise) · sign out. Website pages open inside the app.
 import React, { useEffect, useState } from 'react';
 import { Alert, Switch, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { LoadingImage as Image } from '../ui';
+import { Image } from 'expo-image';
 import Constants from 'expo-constants';
 import { C, getScheme } from '../theme';
 import { getLang, t } from '../i18n';
 import { useApp, useAccountBadges } from '../state';
 import { APP_VERSION } from '../config';
 import { LOGO } from '../logoData';
-import { Button, Skel, Icon, Segmented, StackBack, T, useBottomGap } from '../ui';
+import { Button, Icon, Segmented, StackBack, T, useBottomGap } from '../ui';
 import { usePullRefresh } from '../ui/usePullRefresh';
 import { AccountPlaceholder } from '../ui/Member';
 import { NotifSheet } from '../ui/forms';
@@ -98,8 +98,7 @@ export default function Settings({ navigation, route, active }) {
                 ['unread', t('New messages')],
               ].map(([key, l], k) => (
                 <View key={k} style={[s.stat, { backgroundColor: 'rgba(255,255,255,.55)' }]}>
-                  {app.totals[key] == null ? <Skel w={26} h={20} /> :
-                    <T testID={'account-count-' + key} w="b" size={19} color="#141414">{String(app.totals[key])}</T>}
+                  <T testID={'account-count-' + key} w="b" size={19} color="#141414">{String(app.totals[key] ?? '–')}</T>
                   <T size={11.5} color="rgba(20,20,20,.7)" center lines={1}>{l}</T>
                 </View>
               ))}

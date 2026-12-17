@@ -159,7 +159,7 @@ function FilterSheet({open,close,filters,apply,source,retry,ne}) {
       <T w="s" style={{marginTop:8}}>{t('Category')}</T>
       {source.error ? <>
         <T color={C.red}>{source.error}</T><Button small title={ne?'पुनः प्रयास':'Retry'} onPress={retry}/>
-      </> : !source.rows ? <Skel w="76%" h={38} r={19}/> :
+      </> : !source.rows ? <T size={14} color={C.g}>{t('Loading…')}</T> :
         <View style={{flexDirection:'row',gap:7,flexWrap:'wrap'}}>
           {['',...choices].map(c=><Chip key={c} label={c||t('All categories')} on={draft.category===c}
             onPress={()=>set({...draft,category:c})}/>)}
@@ -177,9 +177,6 @@ function AdSkeletons() {
           <Skel w="52%" h={16}/><Skel w="70%" h={14}/><Skel w="93%" h={12}/><Skel w="77%" h={11}/>
         </View>
       </View>
-      {[0,1].map(k=><View key={k} style={{flexDirection:'row', gap:6}}>
-        <Skel w={k?'36%':'24%'} h={32} r={16}/><Skel w="26%" h={32} r={16}/><Skel w="28%" h={32} r={16}/>
-      </View>)}
     </Panel>)}
   </View>;
 }
@@ -304,7 +301,6 @@ export default function MyAds({navigation}) {
     {!!error && <Panel><T color={C.red} accessibilityRole="alert">{error}</T>
       <Button small kind="g" title={ne?'पुनः प्रयास':'Retry'} onPress={()=>load(true)}/></Panel>}
     {!data && !error && !rows.length ? <AdSkeletons/> : <>
-      {loading && <Skel h={5} r={3}/>}
       {rows.map(row=><OwnerAdCard key={row.id} row={row} navigation={navigation} onChanged={adsChanged}/>)}
       {!!data && !rows.length && !loading && <T center color={C.g}>{ne?'कुनै विज्ञापन भेटिएन।':'No ads found.'}</T>}
       {pages>1 && <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}>

@@ -12,7 +12,7 @@ import { goTab } from '../nav';
 import { useCategories } from '../data';
 import { follow, openWeb } from '../links';
 import { locate } from '../device';
-import { AdCard, BannerCard, Button, CardSkel, Chip, Empty, Icon, IconButton, Input, Skel, StackBack, T, toast, useBottomGap } from '../ui';
+import { AdCard, BannerCard, Button, CardSkel, Chip, Empty, Icon, IconButton, Input, StackBack, T, toast, useBottomGap } from '../ui';
 import Sheet from '../ui/Sheet';
 import TreePicker from '../ui/TreePicker';
 import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
@@ -226,12 +226,12 @@ export default function Listings({ navigation, route }) {
       {/* ads available / page */}
       <View style={[s.stats, { backgroundColor: C.card, borderColor: C.line }, shadow()]}>
         <View style={s.stat}>
-          {busy ? <Skel w={48} h={18} /> : <T w="b" size={18}>{res ? String(total) : '–'}</T>}
+          <T w="b" size={18}>{res && !busy ? String(total) : '–'}</T>
           <T size={11.5} color={C.g}>{t('ads available')}</T>
         </View>
         <View style={{ width: 1, backgroundColor: C.line }} />
         <View style={s.stat}>
-          {busy ? <Skel w="65%" h={18} /> : <T w="b" size={18}>{t('Page %1$s of %2$s', Math.min(page, pages), pages)}</T>}
+          <T w="b" size={18}>{res && !busy ? t('Page %1$s of %2$s', Math.min(page, pages), pages) : '–'}</T>
           <T size={11.5} color={C.g}>{t('current page')}</T>
         </View>
       </View>
@@ -322,7 +322,7 @@ export default function Listings({ navigation, route }) {
         <TopPill style={{ paddingLeft: 16, paddingVertical: 4 }}>
           <View style={{ flexShrink: 1 }}>
             <T w="b" size={17} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.4 }}>{t('All listings')}</T>
-            {busy ? <Skel w={82} h={12} /> : res ? <T size={11.5} color={C.g} lines={1}>{t('%s ads available', String(total))}</T> : null}
+            <T size={11.5} color={C.g} lines={1}>{t('%s ads available', res && !busy ? String(total) : '–')}</T>
           </View>
         </TopPill>
         <View style={{ flex: 1 }} />

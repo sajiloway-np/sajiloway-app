@@ -2,7 +2,7 @@
 // New on SajiloWay (3×2) · Popular places · Seller of the Week · pull down to refresh.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, FlatList, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { LoadingImage as Image } from '../ui';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { usePullRefresh } from '../ui/usePullRefresh';
 import { C, shadow } from '../theme';
@@ -276,7 +276,6 @@ export default function Home({ navigation }) {
         <Section title={t('Live listings')} live action={t('See all')} onAction={() => goTab('listings', { cat: liveCat || '', key: Date.now() })}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18, gap: 8, paddingBottom: 14 }}>
             <Chip label={t('All')} on={!liveCat} kind="soft" onPress={() => setLiveCat(0)} />
-            {!cats.list && [108, 92, 84].map(w => <Skel key={w} w={w} h={38} r={19} />)}
             {tops.slice(0, 8).map((c) => (
               <Chip key={c.id} label={c.name} on={liveCat === c.id} kind="soft" onPress={() => setLiveCat(c.id)} />
             ))}
@@ -313,7 +312,6 @@ export default function Home({ navigation }) {
 
         {FE.loading ? (
           <View style={{ marginTop: 26, paddingHorizontal: 18, gap: 12 }}>
-            <Skel w="38%" h={20} />
             <View style={{ flexDirection: 'row', gap: 12 }}>
               {[0, 1].map(k => <Skel key={k} w={Math.min(168, W * 0.42)} h={Math.min(168, W * 0.42) / 0.78} r={26} />)}
             </View>
@@ -342,9 +340,9 @@ export default function Home({ navigation }) {
             {place ? (
               <PhotoTile title={placeName} sub={t('Near me')} index={0} width={Math.min(168, W * 0.42)} onPress={() => goTab('listings', { loc: place.id, key: Date.now() })} />
             ) : (
-              <Pressable onPress={nearMe} style={[s0.nearCard, { width: Math.min(168, W * 0.42), borderColor: C.line2, backgroundColor: C.card }]} accessibilityRole="button">
+              <Pressable onPress={nearMe} disabled={locating} accessibilityState={{busy:locating}} style={[s0.nearCard, { width: Math.min(168, W * 0.42), borderColor: C.line2, backgroundColor: C.card }]} accessibilityRole="button">
                 <View style={[s0.nearIc, { backgroundColor: C.y }]}><Icon name="locate" size={26} color="#141414" /></View>
-                {locating ? <Skel w="65%" h={18} style={{ marginTop: 12 }} /> : <T w="b" size={15} center style={{ marginTop: 12 }}>{t('Near me')}</T>}
+                <T w="b" size={15} center style={{ marginTop: 12 }}>{t('Near me')}</T>
                 <T size={12} color={C.g} center style={{ marginTop: 2 }}>{t('Ads around you')}</T>
               </Pressable>
             )}
@@ -391,7 +389,6 @@ export default function Home({ navigation }) {
               <Skel w={54} h={54} r={27} />
               <View style={{ flex: 1, gap: 8 }}><Skel w="65%" h={18} /><Skel w="82%" h={12} /></View>
             </View>
-            <Skel h={52} r={26} />
           </View>
         ) : null}
 
@@ -407,10 +404,6 @@ export default function Home({ navigation }) {
 
       <TopBar>
         <TopPill onPress={() => mine ? navigation.push('Account',{section:'overview'}) : goTab('settings')} label={mine ? t('Your account') : t('Settings')}>
-          {app.meLoading && !mine ? <>
-            <Skel w={34} h={34} r={17} />
-            <View style={{ gap: 5 }}><Skel w={44} h={10} /><Skel w={56} h={14} /></View>
-          </> : <>
           <View style={[s0.profilePhoto, { backgroundColor: mine ? '#141414' : C.y }]}>
             {mine && mine.avatar ? <Image source={{ uri: mine.avatar }} contentFit="cover" style={StyleSheet.absoluteFill} /> : mine ? <T w="b" size={14} color="#fff">{mine.initials || (mine.name || '?').slice(0, 1).toUpperCase()}</T> : <Icon name="user" size={16} color="#141414" width={1.9} />}
           </View>
@@ -418,7 +411,6 @@ export default function Home({ navigation }) {
             <T size={11.5} color={C.g} lines={1}>{t('Namaste')}</T>
             <T w="b" size={15.5} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.3 }}>{mine && mine.name ? mine.name : app.token ? t('Your account') : t('Guest')}</T>
           </View>
-          </>}
         </TopPill>
         <View style={{ flex: 1 }} />
         <TopBtn text={lang === 'ne' ? 'EN' : 'ने'} onPress={() => changeLang(lang === 'ne' ? 'en' : 'ne')} label={lang === 'ne' ? 'English' : 'नेपाली'} />

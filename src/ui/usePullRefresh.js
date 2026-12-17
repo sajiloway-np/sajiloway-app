@@ -8,6 +8,49 @@ import { toast } from './index';
 
 const WEB = Platform.OS === 'web';
 const THRESHOLD = 68;
+const HOLD = 52;
+
+// Move the content inside the scroll viewport. This keeps the glass header,
+// menu and scroll position fixed, and does not compete with swipe-back.
+function pullMotion(root) {
+  const body = root.firstElementChild || root;
+  const before = body.style.translate;
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  let y = 0, frame = null, disposed = false;
+  const paint = value => {
+    y = value;
+    body.style.translate = y ? '0 ' + y.toFixed(2) + 'px' : before;
+  };
+  const stop = () => {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+  };
+  return {
+    follow(distance) {
+      stop();
+      // Dampen longer drags, without stopping when the threshold is crossed.
+      paint(128 * (1 - Math.exp(-Math.max(distance, 0) / 128)));
+    },
+    settle(target) {
+      if (disposed) return;
+      stop();
+      if (reduceMotion || Math.abs(y - target) < 0.5) return paint(target);
+      const start = performance.now(), from = y;
+      const tick = now => {
+        const time = Math.max(0, (now - start) / (target ? 145 : 230));
+        if (time >= 1) { frame = null; paint(target); return; }
+        paint(target + (from - target) * (1 - time) ** 3);
+        frame = requestAnimationFrame(tick);
+      };
+      frame = requestAnimationFrame(tick);
+    },
+    dispose() {
+      disposed = true;
+      stop();
+      paint(0);
+    },
+  };
+}
 
 function mayPull(root, target) {
   if (root.scrollTop > 1 || !root.contains(target)) return false;
@@ -22,6 +65,7 @@ function mayPull(root, target) {
 }
 
 function bind(root, progress, refresh, busy) {
+  const motion = pullMotion(root);
   let drag = null;
   let suppress = false;
   const before = root.style.overscrollBehaviorY;
@@ -32,7 +76,7 @@ function bind(root, progress, refresh, busy) {
     off.push(() => node.removeEventListener(name, fn, true));
   }
   function cancel() {
-    if (drag?.active) progress(0);
+    if (drag?.active) { progress(0); motion.settle(0); }
     drag = null;
   }
   function start(e, point, id) {
@@ -51,14 +95,18 @@ function bind(root, progress, refresh, busy) {
       if (e.pointerId != null && root.setPointerCapture) root.setPointerCapture(e.pointerId);
     }
     if (e.cancelable) e.preventDefault();
+    motion.follow(dy);
     progress(Math.min(1, Math.max(0, dy / THRESHOLD)));
   }
   function end(e, point) {
     const dy = point.clientY - drag.y;
     const ready = drag.active && dy >= THRESHOLD && dy > Math.abs(point.clientX - drag.x) && root.scrollTop <= 1;
     if (drag.active && e.cancelable) e.preventDefault();
-    cancel();
-    if (ready) refresh();
+    if (!ready) return cancel();
+    drag = null;
+    progress(0);
+    motion.settle(HOLD);
+    refresh().finally(() => motion.settle(0));
   }
   listen(root, 'touchstart', e => {
     if (e.touches.length === 1) start(e, e.touches[0], 'touch');
@@ -93,6 +141,7 @@ function bind(root, progress, refresh, busy) {
     off.forEach(remove => remove());
     root.style.overscrollBehaviorY = before;
     cancel();
+    motion.dispose();
   };
 }
 
@@ -152,7 +201,7 @@ export function usePullRefresh(onRefresh, top = 64, enabled = true) {
   };
   const indicator = WEB && active && (dragging || refreshing) ? (
     <Animated.View pointerEvents="none" testID="pull-refresh" accessibilityRole="progressbar" accessibilityLabel={t('Refresh')}
-      style={[shadow(), { position: 'absolute', zIndex: 30, top, alignSelf: 'center', width: 36, height: 36, borderRadius: 18,
+      style={[shadow(), { position: 'absolute', zIndex: 30, top: top + (HOLD - 36) / 2, alignSelf: 'center', width: 36, height: 36, borderRadius: 18,
         alignItems: 'center', justifyContent: 'center', backgroundColor: C.y,
         transform: refreshing ? [] : [
           { translateY: amount.interpolate({ inputRange: [0, 1], outputRange: [-18, 0] }) },

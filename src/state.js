@@ -49,7 +49,6 @@ export function AppProvider({ children }) {
   const [token, setToken] = useState('');
   const [me, setMe] = useState(null);
   const [meError, setMeError] = useState('');
-  const meLoading = !!token && !me?.me && !meError;
   const badgeVersion = useRef(0);
   const badgeRead = useRef(null);
   const pendingCounts = useRef({});
@@ -423,7 +422,7 @@ export function AppProvider({ children }) {
     unread: counts?.unread ?? 0,
   };
   const value = {
-    totals, updateCounts, refreshBadges, refreshAccount, refreshOptions, meLoading, meError,
+    totals, updateCounts, refreshBadges, refreshAccount, refreshOptions, meError,
     ready, lang, changeLang, haptics, changeHaptics, scheme, themeMode, setThemeMode, token, me, refreshMe, signedIn, signOut, config, loadConfig, tabs,
     onboarded, finishOnboarding, saved, memberOptions, savedCards, savedError, syncSaved, adsVersion, adsChanged, isSaved, toggleSaved, place, savePlace, notif, setNotifPrefs, register,
     deviceId: () => ids.current.device,

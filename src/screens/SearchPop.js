@@ -10,7 +10,7 @@ import { getLang, t } from '../i18n';
 import { fetchShared } from '../cache';
 import { useCategories } from '../data';
 import * as store from '../storage';
-import { AdCard, CardSkel, Chip, Icon, Skel, T } from '../ui';
+import { AdCard, CardSkel, Chip, Icon, T } from '../ui';
 
 const POPULAR = ['Car', 'Flat', 'Scooter', 'iPhone', 'Land', 'Job'];
 
@@ -149,9 +149,8 @@ export default function SearchPop({ navigation }) {
                 <Chip key={p} icon="search" label={t(p)} kind="soft" onPress={() => setQ(t(p))} />
               ))}
             </View>
-            <T w="b" size={16} style={{ marginTop: 22, marginBottom: 10 }}>{t('Browse categories')}</T>
+            {!!tops.length && <T w="b" size={16} style={{ marginTop: 22, marginBottom: 10 }}>{t('Browse categories')}</T>}
             <View style={s.wrap}>
-              {!cats.list && [95, 118, 86, 124].map(w => <Skel key={w} w={w} h={38} r={19} />)}
               {tops.map((c) => (
                 <Chip key={c.id} icon={c.icon} label={c.name} onPress={() => setCat(c)} />
               ))}

@@ -23,7 +23,6 @@ export function MemberPage({ navigation, title, back = true, children, scroll, s
   const bottom = useBottomGap(24);
   const inset = useSafeAreaInsets();
   const { token, lang, refreshAccount } = useApp();
-  const pull = usePullRefresh(onRefresh || refreshAccount, top);
   // Keep the form scrollable underneath both overlays. Measure the actual
   // heights so larger text, translations and errors never cover the last field.
   const [stepHeight, setStepHeight] = useState(74);
@@ -31,6 +30,7 @@ export function MemberPage({ navigation, title, back = true, children, scroll, s
   const stepTop = top - 6;
   const controlBottom = Math.max(inset.bottom, 12) + (back ? 4 : 80);
   const paddingTop = steps ? stepTop + stepHeight + 12 : top;
+  const pull = usePullRefresh(onRefresh || refreshAccount, paddingTop);
   const paddingBottom = controls ? controlBottom + controlHeight + 18 : bottom;
   return <View style={{ flex: 1, backgroundColor: C.bg }}>
     <ScrollView {...pull.props} ref={scroll} keyboardShouldPersistTaps="handled"
@@ -83,13 +83,8 @@ export function AccountPlaceholder({ compact = false }) {
         <Skel w={62} h={62} r={31}/>
         <View style={{flex:1,gap:10}}><Skel w="52%" h={20}/><Skel w="80%" h={13}/></View>
       </View>
-      <View style={{flexDirection:'row',gap:8}}>
-        {[0,1,2].map(k=><Skel key={k} w={0} h={58} r={16} style={{flex:1}}/>)}
-      </View>
     </Panel>
-    {!compact && <Panel>{[60,72,46,55].map(w=><View key={w} style={{gap:8}}>
-      <Skel w={w+'%'} h={14}/><Skel h={44} r={16}/>
-    </View>)}</Panel>}
+    {!compact && <Panel>{[60,72,46,55].map(w=><Skel key={w} w={w+'%'} h={14}/>)}</Panel>}
   </View>;
 }
 

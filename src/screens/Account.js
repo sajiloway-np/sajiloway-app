@@ -2,7 +2,7 @@ import MyAds from './MyAds';
 import {goTab} from '../nav';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { LoadingImage as Image } from '../ui';
+import { Image } from 'expo-image';
 import { C } from '../theme';
 import { t } from '../i18n';
 import { currentSession, get, post, del } from '../api';
@@ -54,7 +54,7 @@ function Overview({navigation}) {
         onPress={()=>key==='saved'?goTab('saved'):open(key)}
         style={{flexDirection:'row',alignItems:'center',minHeight:43,gap:12,borderBottomColor:C.line,borderBottomWidth:key==='help'?0:1}}>
         <T w="s" style={{flex:1}}>{label}</T>
-        {count===null ? <Skel w={24}/> : count!==undefined && <T w="b" size={14}>{String(count)}</T>}
+        {count!==undefined && <T w="b" size={14}>{String(count ?? '–')}</T>}
         <T color={C.g} size={20}>›</T>
       </Pressable>)}
     </Panel>
@@ -205,7 +205,6 @@ function RecordsSkeleton({ conversation }) {
   return <View testID="account-skeleton" accessibilityState={{busy:true}} style={{gap:16}}>
     {conversation ? <Panel>
       {[54,68,44,64].map((w,i)=><Skel key={w} h={54} r={14} w={w+'%'} style={{alignSelf:i%2?'flex-end':'flex-start'}}/>)}
-      <Skel h={120} r={16}/>
     </Panel> : [0,1,2].map(i=><Panel key={i}>
       <View style={{flexDirection:'row',gap:12,alignItems:'center'}}>
         <View style={{flex:1,gap:10}}>
@@ -290,7 +289,6 @@ function Records({ navigation, params, title }) {
       <SupportForm onSent={load}/>
       <T w="s" size={16}>{ne?'अघिल्ला अनुरोधहरू':'Request history'}</T>
     </>}
-    {loading && !placeholder && <Skel h={5} r={3}/>}
     {placeholder ? <RecordsSkeleton conversation={conversation} /> : conversation ? <Panel title={params.title}>
       {data?.msgs?.map(m => <View key={m.id} style={{ alignSelf: m.mine ? 'flex-end' : 'flex-start', backgroundColor: m.mine ? C.ySoft : C.soft, maxWidth: '90%', borderRadius: 14, padding: 12 }}>
         <T>{m.body}</T><T size={11} color={C.g}>{m.day} · {m.time}</T>

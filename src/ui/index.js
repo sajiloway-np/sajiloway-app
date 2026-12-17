@@ -86,19 +86,15 @@ export const Button = memo(function Button({ title, testID, onPress, kind = 'y',
         style,
       ]}
     >
-      {({ pressed }) =>
-        busy ? (
-          <Skel w={44} h={10} r={5} style={{ backgroundColor: fg }} />
-        ) : (
-          <>
-            {icon ? <Icon name={icon} size={small ? 17 : 19} color={fg} width={1.9} /> : null}
-            <T w="s" size={small ? 14 : 15.5} color={fg} lines={1} style={{ flexShrink: 1 }}>
-              {title}
-            </T>
-            {iconRight ? <GoArrow pressed={pressed} name={iconRight} size={small ? 16 : 18} color={fg} /> : null}
-          </>
-        )
-      }
+      {({ pressed }) => (
+        <>
+          {icon ? <Icon name={icon} size={small ? 17 : 19} color={fg} width={1.9} /> : null}
+          <T w="s" size={small ? 14 : 15.5} color={fg} lines={1} style={{ flexShrink: 1 }}>
+            {title}
+          </T>
+          {iconRight ? <GoArrow pressed={pressed} name={iconRight} size={small ? 16 : 18} color={fg} /> : null}
+        </>
+      )}
     </Pressable>
   );
 });
@@ -242,7 +238,7 @@ export function LiveDot() {
   );
 }
 
-// Share the pulse across all visible placeholders, even on image-heavy lists.
+// Share the pulse across loading cards and pages.
 // Stop it as soon as the last placeholder has left the screen.
 const pulse = new Animated.Value(0.6);
 let consumers = 0;
@@ -263,7 +259,7 @@ function joinPulse() {
 
 export function Skel({ w = '100%', h = 14, r = 8, style }) {
   useEffect(joinPulse, []);
-  return <Animated.View pointerEvents="none" style={[{ width: w, height: h, borderRadius: r, backgroundColor: C.line2, opacity: pulse }, style]} />;
+  return <Animated.View testID="skeleton" pointerEvents="none" style={[{ width: w, height: h, borderRadius: r, backgroundColor: C.line2, opacity: pulse }, style]} />;
 }
 
 export function CardSkel({ width }) {
@@ -316,21 +312,8 @@ export function Loading({ style }) {
   );
 }
 
-// Keep the image frame stable while its bytes arrive. Failed downloads end
-// the animation too, and a different URI starts with a fresh placeholder.
-export function LoadingImage({ source, style, onLoad, onError, ...props }) {
-  const [settled, setSettled] = useState(null);
-  const uri = source?.uri;
-  return <View style={[style, {overflow:'hidden'}]}>
-    {uri && settled !== uri ? <Skel h="100%" r={0} style={StyleSheet.absoluteFill}/> : null}
-    <Image {...props} key={uri} style={StyleSheet.absoluteFill} source={source}
-      onLoad={e=>{setSettled(uri); onLoad?.(e);}}
-      onError={e=>{setSettled(uri); onError?.(e);}}/>
-  </View>;
-}
-
 export function AdPhoto({ uri, style, rk, onLoad }) {
-  if (uri) return <LoadingImage source={{ uri }} style={[{ backgroundColor: C.soft }, style]}
+  if (uri) return <Image source={{ uri }} style={[{ backgroundColor: C.soft }, style]}
     contentFit="cover" transition={150} recyclingKey={rk} onLoad={onLoad} />;
   return (
     <View style={[st0.center, { backgroundColor: C.ySoft }, style]}>
@@ -475,7 +458,7 @@ export function BannerCard({ item, onPress, ratio = 16 / 9, style }) {
       <Pressable onPress={tap} style={[{ aspectRatio: ratio, borderRadius: 20, overflow: 'hidden', backgroundColor: C.soft }, style]} accessibilityRole={tap ? 'link' : 'image'} accessibilityLabel={item.title || 'Banner'}>
         {({ pressed }) => (
           <>
-        <LoadingImage source={{ uri: item.img }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
+        <Image source={{ uri: item.img }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
         {item.showText && (item.title || item.text) ? (
           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, backgroundColor: 'rgba(0,0,0,.42)' }}>
             {item.title ? <T w="b" size={17} color="#fff" lines={2}>{item.title}</T> : null}
@@ -497,7 +480,7 @@ export function BannerCard({ item, onPress, ratio = 16 / 9, style }) {
       <View style={[st0.rings, { borderColor: item.style === 'dark' || item.style === 'image' ? 'rgba(255,221,0,.12)' : 'rgba(0,0,0,.05)' }]} />
       {item.style === 'image' && item.img ? (
         <>
-          <LoadingImage source={{ uri: item.img }} style={StyleSheet.absoluteFill} contentFit="cover" />
+          <Image source={{ uri: item.img }} style={StyleSheet.absoluteFill} contentFit="cover" />
           <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,.42)' }]} />
         </>
       ) : null}

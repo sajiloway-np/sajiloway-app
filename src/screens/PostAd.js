@@ -1,7 +1,7 @@
 import { useCategories } from '../data';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { LoadingImage as Image } from '../ui';
+import { Image } from 'expo-image';
 import { get, post, currentSession } from '../api';
 import { useApp } from '../state';
 import { C } from '../theme';
@@ -23,13 +23,12 @@ function PostingButton({ kind, ...props }) {
   );
 }
 
-function PostingSkeleton({ tiles = false }) {
+function PostingSkeleton() {
   return <View testID="posting-skeleton" accessibilityState={{ busy: true }} style={{ gap: 12 }}>
-    <Skel w="36%" h={14} />
-    <Skel h={48} r={15} />
-    {tiles && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-      {[0,1,2,3].map(k => <Skel key={k} w="48%" h={80} r={16} />)}
-    </View>}
+    <Skel w="56%" h={22} />
+    <Skel w="90%" h={14} />
+    <Skel w="78%" h={14} />
+    <Skel w="40%" h={14} />
   </View>;
 }
 
@@ -254,11 +253,10 @@ function Editor({ user, navigation, id, back, onRetryCategories }) {
   return <MemberPage {...page} steps={steps} controls={controls}>
     <View ref={contentRef} collapsable={false} pointerEvents={busy ? 'none' : 'auto'} style={{gap:14}}>
     {step===0 && <Panel title={l('Pick a category','वर्ग छान्नुहोस्')}>
-      {!categories.list ? <PostingSkeleton tiles={!form.category} /> : needsCategories ? <>
+      {!categories.list ? <T size={14} color={C.g}>{t('Loading…')}</T> : needsCategories ? <>
         <T color={C.red} accessibilityRole="alert">{l('Could not load categories.','वर्गहरू लोड गर्न सकिएन।')}</T>
         <Button title={l('Retry','पुनः प्रयास')} onPress={onRetryCategories} />
       </> : target('category',<PlaceOrCategory required category value={form.category} onChange={selectCategory}/>)}
-      {!!categories.list?.length && loadingSchema && <PostingSkeleton />}
       {!form.category && <>
       {!!parent && <Button kind="g" small title={t('All categories')} onPress={()=>setParent(0)}/>}
       <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>
@@ -346,7 +344,6 @@ function Editor({ user, navigation, id, back, onRetryCategories }) {
       </>}
       </Panel>
     </>}
-    {step > 0 && loadingSchema && <PostingSkeleton />}
     {!!schema?.error && <Panel>
       <T color={C.red} accessibilityRole="alert">{schema.error}</T>
       <Button kind="g" title={l('Retry loading details','विवरण फेरि लोड गर्नुहोस्')} onPress={() => { fail(''); retrySchema(n => n + 1); }} />
