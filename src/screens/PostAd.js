@@ -11,13 +11,38 @@ import { MemberPage, Field, Options, Panel, PlaceOrCategory, photos, upload } fr
 
 export default function PostAd({ navigation, route }) {
   const { me, token } = useApp();
-  const scroll = useRef(null);
-  return <MemberPage title={t('Post an ad')} navigation={navigation} back={route.name !== 'tab_post'} scroll={scroll}>
-    {token && me?.me && <Editor key={me.me.id} user={me.me} navigation={navigation} id={route.params?.draft} scroll={scroll} />}
-  </MemberPage>;
+  const back = route.name !== 'tab_post';
+  const id = route.params?.draft;
+  if (!token || !me?.me) return <MemberPage title={t('Post an ad')} navigation={navigation} back={back}/>;
+  return <Editor key={me.me.id+':'+id} user={me.me} navigation={navigation} id={id} back={back}/>;
 }
 
-function Editor({ user, navigation, id, scroll }) {
+function Editor({ user, navigation, id, back }) {
+  const scroll = useRef(null);
+  const contentRef = useRef(null);
+  const targets = useRef({});
+  const inputs = useRef({});
+  const [invalid, mark] = useState(null);
+  useEffect(() => {
+    if (!invalid) return;
+    const key = invalid.key;
+    const frame = requestAnimationFrame(() => {
+      inputs.current[key]?.focus();
+      targets.current[key]?.measureLayout(contentRef.current, (x,y) => scroll.current?.scrollTo({y:Math.max(0,y-8),animated:false}),()=>{});
+    });
+    return () => cancelAnimationFrame(frame);
+  },[invalid]);
+  function issue(at,key,message) {
+    setStep(at);
+    fail('');
+    mark({key,message});
+  }
+  function target(key, child) {
+    return <View collapsable={false} ref={el=>{ targets.current[key]=el; }} style={{gap:6}}>
+      {child}
+      {invalid?.key===key && <T size={14} color={C.red} accessibilityRole="alert">{invalid.message}</T>}
+    </View>;
+  }
   const { lang, adsChanged, token, memberOptions } = useApp();
   const ne = lang === 'ne';
   const l = (en, np) => ne ? np : en;
@@ -41,8 +66,11 @@ function Editor({ user, navigation, id, scroll }) {
   const limit = Number(memberOptions?.photos) || 20;
   const options = (key, defaults) => memberOptions?.opts?.[key]?.length ? Object.fromEntries(memberOptions.opts[key]) : defaults;
   const locked = useRef(false);
-  const change = k => v => set(old => ({ ...old, [k]: v }));
-  const field = (k,label,props) => <Field label={label} value={String(form[k] ?? '')} onChangeText={change(k)} {...props} />;
+  const change = k => v => {
+    if(invalid?.key===k) mark(null);
+    set(old => ({ ...old, [k]: v }));
+  };
+  const field = (k,label,props) => target(k,<Field required={['title','content','price'].includes(k)} inputRef={el=>{inputs.current[k]=el;}} label={label} value={String(form[k] ?? '')} onChangeText={change(k)} {...props} />);
   useEffect(() => {
     if (!id) return;
     let live = true;
@@ -50,7 +78,7 @@ function Editor({ user, navigation, id, scroll }) {
       if (!live) return;
       if (!d?.fields) throw new Error(t('Something went wrong. Please try again.'));
       set({ ...d.fields, title: d.title, content: d.content });
-      setPromoted(!!d.promo); details(d.attrs || {}); pictures(d.images || []); start(true);
+      setPromoted(!!(d.row?.promo || d.row?.f || d.row?.so)); details(d.attrs || {}); pictures(d.images || []); start(true);
     }).catch(e => { if (live) fail(e.message); });
     return () => { live = false; };
   }, [id, attempt]);
@@ -76,32 +104,33 @@ function Editor({ user, navigation, id, scroll }) {
   }
   function go(next) {
     fail('');
+    mark(null);
     setStep(next);
     scroll.current?.scrollTo({y:0,animated:false});
   }
   function advance() {
-    if (!form.category) return fail(l('Choose a category.', 'वर्ग छान्नुहोस्।'));
+    if (!form.category) return issue(0,'category',l('Choose a category.', 'वर्ग छान्नुहोस्।'));
     if (!schema || schema.error) return fail(schema?.error || l('Loading details…','विवरण लोड हुँदैछ…'));
     if (step === 1) {
-      if ((form.title || '').trim().length < 4) return fail(l('Enter at least 4 characters for the title.', 'शीर्षक कम्तीमा ४ अक्षरको हुनुपर्छ।'));
-      if ((form.content || '').trim().length < 10) return fail(l('Write at least 10 characters in the description.', 'विवरण कम्तीमा १० अक्षरको हुनुपर्छ।'));
+      if ((form.title || '').trim().length < 4) return issue(1,'title',l('Enter at least 4 characters for the title.', 'शीर्षक कम्तीमा ४ अक्षरको हुनुपर्छ।'));
+      if ((form.content || '').trim().length < 10) return issue(1,'content',l('Write at least 10 characters in the description.', 'विवरण कम्तीमा १० अक्षरको हुनुपर्छ।'));
     }
     if (step === 2) {
-      if (priced && !/^\d+(\.\d+)?$/.test(String(form.price ?? '').trim())) return fail(l('Enter a valid price.', 'सही मूल्य राख्नुहोस्।'));
-      if (!Number(form.location)) return fail(l('Choose a location.', 'स्थान छान्नुहोस्।'));
+      if (priced && !/^\d+(\.\d+)?$/.test(String(form.price ?? '').trim())) return issue(2,'price',l('Enter a valid price.', 'सही मूल्य राख्नुहोस्।'));
+      if (!Number(form.location)) return issue(2,'location',l('Choose a location.', 'स्थान छान्नुहोस्।'));
     }
-    if (step === 3 && !images.length && !form.social_url) return fail(l('Add at least one photo.', 'कम्तीमा एउटा फोटो थप्नुहोस्।'));
+    if (step === 3 && !images.length && !form.social_url?.trim()) return issue(3,'photos',l('Add at least one photo.', 'कम्तीमा एउटा फोटो थप्नुहोस्।'));
     go(step+1);
   }
   async function save(draft) {
     if (locked.current) return;
-    if (!draft && memberOptions?.terms && !accepted) return fail(l('Accept the terms to continue.', 'अगाडि बढ्न सर्तहरू स्वीकार गर्नुहोस्।'));
+    if (!draft && memberOptions?.terms && !accepted) return issue(4,'terms',l('Accept the terms to continue.', 'अगाडि बढ्न सर्तहरू स्वीकार गर्नुहोस्।'));
     const title = (form.title || '').trim(), content = (form.content || '').trim();
-    if (!form.category || title.length < 4) return fail(l('Choose a category and enter a title of at least 4 characters.', 'वर्ग छानी कम्तीमा ४ अक्षरको शीर्षक राख्नुहोस्।'));
-    if (!draft && content.length < 10) return fail(l('Write at least 10 characters in the description.', 'विवरण कम्तीमा १० अक्षरको हुनुपर्छ।'));
-    if (!draft && !images.length && !form.social_url) return fail(l('Add at least one photo.', 'कम्तीमा एउटा फोटो थप्नुहोस्।'));
-    if (!draft && priced && !/^\d+(\.\d+)?$/.test(String(form.price ?? '').trim())) return fail(l('Enter a valid price.', 'सही मूल्य राख्नुहोस्।'));
-    if (!draft && !user.phone) return fail(l('Add your phone number in Profile first.', 'पहिले प्रोफाइलमा फोन नम्बर थप्नुहोस्।'));
+    if (!form.category || title.length < 4) return issue(1,'title',l('Choose a category and enter a title of at least 4 characters.', 'वर्ग छानी कम्तीमा ४ अक्षरको शीर्षक राख्नुहोस्।'));
+    if (!draft && content.length < 10) return issue(1,'content',l('Write at least 10 characters in the description.', 'विवरण कम्तीमा १० अक्षरको हुनुपर्छ।'));
+    if (!draft && !images.length && !form.social_url?.trim()) return issue(3,'photos',l('Add at least one photo.', 'कम्तीमा एउटा फोटो थप्नुहोस्।'));
+    if (!draft && priced && !/^\d+(\.\d+)?$/.test(String(form.price ?? '').trim())) return issue(2,'price',l('Enter a valid price.', 'सही मूल्य राख्नुहोस्।'));
+    if (!draft && !user.phone) return issue(4,'phone',l('Add your phone number in Profile first.', 'पहिले प्रोफाइलमा फोन नम्बर थप्नुहोस्।'));
     locked.current = true;
     fail(''); wait(draft ? 'draft' : 'submit');
     try {
@@ -123,16 +152,21 @@ function Editor({ user, navigation, id, scroll }) {
       if (!currentSession(token)) return;
       if (!result?.id) throw new Error(t('Something went wrong. Please try again.'));
       finish(result); scroll.current?.scrollTo({ y: 0, animated: false }); adsChanged(result.row);
-    } catch (e) { fail(e.message); }
+    } catch (e) {
+      if (/Google Maps/i.test(e.message)) issue(2,'map_url',e.message);
+      else if (/Facebook|TikTok|Instagram/i.test(e.message) && memberOptions?.social) issue(0,'social_url',e.message);
+      else fail(e.message);
+    }
     finally { locked.current = false; wait(''); }
   }
-  if (!ready) return <Panel><T>{error || '…'}</T>{!!error && <Button title={l('Retry','पुनः प्रयास')} onPress={() => retry(n => n + 1)} />}</Panel>;
-  if (done) return <Panel title={done.row?.t || form.title}>
+  const page = {navigation,back,scroll,title:id ? l('Edit ad','विज्ञापन सम्पादन') : t('Post an ad')};
+  if (!ready) return <MemberPage {...page}><Panel><T>{error || '…'}</T>{!!error && <Button title={l('Retry','पुनः प्रयास')} onPress={() => retry(n => n + 1)} />}</Panel></MemberPage>;
+  if (done) return <MemberPage {...page}><Panel title={done.row?.t || form.title}>
     <T>{done.msg}</T>
     <Button title={t('My ads')} onPress={() => navigation.push('Account', { section:'ads' })} />
     {!id && <Button kind="g" title={l('Post another ad','अर्को विज्ञापन राख्नुहोस्')} onPress={() => { set(empty); pictures([]); details({}); finish(null); schemaSet(null); accept(false); go(0); }} />}
-  </Panel>;
-  return <View pointerEvents={busy ? 'none' : 'auto'} style={{ gap: 14 }}>
+  </Panel></MemberPage>;
+  const steps = (
     <View testID="posting-steps" style={{flexDirection:'row',marginVertical:6}}>
       {labels.map((label,i)=><Pressable key={i} disabled={i>=step || !!busy} accessibilityRole="button"
         accessibilityLabel={(i+1)+' '+label} accessibilityState={{selected:i===step}} onPress={()=>go(i)}
@@ -144,8 +178,19 @@ function Editor({ user, navigation, id, scroll }) {
         <T size={11} w={i===step?'b':'m'} color={i===step?C.k:C.g}>{label}</T>
       </Pressable>)}
     </View>
+  );
+  const controls = (
+    <View style={{flexDirection:'row',gap:10,justifyContent:'space-between'}}>
+      {step>0 ? <Button full={false} kind="g" small disabled={!!busy} title={l('Previous','अघिल्लो')} onPress={()=>go(step-1)} /> : <View/>}
+      {step<4 ? <Button full={false} small style={{minWidth:96}} kind="dk" title={l('Next','अर्को')} disabled={!!busy || (!!form.category && !schema)} onPress={advance} />
+        : <Button full={false} small style={{flexShrink:1}} title={l('Submit for review','समीक्षाका लागि पठाउनुहोस्')} busy={busy==='submit'} disabled={!!busy || !schema || !!schema.error} onPress={()=>save(false)} />}
+    </View>
+  );
+  return <MemberPage {...page} steps={steps} controls={controls}>
+    <View ref={contentRef} collapsable={false} pointerEvents={busy ? 'none' : 'auto'} style={{gap:14}}>
     {step===0 && <Panel title={l('Pick a category','वर्ग छान्नुहोस्')}>
-      <PlaceOrCategory category value={form.category} onChange={selectCategory}/>
+      {target('category',<PlaceOrCategory required category value={form.category} onChange={selectCategory}/>)}
+      {!form.category && <>
       {!!parent && <Button kind="g" small title={t('All categories')} onPress={()=>setParent(0)}/>}
       <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>
         {choices.map(c=><Pressable key={c.id} accessibilityRole="button" accessibilityLabel={c.name} onPress={()=>{
@@ -156,6 +201,7 @@ function Editor({ user, navigation, id, scroll }) {
           <T size={14} w="s">{c.name}</T>
         </Pressable>)}
       </View>
+      </>}
       {memberOptions?.social && <>{field('social_url',l('Social post link (optional)','सामाजिक सञ्जालको लिंक (ऐच्छिक)'),{autoCapitalize:'none'})}</>}
     </Panel>}
     {step===1 && <Panel title={l('Ad details','विज्ञापनको विवरण')}>
@@ -180,13 +226,14 @@ function Editor({ user, navigation, id, scroll }) {
       {priced && <Options label={l('Price unit','मूल्य एकाइ')} value={form.price_unit || ''} onChange={change('price_unit')} items={options('units',{'':l('Total','जम्मा'),month:l('Monthly','मासिक'),year:l('Yearly','वार्षिक'),day:l('Daily','दैनिक'),hour:l('Hourly','प्रति घण्टा'),sqft:l('Per sq ft','प्रति वर्ग फुट'),aana:l('Per aana','प्रति आना')})} />}
     </Panel>
     <Panel title={t('Location')}>
-      <PlaceOrCategory value={form.location} onChange={change('location')} />
+      {target('location',<PlaceOrCategory required value={form.location} onChange={change('location')} />)}
       {field('address',l('Area or address','क्षेत्र वा ठेगाना'))}
       {field('map_url',l('Google Maps link (optional)','गुगल म्याप लिंक (ऐच्छिक)'),{autoCapitalize:'none'})}
     </Panel>
     </>}
     {step===3 && <>
-    <Panel title={l('Photos','फोटोहरू')}>
+    <Panel title={l('Photos','फोटोहरू')+(form.social_url?.trim()?'':' *')}>
+      {target('photos',null)}
       <T size={13} color={C.g}>{l('Tap a photo to make it the cover. Photos upload when you save or submit.', 'मुख्य फोटो छान्न थिच्नुहोस्। सुरक्षित वा पेश गर्दा फोटो अपलोड हुन्छ।')}</T>
       <View style={{ flexDirection:'row', gap: 8, flexWrap:'wrap' }}>{images.map((a,i) =>
         <View key={a.id || a.uri || i}>
@@ -197,7 +244,7 @@ function Editor({ user, navigation, id, scroll }) {
             style={{ position:'absolute', top: 2, right: 2, borderRadius: 14, backgroundColor:'#141414', width: 26, height: 26, alignItems:'center' }}><T color="#fff" size={18}>×</T></Pressable>
         </View>)}</View>
       {images.length < limit && <Button kind="g" icon="plus" title={l('Add photos','फोटो थप्नुहोस्')} onPress={async () => {
-        try { const added = await photos(limit - images.length); pictures(old => [...old, ...added]); } catch (e) { fail(e.message); }
+        try { const added = await photos(limit - images.length); if(added.length) mark(null); pictures(old => [...old, ...added]); } catch (e) { fail(e.message); }
       }} />}
     </Panel>
     </>}
@@ -208,7 +255,7 @@ function Editor({ user, navigation, id, scroll }) {
         <T w="b" size={21}>{form.title}</T>
         <T w="b">{priced ? 'Rs '+form.price+(form.price_unit?' / '+form.price_unit:'') : form.price_type==='free'?l('Free','निःशुल्क'):l('Contact for price','मूल्यका लागि सम्पर्क')}</T>
         <T>{form.content}</T>
-      <T size={13} color={C.g}>{user.name} · {user.phone}</T>
+      {target('phone',<T size={13} color={C.g}>{user.name} · {user.phone || l('Phone *','फोन *')}</T>)}
       <Button kind="g" small title={t('Profile')} onPress={() => navigation.push('Account',{section:'profile'})} />
       </Panel>
       {!promoted && !!memberOptions?.feature?.length && <Panel title={l('Feature this ad (optional)','विज्ञापन प्रवर्द्धन (ऐच्छिक)')}>
@@ -222,20 +269,17 @@ function Editor({ user, navigation, id, scroll }) {
       <T size={14}>{l('Standard ads are free. SajiloWay reviews each ad before it goes live.', 'साधारण विज्ञापन निःशुल्क छ। प्रकाशित गर्नुअघि सजिलोवेले समीक्षा गर्छ।')}</T>
       {!!memberOptions?.terms && <>
         <Button kind="g" small title={t('Terms of service')} onPress={()=>navigation.push('Info',{page:'terms'})}/>
-        <Pressable accessibilityRole="checkbox" accessibilityState={{checked:accepted}} onPress={()=>accept(!accepted)} style={{flexDirection:'row',alignItems:'center',gap:10}}>
+        <Pressable accessibilityRole="checkbox" accessibilityState={{checked:accepted}} onPress={()=>{mark(null);accept(!accepted);}} style={{flexDirection:'row',alignItems:'center',gap:10}}>
           <View style={{width:24,height:24,alignItems:'center',borderRadius:7,borderWidth:1,borderColor:C.line2,backgroundColor:accepted?C.y:C.card}}><T color="#141414">{accepted?'✓':''}</T></View>
-          <T style={{flex:1}}>{l('I accept the terms of service.', 'म सेवाका सर्तहरू स्वीकार गर्छु।')}</T>
+          <T style={{flex:1}}>{l('I accept the terms of service.', 'म सेवाका सर्तहरू स्वीकार गर्छु।')} *</T>
         </Pressable>
+        {target('terms',null)}
       </>}
       </Panel>
     </>}
     {!!schema?.error && <Button kind="g" title={l('Retry loading details','विवरण फेरि लोड गर्नुहोस्')} onPress={() => retrySchema(n => n + 1)} />}
     {!!error && <T color={C.red} accessibilityRole="alert">{error}</T>}
-    <View style={{flexDirection:'row',gap:10}}>
-      {step>0 && <Button full={false} kind="g" title={t('Back')} onPress={()=>go(step-1)} />}
-      {step<4 ? <Button full={false} style={{flex:1}} kind="dk" title={l('Next','अर्को')} disabled={!!form.category && !schema} onPress={advance} />
-        : <Button full={false} style={{flex:1}} title={l('Submit for review','समीक्षाका लागि पठाउनुहोस्')} busy={busy==='submit'} disabled={!!busy || !schema || !!schema.error} onPress={()=>save(false)} />}
-    </View>
     {step>0 && <Button kind="g" title={l('Save draft','मस्यौदा सुरक्षित गर्नुहोस्')} busy={busy==='draft'} disabled={!!busy || !schema || !!schema.error} onPress={()=>save(true)} />}
-  </View>;
+    </View>
+  </MemberPage>;
 }

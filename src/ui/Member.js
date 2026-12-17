@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useState } from 'react';
 import { Platform, Pressable, ScrollView, View } from 'react-native';
 import * as Picker from 'expo-image-picker';
@@ -10,12 +11,14 @@ import { Button, Chip, Input, T, useBottomGap } from './index';
 import TopBar, { TopBtn, TopPill, useTopGap } from './TopBar';
 import TreePicker from './TreePicker';
 
-export function MemberPage({ navigation, title, back = true, children, scroll }) {
+export function MemberPage({ navigation, title, back = true, children, scroll, steps, controls }) {
   const top = useTopGap(10);
   const bottom = useBottomGap(24);
+  const inset = useSafeAreaInsets();
   const { token, lang, refreshMe } = useApp();
   return <View style={{ flex: 1, backgroundColor: C.bg }}>
-    <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: top, paddingBottom: bottom, paddingHorizontal: 18, maxWidth: 640, width: '100%', alignSelf: 'center', gap: 16 }}>
+    {steps && <View style={{paddingTop:top,paddingHorizontal:18,width:'100%',maxWidth:640,alignSelf:'center'}}>{steps}</View>}
+    <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: steps ? 12 : top, paddingBottom: controls ? 22 : bottom, paddingHorizontal: 18, maxWidth: 640, width: '100%', alignSelf: 'center', gap: 16 }}>
       {token ? children || <Panel>
         <T>{lang === 'ne' ? 'खाता लोड हुँदैछ…' : 'Loading account…'}</T>
         <Button kind="g" title={lang === 'ne' ? 'पुनः प्रयास' : 'Retry'} onPress={() => refreshMe(true)} />
@@ -26,6 +29,7 @@ export function MemberPage({ navigation, title, back = true, children, scroll })
         <Button kind="dk" title={t('Create account')} onPress={() => navigation.push('Login', { mode: 'up' })} />
       </Panel>}
     </ScrollView>
+    {controls && <View style={{paddingTop:8,paddingBottom:Math.max(inset.bottom,12)+(back ? 4 : 80),paddingHorizontal:18,width:'100%',maxWidth:640,alignSelf:'center'}}>{controls}</View>}
     <TopBar>
       {back && <TopBtn name="back" label={t('Back')} onPress={() => navigation.goBack()} />}
       <TopPill style={{ paddingLeft: 16 }}><T w="b" size={18} lines={1}>{title}</T></TopPill>
@@ -40,20 +44,20 @@ export function Panel({ title, children }) {
   </View>;
 }
 
-export function Field({ label, multiline, ...rest }) {
-  return <View style={{ gap: 6 }}><T size={13} w="s">{label}</T>
-    <Input accessibilityLabel={label} multiline={multiline} style={multiline ? { height: 120, alignItems: 'flex-start', paddingVertical: 12 } : null}
+export function Field({ label, required, multiline, ...rest }) {
+  return <View style={{ gap: 6 }}><T size={13} w="s">{label}{required ? " *" : ""}</T>
+    <Input accessibilityLabel={label} multiline={multiline} style={multiline ? { height: 120, borderRadius: 16, alignItems: 'flex-start', paddingVertical: 12 } : null}
       inputStyle={multiline ? { height: 94, textAlignVertical: 'top' } : null} {...rest} /></View>;
 }
 
-export function Options({ label, items, value, onChange }) {
-  return <View style={{ gap: 8 }}><T size={13} w="s">{label}</T>
+export function Options({ label, required, items, value, onChange }) {
+  return <View style={{ gap: 8 }}><T size={13} w="s">{label}{required ? " *" : ""}</T>
     <View style={{ flexDirection: 'row', gap: 7, flexWrap: 'wrap' }}>
       {Object.entries(items).map(([v, name]) => <Chip key={v} on={v === value} label={name} onPress={() => onChange(v)} />)}
     </View></View>;
 }
 
-export function PlaceOrCategory({ category, value, onChange }) {
+export function PlaceOrCategory({ required, category, value, onChange }) {
   const [open, set] = useState(false);
   const data = useCategories();
   const list = (category ? data.list : data.locs) || [];
@@ -61,7 +65,7 @@ export function PlaceOrCategory({ category, value, onChange }) {
   const current = list.find(c => +c.id === +value);
   const all = t(category ? 'All categories' : 'All Nepal');
   return <View style={{ gap: 6 }}>
-    <T w="s" size={13}>{title}</T>
+    <T w="s" size={13}>{title}{required ? " *" : ""}</T>
     <Pressable onPress={() => set(true)} accessibilityRole="button" accessibilityLabel={title}
       style={{ backgroundColor: C.soft, borderRadius: 14, flexDirection: 'row', alignItems: 'center', padding: 14 }}>
       <T style={{ flex: 1 }}>{current?.name || all}</T><T w="b">›</T>

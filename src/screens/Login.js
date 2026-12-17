@@ -49,10 +49,10 @@ export function LoginBody({ mode, setMode, onDone, onBrowse }) {
       </View>
 
       <Animated.View style={{ opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }}>
-        <T w="b" size={mode ? 26 : 29} style={{ letterSpacing: ne ? 0 : -0.8, marginTop: 14 }}>
+        <T center w="b" size={mode ? 26 : 29} style={{ letterSpacing: ne ? 0 : -0.8, marginTop: 32 }}>
           {mode === 'up' ? t('Create your account') : mode === 'in' ? t('Welcome back') : t('Join SajiloWay.\nBuy and sell anything in Nepal!')}
         </T>
-        <T size={15} color={C.g} style={{ marginTop: 8 }}>
+        <T center size={15} color={C.g} style={{ marginTop: 8 }}>
           {mode ? t('Post ads, chat with buyers and save your favourites.') : t('A marketplace to buy, sell and connect with people near you.')}
         </T>
         <View style={{ marginTop: 22 }}>

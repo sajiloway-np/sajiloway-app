@@ -63,7 +63,16 @@ try {
       if(await load.count() && await counter.innerText()===before) { await load.click({timeout:1500}); await page.waitForTimeout(2500); }
     }
   }
-  await page.mouse.click(110, 560);
+  const cards=page.getByTestId('listing-row').locator(':scope > [role=button]');
+  const last=cards.last();
+  await last.evaluate(el=>el.scrollIntoView({block:'center'}));
+  await page.waitForTimeout(400);
+  await shot('last-listing',100);
+  note('LIST RENDERED '+await cards.count()+' last visible '+await last.evaluate(el=>{
+    const b=el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
+  }));
+  await last.click({timeout:3000});
   await shot('5-tap', 5000);
 } catch (e) {
   note('CHECK STOPPED: ' + String(e).slice(0, 300));
@@ -156,6 +165,8 @@ await member.route('**/*', async r => {
   const path = url.pathname.split('/v1/')[1];
   const rows = {
     'items/77': {id:77,title:'Photo test',photos:['http://localhost:8000/sajiloway-app/check/1-welcome.png','http://localhost:8000/sajiloway-app/check/1-welcome.png'],price:{value:'2100'}, seller:{name:'Preview seller',verified:true}},
+    'me/ads':{rows:[{id:501,t:'Live test',status:'publish',sl:'Live',cmAll:2},{id:502,t:'Expired test',status:'umc_expired',sl:'Expired',sold:true},{id:503,t:'Sold test',status:'publish',so:'Sold',sold:true}]},
+    'me/ads/502':{fields:{category:33},title:'Original title',content:'Original description'},
     me: fixture, categories:[{ id: 33, name: 'Test category', parent:0 }], locations:[{id:20,parent:0,name:"Kathmandu"}],
     'me/attrs': {a:[], t:[]}, 'me/saved': {ids:[]}, 'app/config': {}, listings:{ items:[], total:0 },
     banners: { placements:{home_slides:{ interval: 60, items:[
@@ -228,6 +239,8 @@ try {
   await btn('Back').click();
   await tab('Post');
   await capture('member-post');
+  await btn('Next').click();
+  await member.getByText('Choose a category.',{exact:true}).waitFor();
   await btn('Category').click();
   const picker = member.getByPlaceholder(/Search categories/i).locator('xpath=ancestor::div[.//div[text()="Test category"]][1]');
   await picker.getByText('Test category',{exact:true}).click();
@@ -237,6 +250,10 @@ try {
     await button.click();
   };
   await nextStep();
+  await nextStep();
+  await member.getByText(/Enter at least 4 characters/).waitFor();
+  await capture('required-title');
+  note('REQUIRED fields passed');
   await member.getByLabel('Ad title',{exact:true}).fill('Preview test');
   await member.getByLabel('Description',{exact:true}).fill('Preview test description');
   const center = locator => locator.evaluate(el => el.scrollIntoView({block:'center',behavior:'instant'}));
@@ -351,6 +368,27 @@ try {
     note('AUTH full page '+name+' passed');
   }
 } catch(e) {note('AUTH CHECK '+String(e).slice(0,240));}
+try {
+  await member.reload();
+  await tab('Settings');
+  await member.getByText('Profile',{exact:true}).click();
+  await btn('Change password').click();
+  await btn('Save password').click();
+  await member.getByText('Enter your current password.').waitFor();
+  await swipeBack(await sandbox.newCDPSession(member));
+  await btn('Save password').waitFor({state:'hidden'});
+  await btn('Back').click();
+  await member.waitForTimeout(320);
+  await member.getByText('My ads',{exact:true}).last().click();
+  await btn('Mark as sold').waitFor();
+  await btn('Take offline').waitFor();
+  await btn('Edit and repost').click();
+  await member.getByTestId('posting-steps').last().waitFor();
+  await member.waitForTimeout(300);
+  await btn('Next').click();
+  await member.waitForFunction(()=>[...document.querySelectorAll('input')].some(el=>el.value==='Original title'));
+  note('PASSWORD validation, swipe and MY ADS passed');
+} catch(e) {note('OWNER CHECK '+String(e).slice(0,260));await capture('owner-error');}
 await sandbox.close();
 
 await browser.close();

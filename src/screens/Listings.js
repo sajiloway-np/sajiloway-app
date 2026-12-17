@@ -1,7 +1,7 @@
 // All listings – like the website's listings page: "Post your ad now", search with place and Near me,
 // ads available / page, Filters · Newest · grid or list, "Showing 1–12 of 12 ads", cards that load as you scroll.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Platform, Pressable, RefreshControl, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { FlatList, ScrollView, Platform, Pressable, RefreshControl, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { C, getScheme, shadow } from '../theme';
 import { ff } from '../fonts';
 import { getLang, t } from '../i18n';
@@ -24,6 +24,19 @@ const SORTS = [
 ];
 const PER = 20;
 const EMPTY = { q: '', cat: '', loc: '', sort: 'new', pmin: '', pmax: '', cond: '', feat: '', advertiser: '' };
+
+// Browser FlatList spacers can cover an entire appended page. Keep fetched rows
+// mounted on web, bounding each additional render with the Load more button.
+function ListingRows(props) {
+  if (Platform.OS !== 'web') return <FlatList {...props} removeClippedSubviews={false} />;
+  const { data, renderItem, keyExtractor, ListHeaderComponent, ListEmptyComponent,
+    ListFooterComponent, onEndReached, onEndReachedThreshold, ...scroll } = props;
+  return <ScrollView {...scroll}>
+    {ListHeaderComponent}
+    {data.length ? data.map(item => <React.Fragment key={keyExtractor(item)}>{renderItem({item})}</React.Fragment>) : ListEmptyComponent}
+    {ListFooterComponent}
+  </ScrollView>;
+}
 
 export default function Listings({ navigation, route }) {
   const { width } = useWindowDimensions();
@@ -252,7 +265,7 @@ export default function Listings({ navigation, route }) {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <SceneBody>
-      <FlatList
+      <ListingRows
         data={busy && !more ? [] : rows}
         keyExtractor={(r) => r.k}
         ListHeaderComponent={head}
@@ -264,7 +277,7 @@ export default function Listings({ navigation, route }) {
         onEndReached={() => res && !err && !busy && !more && page < pages && run(page + 1)}
         onEndReachedThreshold={0.6}
         renderItem={({ item: r }) => (
-          <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 18, marginBottom: 12 }}>
+          <View testID="listing-row" style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 18, marginBottom: 12 }}>
             {r.ads.map((ad) => (
               <AdCard key={ad.id} ad={ad} look={look} width={cardW} onPress={() => navigation.navigate('Ad', { id: ad.id, card: ad })} saved={isSaved(ad.id)} onSave={() => save(ad.id)} />
             ))}
