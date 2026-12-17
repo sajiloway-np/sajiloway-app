@@ -179,13 +179,14 @@ function Editor({ user, navigation, id, back }) {
       </Pressable>)}
     </View>
   );
-  const controls = (
+  const controls = (<View style={{gap:6}}>
+    {!!error && <T center size={13} color={C.red} accessibilityRole="alert">{error}</T>}
     <View style={{flexDirection:'row',gap:10,justifyContent:'space-between'}}>
       {step>0 ? <Button full={false} kind="g" small disabled={!!busy} title={l('Previous','अघिल्लो')} onPress={()=>go(step-1)} /> : <View/>}
       {step<4 ? <Button full={false} small style={{minWidth:96}} kind="dk" title={l('Next','अर्को')} disabled={!!busy || (!!form.category && !schema)} onPress={advance} />
         : <Button full={false} small style={{flexShrink:1}} title={l('Submit for review','समीक्षाका लागि पठाउनुहोस्')} busy={busy==='submit'} disabled={!!busy || !schema || !!schema.error} onPress={()=>save(false)} />}
     </View>
-  );
+  </View>);
   return <MemberPage {...page} steps={steps} controls={controls}>
     <View ref={contentRef} collapsable={false} pointerEvents={busy ? 'none' : 'auto'} style={{gap:14}}>
     {step===0 && <Panel title={l('Pick a category','वर्ग छान्नुहोस्')}>
@@ -278,7 +279,6 @@ function Editor({ user, navigation, id, back }) {
       </Panel>
     </>}
     {!!schema?.error && <Button kind="g" title={l('Retry loading details','विवरण फेरि लोड गर्नुहोस्')} onPress={() => retrySchema(n => n + 1)} />}
-    {!!error && <T color={C.red} accessibilityRole="alert">{error}</T>}
     {step>0 && <Button kind="g" title={l('Save draft','मस्यौदा सुरक्षित गर्नुहोस्')} busy={busy==='draft'} disabled={!!busy || !schema || !!schema.error} onPress={()=>save(true)} />}
     </View>
   </MemberPage>;

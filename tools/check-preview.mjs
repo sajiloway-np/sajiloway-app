@@ -184,7 +184,7 @@ await member.route('**/*', async r => {
     rows[path]={ids:favouriteIds,cards:favouriteIds.map(id=>({id,t:'Saved fixture '+id,p:'Rs 100',cn:'Demo'}))};
   }
   if (path === 'me/upload') uploaded = req.headers()['content-type']?.includes('multipart/form-data');
-  if (path === 'me/ads' && req.method() === 'POST') submitted = req.postDataJSON();
+  if (path === 'me/ads' && req.method() === 'POST') { submitted = req.postDataJSON(); rows[path]={id:55,msg:'Mock success'}; }
   return r.fulfill({ json: rows[path] || {id:55,msg:'Mock success',rows:[]} });
 });
 await member.addInitScript(data => {
@@ -373,6 +373,7 @@ try {
   await tab('Settings');
   await member.getByText('Profile',{exact:true}).click();
   await btn('Change password').click();
+  await capture('password-form');
   await btn('Save password').click();
   await member.getByText('Enter your current password.').waitFor();
   await swipeBack(await sandbox.newCDPSession(member));
@@ -382,6 +383,7 @@ try {
   await member.getByText('My ads',{exact:true}).last().click();
   await btn('Mark as sold').waitFor();
   await btn('Take offline').waitFor();
+  await capture('owner-ads');
   await btn('Edit and repost').click();
   await member.getByTestId('posting-steps').last().waitFor();
   await member.waitForTimeout(300);

@@ -7,7 +7,7 @@ import { t } from '../i18n';
 import { currentSession, get, post, del } from '../api';
 import { useApp } from '../state';
 import { Button, T, toast } from '../ui';
-import { Field, MemberPage, Panel, PlaceOrCategory, photos, upload } from '../ui/Member';
+import { Field, MemberPage, Options, Panel, PlaceOrCategory, photos, upload } from '../ui/Member';
 
 export default function Account({ navigation, route }) {
   const { me, token,lang } = useApp();
