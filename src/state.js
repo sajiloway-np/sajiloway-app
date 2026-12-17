@@ -192,7 +192,7 @@ export function AppProvider({ children }) {
   }, [signOutLocal]);
 
   useEffect(() => {
-    if (!token || Platform.OS !== 'web') return;
+    if (!token) return;
     let live = true;
     get('/me/app-options',null,{timeout:6500}).then(data=>{
       if (live) setOptions({token,lang,data:data?.i18n ? data : false});

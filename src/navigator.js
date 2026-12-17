@@ -64,6 +64,7 @@ export const navRef = {
  */
 function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, insetTop, insetBottom }) {
   const D = Dimensions.get('window');
+  const infoPage = ['Info','About'].includes(route.name);
   const dragStart = useRef(null);
   const far = modal ? D.height : D.width;
   const x = useRef(new Animated.Value(route.instant ? 0 : far)).current;
@@ -74,9 +75,9 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
     if (route.closing) Animated.timing(x, { toValue: far, duration: 120, useNativeDriver: ND }).start(() => onClosed(route.key));
   }, [route.closing]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(()=>{
-    if (Platform.OS!=='web' || !top || route.closing || !['Info','About'].includes(route.name)) return;
+    if (Platform.OS!=='web' || !top || route.closing || !infoPage) return;
     const start=e=>{
-      if (e.touches.length!==1 || e.touches[0].clientX>26 || document.querySelector('.sw-overlay')) return;
+      if (e.touches.length!==1 || e.target.closest?.('input,select,textarea,[contenteditable=true]') || document.querySelector('.sw-overlay')) return;
       dragStart.current=e.touches[0];
     };
     const reset=()=>{ dragStart.current=null; Animated.timing(x,{toValue:0,duration:100,useNativeDriver:false}).start(); };
@@ -85,7 +86,9 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
       if (!p) return;
       if (e.touches.length!==1) return reset();
       const dx=e.touches[0].clientX-p.clientX;
-      if (Math.abs(e.touches[0].clientY-p.clientY)>Math.max(18,dx)) return reset();
+      const dy=Math.abs(e.touches[0].clientY-p.clientY);
+      if (Math.max(Math.abs(dx),dy)<8) return;
+      if (dx<=0 || dy*1.25>dx) return reset();
       if (e.cancelable) e.preventDefault();
       x.setValue(Math.max(0,dx));
     };
@@ -106,16 +109,17 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
       window.removeEventListener('touchend',end,true);
       window.removeEventListener('touchcancel',cancel,true);
     };
-  },[top,route.name,route.closing,far,x,goBack]);
+  },[top,infoPage,route.closing,far,x,goBack]);
   const pan = useMemo(
     () =>
       PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_, g) => infoPage && g.numberActiveTouches === 1 && g.dx > 12 && g.dx > Math.abs(g.dy)*1.4,
         onMoveShouldSetPanResponder: (e, g) => (modal ? g.dy > 8 && Math.abs(g.dx) < 24 : g.dx > 8 && Math.abs(g.dy) < 20),
         onPanResponderMove: (e, g) => x.setValue(Math.max(0, modal ? g.dy : g.dx)),
         onPanResponderRelease: (e, g) => {
           const d = modal ? g.dy : g.dx;
           const v = modal ? g.vy : g.vx;
-          if (d > far * (modal ? 0.18 : 0.33) || v > 0.6) goBack();
+          if (d > (infoPage ? Math.min(110,far*.28) : far * (modal ? 0.18 : 0.33)) || v > 0.6) goBack();
           else Animated.spring(x, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start();
         },
         onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start(),
@@ -192,11 +196,11 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
     );
   }
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, s.card, { backgroundColor: C.bg, transform: [{ translateX: x }] }]} pointerEvents={top && !route.closing ? 'auto' : 'none'}>
+    <Animated.View style={[StyleSheet.absoluteFill, s.card, { backgroundColor: C.bg, transform: [{ translateX: x }] },
+      infoPage && Platform.OS==='web' && {touchAction:'pan-y pinch-zoom'}]}
+      {...(top && infoPage && ND ? pan.panHandlers : {})} pointerEvents={top && !route.closing ? 'auto' : 'none'}>
       {children}
-      {top && Platform.OS === 'web' && ['Info','About'].includes(route.name) &&
-        React.createElement('div',{ 'data-swipe-back':'',style:{position:'absolute',inset:'0 auto 0 0',width:26,touchAction:'none',zIndex:1000} })}
-      {top && Platform.OS !== 'web' && (Platform.OS === 'ios' || ['Info','About'].includes(route.name)) && <View style={s.edge} {...pan.panHandlers} />}
+      {top && !infoPage && Platform.OS === 'ios' && <View style={s.edge} {...pan.panHandlers} />}
     </Animated.View>
   );
 }

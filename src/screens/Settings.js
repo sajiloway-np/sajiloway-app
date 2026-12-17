@@ -77,7 +77,7 @@ export default function Settings({ navigation, route }) {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: top, paddingBottom: bottom, paddingHorizontal: 18, width: '100%', maxWidth: 640, alignSelf: 'center' }}>
         <StackBack route={route} navigation={navigation} />
         {token ? (
-          <View style={[s.profile, { backgroundColor: C.y }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('Your account')} onPress={account('overview')} style={[s.profile, { backgroundColor: C.y }]}>
             <View style={s.ring} />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
               <View style={s.av}>
@@ -100,21 +100,20 @@ export default function Settings({ navigation, route }) {
                 </View>
               ))}
             </View>
-          </View>
+          </Pressable>
         ) : (
           <View style={[s.profile, { backgroundColor: C.card, borderWidth: 1, borderColor: C.line }]}>
             <T w="b" size={20}>{t('Your SajiloWay account')}</T>
             <T size={14} color={C.g} style={{ marginTop: 4 }}>{t('Sign in to post ads, chat and save your favourites.')}</T>
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
-              <Button kind="dk" title={t('Log in')} onPress={() => navigation.navigate('Login', { mode: 'in' })} full={false} style={{ flex: 1, paddingHorizontal: 12 }} />
-              <Button kind="y" title={t('Create account')} onPress={() => navigation.navigate('Login', { mode: 'up' })} full={false} style={{ flex: 1.45, paddingHorizontal: 12 }} />
+              <Button kind="dk" title={t('Log in')} onPress={() => navigation.navigate('SettingsLogin', { mode: 'in' })} full={false} style={{ flex: 1, paddingHorizontal: 12 }} />
+              <Button kind="y" title={t('Create account')} onPress={() => navigation.navigate('SettingsLogin', { mode: 'up' })} full={false} style={{ flex: 1, paddingHorizontal: 12 }} />
             </View>
           </View>
         )}
 
         {token ? (
           <Group title={t('Your account')}>
-            <Row icon="user" label={lang==='ne'?'मेरो खाता':'My account'} onPress={account('overview')} />
             <Row icon="ads" label={t('My ads')} onPress={account('ads')} />
             <Row icon="chat" label={t('Messages')} onPress={account('chat')} />
             <Row icon="user" label={t('Profile')} onPress={account('profile')} />
@@ -136,7 +135,6 @@ export default function Settings({ navigation, route }) {
               <View style={[s.ic, { backgroundColor: C.soft }]}><Icon name={themeMode === 'dark' ? 'moon' : themeMode === 'light' ? 'sun' : 'auto'} size={19} color={C.k} /></View>
               <View style={{ flex: 1 }}>
                 <T w="m" size={15.5}>{t('Appearance')}</T>
-                <T size={12} color={C.g}>{t('Auto follows your phone’s setting.')}</T>
               </View>
             </View>
             <Segmented
@@ -149,11 +147,10 @@ export default function Settings({ navigation, route }) {
               ]}
             />
           </View>
-          <Row icon="devices" label={lang === 'ne' ? 'मेनु कम्पन' : 'Menu haptics'}
-            sub={lang === 'ne' ? 'समर्थित उपकरणमा मेनु छुँदा हल्का कम्पन।' : 'A light tap on supported devices when you switch tabs.'}
+          <Row icon="devices" label={lang === 'ne' ? 'कम्पन' : 'Haptics'}
             onPress={() => app.changeHaptics(!app.haptics)}
-            right={<Switch accessibilityLabel="Menu haptics" value={app.haptics} trackColor={{ true: C.y, false: C.line2 }} onValueChange={app.changeHaptics} />} />
-          <Row icon="bell"  label={t('Notifications')} sub={t('Choose what this phone should tell you about.')} onPress={() => setNotifOpen(true)} last />
+            right={<Switch accessibilityLabel={lang === 'ne' ? 'कम्पन' : 'Haptics'} value={app.haptics} trackColor={{ true: C.y, false: C.line2 }} onValueChange={app.changeHaptics} />} />
+          <Row icon="bell"  label={t('Notifications')} onPress={() => setNotifOpen(true)} last />
         </Group>
 
         <Group title={t('About SajiloWay')}>
@@ -164,8 +161,8 @@ export default function Settings({ navigation, route }) {
 
         <Group title={t('Help & support')}>
           <Row icon="mail" label={t('Contact us')} onPress={page('contact')} />
-          <Row icon="help" label={t('FAQ')} sub={t('Answers to common questions')} onPress={page('help')} />
-          <Row icon="megaphone" label={t('Advertise')} sub={t('Reach buyers across Nepal')} onPress={page('advertise')} last />
+          <Row icon="help" label={t('FAQ')} onPress={page('help')} />
+          <Row icon="megaphone" label={t('Advertise')} onPress={page('advertise')} last />
         </Group>
 
         {token ? (

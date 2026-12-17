@@ -1,17 +1,16 @@
-// Sign in / join (pop-up, and the last welcome screen): the logo and live ads on top, then the choices.
 import { useSheetScroll } from '../navigator';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { C, shadow } from '../theme';
+import { C } from '../theme';
 import { getLang, t } from '../i18n';
-import { useData } from '../cache';
+import TopBar, { TopBtn, useTopGap } from '../ui/TopBar';
 import { useApp } from '../state';
-import { Button, LiveDot, LOGO, T, toast } from '../ui';
+import { Button, LOGO, T, toast } from '../ui';
 import { SignInForm } from '../ui/forms';
 import { GOOGLE_G } from '../ui/googleMark';
-import LiveStack from '../ui/LiveStack';
+
 
 /** Sign in with Google (works in the real app once Google is connected on the website). */
 export function GoogleButton({ style }) {
@@ -30,29 +29,7 @@ export function GoogleButton({ style }) {
   );
 }
 
-/** The live ads at the top of the login screen – the same cards as on the home page, a little smaller. */
-function LiveTop({ width }) {
-  // Same list as the home page's live listings (already on the phone – no extra wait).
-  const N = useData('/listings', { per_page: 14, sort: 'new' }, { ttl: 60 * 1000 });
-  const ads = useMemo(() => (N.data && N.data.items ? N.data.items.slice(0, 8) : []), [N.data]);
-  return (
-    <View style={{ alignItems: 'center' }}>
-      <LiveStack ads={ads} loading={!N.data && !N.error} width={width} compact />
-      {ads.length ? (
-        <View style={[s.live, { backgroundColor: C.card }, shadow()]}>
-          <LiveDot />
-          <T w="s" size={12}>{t('Live on SajiloWay')}</T>
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-/**
- * Everything on the login page (also the 4th welcome screen). onDone: after signing in. onBrowse: "Browse first".
- * The logo and the live ads stay at the top; the part below changes (choices → log in → create account) with a short slide.
- */
-export function LoginBody({ width, mode, setMode, onDone, onBrowse }) {
+export function LoginBody({ mode, setMode, onDone, onBrowse }) {
   const a = useRef(new Animated.Value(1)).current;
   const first = useRef(true);
   useEffect(() => {
@@ -70,9 +47,7 @@ export function LoginBody({ width, mode, setMode, onDone, onBrowse }) {
         <Image source={LOGO} style={{ width: 34, height: 34 }} contentFit="contain" />
         <T w="b" size={22} style={{ letterSpacing: -0.4 }}>SajiloWay</T>
       </View>
-      <View style={{ marginTop: 18 }}>
-        <LiveTop width={width} />
-      </View>
+
       <Animated.View style={{ opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }}>
         <T w="b" size={mode ? 26 : 29} style={{ letterSpacing: ne ? 0 : -0.8, marginTop: 14 }}>
           {mode === 'up' ? t('Create your account') : mode === 'in' ? t('Welcome back') : t('Join SajiloWay.\nBuy and sell anything in Nepal!')}
@@ -106,23 +81,25 @@ export function LoginBody({ width, mode, setMode, onDone, onBrowse }) {
 }
 
 export default function Login({ navigation, route }) {
-  const sheetScroll = useSheetScroll(); // at the top, dragging down closes the pop-up
+  const popup = route.name === 'SettingsLogin';
+  const top = useTopGap(12);
+  const sheetScroll = useSheetScroll();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const W = Math.min(width, 560);
   const [mode, setMode] = useState((route.params && route.params.mode) || '');
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg }}>
+    <View testID={popup ? "settings-login" : "login-page"} style={{ flex: 1, backgroundColor: C.bg }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView {...sheetScroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 30, paddingBottom: 40 + insets.bottom, width: W, alignSelf: 'center', paddingHorizontal: 22 }}>
+        <ScrollView {...sheetScroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: popup ? 30 : top, paddingBottom: (popup ? 94 : 40) + insets.bottom, width: W, alignSelf: 'center', paddingHorizontal: 22 }}>
           <LoginBody width={W} mode={mode} setMode={setMode} onDone={() => navigation.goBack()} />
         </ScrollView>
       </KeyboardAvoidingView>
+      {!popup && <TopBar><TopBtn name="back" label={t('Back')} onPress={() => navigation.goBack()} /></TopBar>}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  live: { marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 8, height: 32, paddingHorizontal: 13, borderRadius: 16 },
   google: { height: 52, borderRadius: 999, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
 });

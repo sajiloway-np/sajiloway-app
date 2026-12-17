@@ -44,7 +44,7 @@ const SCREENS = {
   post: [PostAd],
   saved: [Saved],
   settings: [Settings],
-  account: [Settings],
+  account: [Account, { section:'overview' }],
   chat: [Account, { section: 'chat' }],
   map: [WebTab, { page: 'map' }],
   myads: [Account, { section: 'ads' }],
@@ -53,7 +53,8 @@ const SCREENS = {
 // Pages that open on top. modal = pop-up that slides up (closed with ✕ or a swipe down).
 const PAGES = {
   Ad: { component: Ad, modal: true, ownClose: true, half: true },
-  Login: { component: Login, modal: true },
+  Login: { component: Login },
+  SettingsLogin: { component: Login, modal: true },
   Search: { component: SearchPop, modal: true },
   Saved: { component: Saved },
   Categories: { component: Categories },

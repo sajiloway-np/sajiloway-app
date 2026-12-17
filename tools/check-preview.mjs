@@ -147,7 +147,7 @@ const sandbox = await browser.newContext({ viewport:{ width:390,height:844 }, is
 const member = await sandbox.newPage();
 member.setDefaultTimeout(4500);
 member.on('pageerror', e => note('MEMBER ERROR ' + String(e).slice(0,200)));
-const fixture = { me: { id: 42, name: 'Preview member', email: 'member@example.invalid', phone:'9800000000', initials:'PM' }, counts:{}, recent:[], chats:[] };
+const fixture = { me: { id: 42, name: 'Preview member', email: 'member@example.invalid', loc:20,phone:'9800000000', initials:'PM' }, counts:{}, recent:[], chats:[] };
 let submitted, uploaded = false, fullMember=false, favouriteIds=[];
 member.on('console',m=>{if(fullMember && ['warning','error'].includes(m.type()))note('FRAME '+m.text().slice(0,180));});
 await member.route('**/*', async r => {
@@ -156,7 +156,7 @@ await member.route('**/*', async r => {
   const path = url.pathname.split('/v1/')[1];
   const rows = {
     'items/77': {id:77,title:'Photo test',photos:['http://localhost:8000/sajiloway-app/check/1-welcome.png','http://localhost:8000/sajiloway-app/check/1-welcome.png'],price:{value:'2100'}, seller:{name:'Preview seller',verified:true}},
-    me: fixture, categories:[{ id: 33, name: 'Test category', parent:0 }], locations:[],
+    me: fixture, categories:[{ id: 33, name: 'Test category', parent:0 }], locations:[{id:20,parent:0,name:"Kathmandu"}],
     'me/attrs': {a:[], t:[]}, 'me/saved': {ids:[]}, 'app/config': {}, listings:{ items:[], total:0 },
     banners: { placements:{home_slides:{ interval: 60, items:[
       { title:'Test slide one', app:'ad:77', link:'/ad/sample/', style:'yellow' },
@@ -189,7 +189,7 @@ async function drag(client,x,y,dx,dy) {
   for(let i=1;i<=10;i++){await touch('touchMove',i); await member.waitForTimeout(23);}
   await touch('touchEnd',null);
 }
-const swipeBack = client => drag(client,10,365,270,0);
+const swipeBack = client => drag(client,135,365,200,5);
 const tab = name => member.getByRole('tab',{name,exact:true}).click();
 const btn = name => member.getByRole('button',{name,exact:true}).last();
 const capture = async name => { await member.waitForTimeout(350); await member.screenshot({ path: out + '/' + name + '.png' }); };
@@ -212,12 +212,12 @@ try {
   await member.waitForTimeout(350);
   await swipeBack(client);
   await member.locator('.sadv').waitFor({state:'detached'});
-  note('EDGE SWIPE passed');
+  note('MID SCREEN SWIPE passed');
 } catch(e) { note('BANNER CHECK '+String(e).slice(0,250)); }
 try {
   await member.reload();
   await tab('Settings');
-  await member.getByText('Menu haptics',{exact:true}).click();
+  await member.getByText('Haptics',{exact:true}).click();
   await member.getByText('Dark',{exact:true}).click();
   await capture('member-dark');
   note('LOGO dark '+await member.getByTestId('settings-logo').evaluate(el=>getComputedStyle(el).backgroundColor));
@@ -231,16 +231,26 @@ try {
   await btn('Category').click();
   const picker = member.getByPlaceholder(/Search categories/i).locator('xpath=ancestor::div[.//div[text()="Test category"]][1]');
   await picker.getByText('Test category',{exact:true}).click();
+  const nextStep=async()=>{
+    const button=btn('Next');
+    await button.evaluate(el=>el.scrollIntoView({block:'center'}));
+    await button.click();
+  };
+  await nextStep();
   await member.getByLabel('Ad title',{exact:true}).fill('Preview test');
   await member.getByLabel('Description',{exact:true}).fill('Preview test description');
   const center = locator => locator.evaluate(el => el.scrollIntoView({block:'center',behavior:'instant'}));
+  await nextStep();
   const free = member.getByText('Free',{exact:true}).last();
   await center(free);
   await free.click();
+  await nextStep();
   await center(btn('Add photos'));
   const [choose] = await Promise.all([member.waitForEvent('filechooser'), btn('Add photos').click()]);
   await choose.setFiles({ name:'sample.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64') });
   await member.getByLabel('Remove photo').waitFor();
+  await nextStep();
+  await capture('member-review');
   await center(btn('Submit for review'));
   await btn('Submit for review').click();
   await member.getByText('Mock success').waitFor();
@@ -250,7 +260,7 @@ try {
 try {
   await member.reload();
   await tab('Settings');
-  await member.getByText('Menu haptics', {exact:true}).waitFor();
+  await member.getByText('Haptics', {exact:true}).waitFor();
   await member.getByText('Version', {exact:false}).last().scrollIntoViewIfNeeded();
   await capture('member-brand');
   note('LOGO light '+await member.getByTestId('settings-logo').evaluate(el=>getComputedStyle(el).backgroundColor));
@@ -299,13 +309,17 @@ try {
   fullMember=true;
   await member.reload();
   await tab('Post');
-  const f=member.frameLocator('iframe').last();
-  await f.locator('.sa-steps').waitFor();
+  await member.getByTestId('posting-steps').waitFor();
   await capture('member-wizard');
-  note('WIZARD steps '+await f.locator('li[data-step]').count());
-  await f.locator('[data-tab=overview]').click();
-  await f.locator('.sa-grid').waitFor();
-  note('ACCOUNT overview passed');
+  note('NATIVE steps '+await member.getByTestId('posting-steps').getByRole('button').count());
+  await tab('Settings');
+  await member.getByText('Preview member',{exact:true}).first().click();
+  await member.getByTestId('native-account').waitFor();
+  await capture('native-account');
+  if(await member.locator('iframe').count()) throw Error('Web account embedded');
+  note('NATIVE ACCOUNT overview passed');
+  await btn('Back').click();
+  await member.waitForTimeout(300);
   favouriteIds=[77];
   await tab('Saved');
   await member.getByText('Saved fixture 77').first().waitFor();
@@ -314,6 +328,22 @@ try {
   await member.getByText('Saved fixture 78').first().waitFor();
   note('SAVED external replacement passed');
 } catch(e){ note('ACCOUNT CHECK '+String(e).slice(0,300)); await capture('account-error'); }
+try {
+  await page.reload();
+  await page.getByRole('tab',{name:'Settings'}).click();
+  const login=page.getByRole('button',{name:'Log in',exact:true}).first();
+  const create=page.getByRole('button',{name:'Create account',exact:true}).first();
+  await login.waitFor();
+  note('AUTH widths '+(await login.boundingBox()).width+' '+(await create.boundingBox()).width);
+  for(const mode of [login,create]){
+    await mode.click();
+    await page.getByTestId('settings-login').waitFor();
+    await shot(mode===login?'settings-login':'settings-create',350);
+    await page.reload();
+    await page.getByRole('tab',{name:'Settings'}).click();
+  }
+  note('AUTH popups passed');
+} catch(e) {note('AUTH CHECK '+String(e).slice(0,240));}
 await sandbox.close();
 
 await browser.close();

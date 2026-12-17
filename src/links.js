@@ -65,7 +65,7 @@ function fromHint(hint) {
     case 'home': return { tab: 'home' };
     case 'post': return { tab: 'post' };
     case 'chat': return { tab: 'chat' };
-    case 'account': return { tab: 'account' };
+    case 'account': return { screen: 'Account', params:{ section:'overview' } };
     case 'saved': return { tab: 'saved' };
     default: return null;
   }
@@ -95,7 +95,8 @@ export function route(url, hint) {
   if (matches('account') || path === '/my-account') {
     if (hash === 'saved') return { tab: 'saved' };
     if (['ads','profile','devices','chat','messages'].includes(hash)) return { screen: 'Account', params: { section: hash === 'messages' ? 'chat' : hash } };
-    if (!hash) return { tab: 'settings' };
+    if (!hash || hash==='overview') return { screen:'Account', params:{section:'overview'} };
+    if (hash==='help') return { screen:'Account', params:{section:'help'} };
   }
   if (/[?&]action=(lostpassword|rp|resetpass)/i.test(url)) return { web: url };
   if (matches('signin') || /^\/(login|signup|register|sign-in)$/.test(path)) return { screen: 'Login', params: { mode: /signup|register/.test(url) ? 'up' : 'in' } };
