@@ -159,7 +159,7 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
   return (
     <Animated.View style={[StyleSheet.absoluteFill, s.card, { backgroundColor: C.bg, transform: [{ translateX: x }] }]} pointerEvents={top && !route.closing ? 'auto' : 'none'}>
       {children}
-      {Platform.OS === 'ios' && top ? <View style={s.edge} {...pan.panHandlers} /> : null}
+      {top && (Platform.OS === 'ios' || ['Info', 'About'].includes(route.name)) ? <View style={[s.edge, Platform.OS === 'web' && { touchAction: 'none' }]} {...pan.panHandlers} /> : null}
     </Animated.View>
   );
 }
@@ -341,5 +341,5 @@ const s = StyleSheet.create({
   closeRow: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   grab: { width: 42, height: 5, borderRadius: 3 },
   card: { shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: -4, height: 0 }, elevation: 8 },
-  edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 22 },
+  edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 24 },
 });

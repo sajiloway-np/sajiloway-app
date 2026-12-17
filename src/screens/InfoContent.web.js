@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { usePage } from './infoLogic';
 import styles from './infoStyles';
 
@@ -36,7 +37,7 @@ function animatePlacement(pv) {
   function play() {
     stop();
     var scr = pv.querySelector('.scr'), pg = pv.querySelector('.pg'), tag = pv.querySelector('.tag'), svg = pg.querySelector('svg');
-    if (!svg || !svg.viewBox.baseVal.width || !svg.animate || !pv.classList.contains('on')) return;
+    if (!scr.clientWidth || !scr.clientHeight || !tag || !svg || !svg.viewBox.baseVal.width || !svg.animate || !pv.classList.contains('on')) return;
     var vb = svg.viewBox.baseVal, Sw = scr.clientWidth, Sh = scr.clientHeight;
     pg.style.width = Sw + 'px';
     var k = Sw / vb.width, W = Sw, H = vb.height * k, x1 = 1e9, y1 = 1e9, x2 = -1e9, y2 = -1e9;
@@ -80,6 +81,7 @@ export default function InfoContent(props) {
   const state = usePage(props);
   const root = useRef(null);
   const last = useRef(null);
+  const dialogRef = useRef(null);
   const pictures = {};
   let shown = 0;
   function jump(id) {
@@ -101,7 +103,7 @@ export default function InfoContent(props) {
   }, []);
   useEffect(() => {
     if (state.modal) {
-      root.current.querySelector('.sadv-md.on button')?.focus({ preventScroll: true });
+      dialogRef.current?.querySelector('button')?.focus({ preventScroll: true });
     } else last.current?.focus({ preventScroll: true });
   }, [state.modal]);
   useEffect(() => {
@@ -109,7 +111,7 @@ export default function InfoContent(props) {
   }, [state.success, page]);
 
   useEffect(() => {
-    const dialog = root.current.querySelector('#sadv-pv');
+    const dialog = state.modal === 'sadv-pv' && dialogRef.current;
     if (dialog) return animatePlacement(dialog);
   }, [state.modal, state.preview]);
 
@@ -157,6 +159,10 @@ export default function InfoContent(props) {
     if (cls.includes('hp-find-b')) p.onClick = () => root.current.querySelector('.hp-faq')?.scrollIntoView({ block: 'start' });
     if ('data-topic' in a) {
       if (a['data-topic'] === state.values.type) p.className += ' on';
+      p.ref = dialogRef;
+      p.role = 'dialog';
+      p['aria-modal'] = true;
+      p.style = { top:0, height:'100dvh', overscrollBehavior:'contain', touchAction:'pan-y' };
       p.onClick = () => { state.update('type', a['data-topic']); jump('ip-cf'); };
     }
     if ('data-ask' in a || 'data-pv' in a) p.onClick = e => {
@@ -194,6 +200,11 @@ export default function InfoContent(props) {
     else if (cls.includes('pg')) content = state.preview?.svg && render(state.preview.svg, 0);
     else if (tag === 'em' && state.modal === 'sadv-pv' && !children.length) content = 'sajiloway.com';
     else content = children.map((child, i) => render(child, i, picture));
+    if (cls.includes('sadv-md')) {
+      return createPortal(h('div', { className:'sw-info sw-overlay', lang:ne ? 'ne' : 'en' },
+        h('style', null, '.sw-overlay .sadv-md .box{max-height:calc(100dvh - 36px);overscroll-behavior:contain}.sw-overlay .scr{overflow:hidden}'),
+        h(tag, p, content)), document.body, a.id);
+    }
     return h(tag, p, content);
   }
   return h('div', { ref: root, className: 'sw-info', lang: ne ? 'ne' : 'en' },

@@ -45,6 +45,18 @@ export function AppProvider({ children }) {
   const cfgAt = useRef(0);
   const session = useRef('');
   const pending = useRef(null);
+  const [savedCards, cards] = useState(null);
+  const [savedError, savedFail] = useState('');
+  const [adsVersion, invalidateAds] = useState(0);
+  const savedRef = useRef([]);
+  const queue = useRef(Promise.resolve());
+  const sequence = useRef(0);
+  const reading = useRef(null);
+  const commitSaved = useCallback(ids => {
+    savedRef.current = ids;
+    setSaved(ids);
+    store.set('saved',ids);
+  }, []);
   const mergeGuest = useRef(false);
   const [haptics, setHaptics] = useState(true);
   const changeHaptics = value => {
@@ -58,8 +70,7 @@ export function AppProvider({ children }) {
     setAuth({ token: '' });
     setToken('');
     setMe(null);
-    setSaved([]);
-    store.set('saved', []);
+    ++sequence.current; reading.current = null; cards(null); savedFail(''); commitSaved([]);
     await store.setSecret('token', '');
     await store.set('me', null);
   }, []);
@@ -97,7 +108,7 @@ export function AppProvider({ children }) {
       setToken(tok || '');
       setMe(tok ? m : null);
       setOnboarded(!!ob);
-      setSaved(sv || []);
+      savedRef.current = (sv || []).map(Number); setSaved(savedRef.current);
       setPlace(pl);
       if (n) setNotif(n);
       const c = l === 'ne' ? cNe : cEn;
@@ -177,44 +188,62 @@ export function AppProvider({ children }) {
     await signOutLocal();
   }, [signOutLocal]);
 
-  /* ---------------- saved ads (members: on the account; guests: on this phone) */
+  // Apply taps immediately, serialize website mutations and ignore superseded responses.
+  const syncSaved = useCallback((change) => {
+    if (!token || token !== session.current) return Promise.resolve(false);
+    if (!change && reading.current) return reading.current;
+    const version = ++sequence.current;
+    const current = () => session.current === token && version === sequence.current;
+    const task = queue.current.then(async () => {
+      if (session.current !== token) return false;
+      const apply = result => {
+        if (!Array.isArray(result?.ids)) throw new Error('Saved ads unavailable');
+        if (current()) {
+          commitSaved(result.ids.map(Number));
+          cards(result.cards || []);
+          savedFail('');
+        }
+      };
+      try {
+        apply(await post('/me/saved', change || {}));
+        return true;
+      } catch (e) {
+        if (change && current()) {
+          try { apply(await post('/me/saved', {})); } catch { savedFail(e.message); }
+        } else if (current()) savedFail(e.message);
+        return false;
+      }
+    });
+    queue.current = reading.current = task;
+    task.finally(() => { if (reading.current === task) reading.current = null; });
+    return task;
+  }, [token, commitSaved]);
   useEffect(() => {
     if (!ready || !token) return;
-    const local = mergeGuest.current ? saved : [];
+    const local = mergeGuest.current ? savedRef.current : [];
     mergeGuest.current = false;
-    post('/me/saved', local.length ? { ids: local } : {})
-      .then((r) => {
-        if (session.current === token && r && r.ids) {
-          setSaved(r.ids);
-          store.set('saved', r.ids);
-        }
-      })
-      .catch(() => {});
-  }, [ready, token]);
-
-  const isSaved = useCallback((id) => saved.indexOf(+id) > -1, [saved]);
-  const toggleSaved = useCallback(
-    async (id) => {
-      id = +id;
-      const on = saved.indexOf(id) < 0;
-      const next = on ? saved.concat([id]) : saved.filter((x) => x !== id);
-      setSaved(next);
-      store.set('saved', next);
-      if (token) {
-        try {
-          const r = await post('/me/saved', on ? { ids: [id] } : { remove: [id] });
-          if (session.current === token && r && r.ids) {
-            setSaved(r.ids);
-            store.set('saved', r.ids);
-          }
-        } catch (e) {
-          // Not needed: carry on quietly.
-        }
-      }
-      return on;
-    },
-    [saved, token]
-  );
+    syncSaved(local.length ? { ids:local } : undefined);
+    const resume = () => syncSaved();
+    const sub = AppState.addEventListener('change', s => { if (s === 'active') resume(); });
+    if (Platform.OS === 'web') window.addEventListener('focus',resume);
+    return () => {
+      sub.remove();
+      if (Platform.OS === 'web') window.removeEventListener('focus',resume);
+    };
+  }, [ready, token, lang, syncSaved]);
+  const isSaved = useCallback(id => saved.includes(+id), [saved]);
+  const toggleSaved = useCallback(async id => {
+    id = +id;
+    const prev = savedRef.current, on = !prev.includes(id);
+    commitSaved(on ? [...prev,id] : prev.filter(x => x !== id));
+    if (token && !(await syncSaved(on ? {ids:[id]} : {remove:[id]}))) return null;
+    return on;
+  }, [commitSaved, token, syncSaved]);
+  const adsChanged = useCallback(row => {
+    if (row) setMe(old => old && ({ ...old, recent:[row,...(old.recent || []).filter(a => a.id !== row.id)].slice(0,4) }));
+    invalidateAds(n => n+1);
+    refreshMe(true);
+  }, [refreshMe]);
 
   /* ---------------- language */
   const changeLang = useCallback(async (l) => {
@@ -283,7 +312,7 @@ export function AppProvider({ children }) {
 
   const value = {
     ready, lang, changeLang, haptics, changeHaptics, scheme, themeMode, setThemeMode, token, me, refreshMe, signedIn, signOut, config, loadConfig, tabs,
-    onboarded, finishOnboarding, saved, isSaved, toggleSaved, place, savePlace, notif, setNotifPrefs, register,
+    onboarded, finishOnboarding, saved, savedCards, savedError, syncSaved, adsVersion, adsChanged, isSaved, toggleSaved, place, savePlace, notif, setNotifPrefs, register,
     deviceId: () => ids.current.device,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

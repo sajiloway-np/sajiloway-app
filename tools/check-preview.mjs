@@ -97,14 +97,21 @@ try {
       await root.locator('.ip-send').click();
       await root.locator('.ip-ok').waitFor();
     } else {
-      await root.locator('[data-pv]').first().click();
-      await root.locator('.pg svg').first().waitFor();
-      await root.locator('[data-ask-from-pv]').click();
-      await root.locator('[name=name]').fill('Testing');
-      await root.locator('[name=email]').fill('test@example.invalid');
-      await root.locator('.send').click();
-      await root.locator('.ok').waitFor();
-      await root.locator('[data-close]').click();
+      await root.locator('[data-pv]').last().click();
+      const overlay = page.locator('.sw-overlay');
+      await overlay.locator('.pg svg').first().waitFor();
+      await page.waitForTimeout(450);
+      const previewBox = await overlay.locator('.box').boundingBox();
+      note('PREVIEW center '+(previewBox.y+previewBox.height/2)+' animations '+await overlay.locator('.pg').evaluate(el=>el.getAnimations().length));
+      await shot('advertise-preview',150);
+      await overlay.locator('[data-ask-from-pv]').click();
+      const askBox = await overlay.locator('.box').boundingBox();
+      note('ENQUIRY center '+(askBox.y+askBox.height/2));
+      await overlay.locator('[name=name]').fill('Testing');
+      await overlay.locator('[name=email]').fill('test@example.invalid');
+      await overlay.locator('.send').click();
+      await overlay.locator('.ok').waitFor();
+      await overlay.locator('[data-close]').click();
     }
     await page.getByRole('button', { name: 'Back', exact: true }).last().click();
     await page.locator('.sw-info').waitFor({ state: 'detached' });
@@ -128,7 +135,7 @@ await member.route('**/*', async r => {
   if (!url.pathname.startsWith('/wp-json/umc/v1/')) return url.hostname === 'localhost' && req.method() === 'GET' ? r.continue() : r.abort();
   const path = url.pathname.split('/v1/')[1];
   const rows = {
-    'items/77': {id:77,title:'Photo test',photos:['http://localhost:8000/sajiloway-app/check/1-welcome.png'],price:{value:'2100'}, seller:{name:'Preview seller',verified:true}},
+    'items/77': {id:77,title:'Photo test',photos:['http://localhost:8000/sajiloway-app/check/1-welcome.png','http://localhost:8000/sajiloway-app/check/1-welcome.png'],price:{value:'2100'}, seller:{name:'Preview seller',verified:true}},
     me: fixture, categories:[{ id: 33, name: 'Test category', parent:0 }], locations:[],
     'me/attrs': {a:[], t:[]}, 'me/saved': {ids:[]}, 'app/config': {}, listings:{ items:[], total:0 },
     banners: { placements:{home_slides:{ interval: 60, items:[
@@ -146,6 +153,13 @@ await member.addInitScript(data => {
   localStorage.setItem('sw_me',JSON.stringify(data));
   localStorage.setItem('sw_lang','"en"');
 }, fixture);
+async function drag(client,x,y,dx,dy) {
+  const touch = (type,i) => client.send('Input.dispatchTouchEvent',{type,touchPoints:i===null?[]:[{x:x+i*dx/10,y:y+i*dy/10}]});
+  await touch('touchStart',0);
+  for(let i=1;i<=10;i++){await touch('touchMove',i); await member.waitForTimeout(23);}
+  await touch('touchEnd',null);
+}
+const swipeBack = client => drag(client,10,365,270,0);
 const tab = name => member.getByRole('tab',{name,exact:true}).click();
 const btn = name => member.getByRole('button',{name,exact:true}).last();
 const capture = async name => { await member.waitForTimeout(350); await member.screenshot({ path: out + '/' + name + '.png' }); };
@@ -165,7 +179,9 @@ try {
   await member.getByText('Test slide two').click();
   await member.locator('.sadv').first().waitFor();
   note('BANNER ROUTE passed');
-  await btn('Back').click();
+  await swipeBack(client);
+  await member.locator('.sadv').waitFor({state:'detached'});
+  note('EDGE SWIPE passed');
 } catch(e) { note('BANNER CHECK '+String(e).slice(0,250)); }
 try {
   await member.reload();
@@ -210,16 +226,23 @@ try {
   await member.getByText('Test slide one').click();
   await btn('View full screen').click();
   await btn('Zoom in').click();
-  await member.getByText('150%', {exact:true}).waitFor();
+  const scale = () => member.getByTestId('photo-zoom').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a);
+  await member.waitForTimeout(120);
+  note('ZOOM in '+await scale());
   await btn('Zoom out').click();
-  await member.getByText('100%', {exact:true}).waitFor();
+  await member.waitForTimeout(120);
   const cdp = await sandbox.newCDPSession(member);
   const pinch = (type,dx) => cdp.send('Input.dispatchTouchEvent',{type, touchPoints:dx?[{x:195-dx,y:355,id:1},{x:195+dx,y:355,id:2}]:[]});
   await pinch('touchStart',35);
   for (let dx=40;dx<116;dx+=10) { await pinch('touchMove',dx); await member.waitForTimeout(32); }
   await pinch('touchEnd');
   await capture('member-zoom');
-  note('ZOOM controls passed, pinch result ' + await member.getByText(/^\d+%$/).last().innerText());
+  note('PINCH '+await scale());
+  await btn('Next photo').click();
+  await btn('Previous photo').click();
+  await drag(cdp,180,240,0,225);
+  await btn('Zoom in').waitFor({state:'hidden'});
+  note('PHOTO dismissal passed');
 } catch(e) { note('ZOOM CHECK ' + String(e).slice(0,260)); await capture('zoom-error'); }
 
 await sandbox.close();

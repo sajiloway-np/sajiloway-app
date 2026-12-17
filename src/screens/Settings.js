@@ -16,11 +16,11 @@ import { SceneBody } from '../navigator';
 
 function Row({ icon, label, sub, onPress, right, danger, last }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [s.row, !last && { borderBottomWidth: 1, borderBottomColor: C.line }, pressed && { opacity: 0.6 }]} accessibilityRole="button">
+    <Pressable onPress={onPress} style={({ pressed }) => [s.row, danger && { justifyContent: 'center' }, !last && { borderBottomWidth: 1, borderBottomColor: C.line }, pressed && { opacity: 0.6 }]} accessibilityRole="button">
       <View style={[s.ic, { backgroundColor: danger ? (getScheme() === 'dark' ? '#3a1d1e' : '#fdecea') : C.soft }]}>
         <Icon name={icon} size={19} color={danger ? C.red : C.k} />
       </View>
-      <View style={{ flex: 1 }}>
+      <View style={danger ? null : { flex: 1 }}>
         <T w="m" size={15.5} color={danger ? C.red : C.k}>{label}</T>
         {sub ? <T size={12.5} color={C.g}>{sub}</T> : null}
       </View>

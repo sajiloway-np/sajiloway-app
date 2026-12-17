@@ -234,7 +234,7 @@ export default function Home({ navigation }) {
 
   const save = async (id) => {
     const on = await toggleSaved(id);
-    toast(on ? t('Saved to your favourites') : t('Removed from saved'));
+    toast(on === null ? t('Something went wrong. Please try again.') : on ? t('Saved to your favourites') : t('Removed from saved'));
   };
   const open = (ad) => navigation.navigate('Ad', { id: ad.id, card: ad });
   // "Promote your ad": the website's promote page when it sends one, otherwise My ads (where an ad is promoted).

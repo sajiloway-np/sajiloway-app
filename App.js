@@ -69,7 +69,7 @@ Object.keys(SCREENS).forEach((k) => {
 
 /** The floating menu: two dark pills with the round yellow "+" between them, over a soft fade. */
 function TabBar({ tabs, active, onPress: select }) {
-  const { haptics, refreshMe } = useApp();
+  const { haptics, refreshMe, syncSaved } = useApp();
   const onPress = key => {
     if (haptics) {
       if (Platform.OS === 'web') {
@@ -77,6 +77,7 @@ function TabBar({ tabs, active, onPress: select }) {
       } else Haptics.selectionAsync().catch(() => {});
     }
     select(key);
+    if (key === 'saved' || key === 'settings') syncSaved();
     if (key === 'settings' || key === 'post') refreshMe();
   };
   const insets = useSafeAreaInsets();

@@ -47,6 +47,8 @@ export default function Listings({ navigation, route }) {
   const [sheet, setSheet] = useState('');
   const [draft, setDraft] = useState({});
   const input = useRef(null);
+  const { adsVersion } = useApp();
+  const loading = useRef(false);
   const reqId = useRef(0);
 
   const cols = look === 'list' ? 1 : W >= 600 ? 3 : 2;
@@ -67,8 +69,10 @@ export default function Listings({ navigation, route }) {
 
   const run = useCallback(
     async (pg = 1) => {
+      if (pg > 1 && loading.current) return;
+      loading.current = true;
       const id = ++reqId.current;
-      const params = { ...f, per_page: PER, page: pg };
+      const params = { ...f, per_page: PER, page: pg, offset:(pg-1)*PER };
       setErr('');
       // First page: show the remembered copy at once, then the fresh one.
       const old = pg === 1 ? await remembered('/listings', params) : null;
@@ -80,14 +84,16 @@ export default function Listings({ navigation, route }) {
       try {
         const r = await fetchShared('/listings', params, { persist: pg === 1 });
         if (id !== reqId.current) return;
+        if (!Array.isArray(r?.items)) throw new Error(t('Something went wrong. Please try again.'));
         setRes((old) => (pg === 1 || !old ? r : { ...r, items: old.items.concat(r.items.filter((a) => !old.items.some((b) => b.id === a.id))) }));
         setPage(pg);
       } catch (e) {
         if (id !== reqId.current) return;
         setErr(e.message);
-        if (pg === 1) setRes(null);
+        if (pg === 1 && !old) setRes(null);
       }
       if (id === reqId.current) {
+        loading.current = false;
         setBusy(false);
         setMore(false);
       }
@@ -97,7 +103,7 @@ export default function Listings({ navigation, route }) {
 
   useEffect(() => {
     run(1);
-  }, [run]);
+  }, [run, adsVersion]);
 
   const submit = () => setF((x) => ({ ...x, q: q.trim() }));
   const clearAll = () => {
@@ -135,7 +141,7 @@ export default function Listings({ navigation, route }) {
 
   const save = async (id) => {
     const on = await toggleSaved(id);
-    toast(on ? t('Saved to your favourites') : t('Removed from saved'));
+    toast(on === null ? t('Something went wrong. Please try again.') : on ? t('Saved to your favourites') : t('Removed from saved'));
   };
 
   const tutorial = config && (getLang() === 'ne' && config.tutorial_ne ? config.tutorial_ne : config.tutorial);
@@ -255,7 +261,7 @@ export default function Listings({ navigation, route }) {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingTop: top, paddingBottom: bottom, width: W, alignSelf: 'center' }}
         refreshControl={<RefreshControl refreshing={false} onRefresh={() => run(1)} tintColor={C.k} progressViewOffset={top} />}
-        onEndReached={() => res && !busy && !more && page < pages && run(page + 1)}
+        onEndReached={() => res && !err && !busy && !more && page < pages && run(page + 1)}
         onEndReachedThreshold={0.6}
         renderItem={({ item: r }) => (
           <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 18, marginBottom: 12 }}>
@@ -279,6 +285,12 @@ export default function Listings({ navigation, route }) {
           more ? (
             <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 18 }}>
               {Array.from({ length: cols }).map((_, k) => <CardSkel key={k} width={cardW} />)}
+            </View>
+          ) : res && !busy && (page < pages || err) ? (
+            <View style={{padding:18,gap:10}}>
+              {!!err && <T color={C.red}>{err}</T>}
+              <Button title={err ? t('Try again') : lang === 'ne' ? 'थप विज्ञापन हेर्नुहोस्' : 'Load more ads'}
+                onPress={() => run(page < pages ? page + 1 : 1)} />
             </View>
           ) : null
         }

@@ -16,8 +16,8 @@ const ND = Platform.OS !== 'web';
 export default function LiveStack({ ads, loading, width, onOpen, onSave, compact }) {
   const app = useApp();
   const n = ads.length;
-  const cw = compact ? Math.min(width * 0.52, 220) : Math.min(width * 0.74, 330);
-  const ch = cw * (compact ? 1.18 : 1.24);
+  const cw = compact ? Math.min(width * 0.52, 220) : Math.min(width * 0.80, 360);
+  const ch = cw * (compact ? 1.18 : 1.43);
   const pos = useRef(new Animated.Value(0)).current;
   const [idx, setIdx] = useState(0);
   const idxRef = useRef(0);
@@ -64,25 +64,26 @@ export default function LiveStack({ ads, loading, width, onOpen, onSave, compact
     return <View style={[s.empty, { borderColor: C.line, backgroundColor: C.card }]}><T size={14} color={C.g} center>{t('No ads found')}</T></View>;
   }
   const peek = (width - cw) / 2 - (compact ? 4 : 8); // how far the side cards stick out
-  const vs = [idx - 1, idx, idx + 1, idx + 2, idx - 2];
+  const vs = n === 1 ? [idx] : [idx - 1, idx, idx + 1, idx + 2, idx - 2];
   const big = !compact;
   return (
-    <View style={{ height: ch + 20, alignItems: 'center', justifyContent: 'center' }} {...pan.panHandlers}>
+    <View style={{ height: ch + 20, alignItems: 'center', justifyContent: 'center', ...(Platform.OS === 'web' ? {touchAction:'pan-y'} : {}) }} {...pan.panHandlers}>
       {vs
         .slice()
         .sort((a, b) => Math.abs(b - idx) - Math.abs(a - idx))
         .map((v) => {
           const ad = ads[((v % n) + n) % n];
           const r = [v - 2, v - 1, v, v + 1, v + 2];
-          const tx = pos.interpolate({ inputRange: r, outputRange: [peek * 2, peek + 18, 0, -(peek + 18), -peek * 2], extrapolate: 'clamp' });
-          const sc = pos.interpolate({ inputRange: r, outputRange: [0.82, 0.9, 1, 0.9, 0.82], extrapolate: 'clamp' });
-          const ry = pos.interpolate({ inputRange: r, outputRange: ['-30deg', '-20deg', '0deg', '20deg', '30deg'], extrapolate: 'clamp' });
+          const side = compact ? peek + 18 : (width - cw * 0.86) / 2 - 17;
+          const tx = pos.interpolate({ inputRange: r, outputRange: [peek * 2, side, 0, -side, -peek * 2], extrapolate: 'clamp' });
+          const sc = pos.interpolate({ inputRange: r, outputRange: big ? [0.78,0.86,1,0.86,0.78] : [0.82, 0.9, 1, 0.9, 0.82], extrapolate: 'clamp' });
+          const ry = pos.interpolate({ inputRange: r, outputRange: big ? ['6deg','3deg','0deg','-3deg','-6deg'] : ['-30deg', '-20deg', '0deg', '20deg', '30deg'], extrapolate: 'clamp' });
           const op = pos.interpolate({ inputRange: r, outputRange: [0, 0.95, 1, 0.95, 0], extrapolate: 'clamp' });
           const front = v === idx;
           const saved = big && app.isSaved ? app.isSaved(ad.id) : false;
           const meta = [ad.pu ? ad.pu.replace(/^\/\s*/, '') : '', ad.cn, ad.w].filter(Boolean).join(' · ');
           return (
-            <Animated.View key={v} style={[s.card, { width: cw, height: ch, borderRadius: big ? 34 : 28, opacity: op, transform: [{ perspective: 900 }, { translateX: tx }, { rotateY: ry }, { scale: sc }] }, shadow()]}>
+            <Animated.View key={v} pointerEvents={front ? "auto" : "none"} style={[s.card, { width: cw, height: ch, borderRadius: big ? 26 : 28, opacity: op, transform: [{ perspective: 900 }, { translateX: tx }, big ? { rotate: ry } : { rotateY: ry }, { scale: sc }] }, shadow()]}>
               <Pressable disabled={!front} onPress={() => onOpen && onOpen(ad)} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel={ad.t}>
                 {ad.img ? (
                   <AdPhoto uri={ad.img} rk={'live' + ad.id} style={StyleSheet.absoluteFill} />

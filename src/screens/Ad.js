@@ -157,7 +157,7 @@ export default function Ad({ navigation, route }) {
 
   const save = async () => {
     const on = await toggleSaved(id);
-    toast(on ? t('Saved to your favourites') : t('Removed from saved'));
+    toast(on === null ? t('Something went wrong. Please try again.') : on ? t('Saved to your favourites') : t('Removed from saved'));
   };
 
   const sendReport = async () => {

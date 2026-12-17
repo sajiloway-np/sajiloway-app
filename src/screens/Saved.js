@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { FlatList, RefreshControl, View, useWindowDimensions } from 'react-native';
 import { C } from '../theme';
 import { getLang, t } from '../i18n';
-import { get, post } from '../api';
+import { get } from '../api';
 import { useApp } from '../state';
 import { goTab } from '../nav';
 import { AdCard, CardSkel, Empty, StackBack, T, toast, useBottomGap } from '../ui';
@@ -15,19 +15,20 @@ export default function Saved({ navigation, route }) {
   const W = Math.min(width, 760);
   const cols = W >= 600 ? 3 : 2;
   const cardW = Math.floor((W - 36 - (cols - 1) * 12) / cols);
-  const { saved, token, toggleSaved, isSaved, lang } = useApp();
+  const { saved, savedCards, savedError, syncSaved, token, toggleSaved, isSaved, lang } = useApp();
   const top = useTopGap(8);
   const bottom = useBottomGap(10);
-  const [items, setItems] = useState(null);
-  const [err, setErr] = useState('');
+  const [guest, setItems] = useState(null);
+  const [guestError, setErr] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
+  const items = token ? savedCards || (savedError ? [] : null) : guest;
+  const err = token ? savedError : guestError;
   const load = useCallback(async () => {
     setErr('');
     try {
       if (token) {
-        const r = await post('/me/saved', {});
-        setItems((r && r.cards) || []);
+        await syncSaved();
       } else if (saved.length) {
         const r = await get('/cards', { ids: saved.join(',') });
         setItems((r && r.items) || []);
@@ -36,7 +37,7 @@ export default function Saved({ navigation, route }) {
       setErr(e.message);
       setItems((x) => x || []);
     }
-  }, [token, lang, saved.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [token, lang, syncSaved, token ? '' : saved.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     load();
@@ -59,7 +60,7 @@ export default function Saved({ navigation, route }) {
         renderItem={({ item: r }) => (
           <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 18, marginBottom: 12 }}>
             {r.ads.map((ad) => (
-              <AdCard key={ad.id} ad={ad} width={cardW} onPress={() => navigation.navigate('Ad', { id: ad.id, card: ad })} saved onSave={async () => { await toggleSaved(ad.id); toast(t('Removed from saved')); }} />
+              <AdCard key={ad.id} ad={ad} width={cardW} onPress={() => navigation.navigate('Ad', { id: ad.id, card: ad })} saved onSave={async () => { toast(await toggleSaved(ad.id) === null ? t('Something went wrong. Please try again.') : t('Removed from saved')); }} />
             ))}
           </View>
         )}
