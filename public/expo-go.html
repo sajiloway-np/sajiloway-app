@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>SajiloWay · Open in Expo Go</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 12vh auto; max-width: 30rem; padding: 1.5rem; background: #f6f5f1; color: #141414 }
+  a { color: inherit; font-weight: 650; text-decoration-color: #ffdd00; text-decoration-thickness: 3px }
+</style>
+<h1>SajiloWay</h1>
+<p id="status">Opening the Expo Go preview…</p>
+<noscript>Enable JavaScript in this browser to open the project in Expo Snack.</noscript>
+<script>
+  // Only the native entry point and its source modules. No app config or credentials.
+  // Keep these lists in sync when adding files or native dependencies.
+  const source = 'https://raw.githubusercontent.com/sajiloway-np/sajiloway-app/main/';
+  const paths = [
+    'App.js',
+    ...'api cache config data device fonts i18n iconData links logoData nav navigator state storage swipeBack theme'
+      .split(' ').map(name => 'src/' + name + '.js'),
+    ...'About Account Ad Categories Home Info InfoContent Listings Login MyAds Onboarding PostAd Saved SearchPop Settings WebPage WebTab infoLogic'
+      .split(' ').map(name => 'src/screens/' + name + '.js'),
+    ...'CategoryTiles Icon LiveStack Member OwnerAdCard Sheet TopBar TreePicker VideoSheet ZoomPhotos forms googleMark index usePullRefresh'
+      .split(' ').map(name => 'src/ui/' + name + '.js')
+  ];
+  const files = Object.fromEntries(paths.map(path => [path, { type: 'CODE', url: source + path }]));
+  const dependencies = [
+    '@expo-google-fonts/geom@0.4.0', '@react-native-async-storage/async-storage',
+    'expo-blur', 'expo-constants', 'expo-crypto', 'expo-device', 'expo-font',
+    'expo-haptics', 'expo-image', 'expo-image-picker', 'expo-linear-gradient',
+    'expo-localization', 'expo-location', 'expo-notifications', 'expo-secure-store',
+    'expo-status-bar', 'expo-web-browser', 'react-native-safe-area-context', 'expo-task-manager'
+  ];
+  // The fixed paths contain no query delimiters. Preserve slashes to keep the URL below 8 KiB.
+  const url = 'https://snack.expo.dev/?name=SajiloWay&platform=mydevice&sdkVersion=58.0.0' +
+    '&dependencies=' + dependencies.join(',') + '&files=' + encodeURI(JSON.stringify(files));
+  const link = document.createElement('a');
+  link.href = url;
+  link.textContent = 'Open SajiloWay in Expo Snack';
+  document.getElementById('status').replaceChildren(link);
+  location.replace(url);
+</script>
+</html>
