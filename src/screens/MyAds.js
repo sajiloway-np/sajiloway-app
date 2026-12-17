@@ -50,7 +50,7 @@ function Circle({name, label, testID, onPress, yellow, small, active}) {
   return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label}
     onPress={onPress} onHoverIn={()=>setHover(true)} onHoverOut={()=>setHover(false)}
     style={({pressed})=>({transform:[{scale:pressed ? 0.94 : hover ? 1.04 : 1}]})}>
-    <Glass intensity={40} style={{width:size,height:size,borderRadius:size/2,borderWidth:1,
+    <Glass solid={!!(yellow||active)} intensity={40} style={{width:size,height:size,borderRadius:size/2,borderWidth:1,
       alignItems:'center',justifyContent:'center',borderColor:yellow||active||hover?C.y:C.line,
       backgroundColor:yellow||active?C.y:hover?C.ySoft:C.glass}}>
       <Icon name={name} size={small?18:21} color={yellow||active?C.yInk:C.k} width={2}/>

@@ -18,7 +18,7 @@ const styles = themed(c => ({
   id: { backgroundColor: c.scheme === 'dark' ? c.tile : '#fffdf3', borderStyle: 'dashed', borderWidth: 1, borderColor: c.scheme === 'dark' ? c.g2 : '#cfcab8' },
   dot: { width: 6, height: 6, borderRadius: 3 },
   pill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', maxWidth: '100%',
-    backgroundColor: c.scheme === 'dark' ? c.soft : '#f4f3ee', borderRadius: 24, minHeight: 34, gap: 6, paddingHorizontal: 12, paddingVertical: 5 },
+    backgroundColor: c.scheme === 'dark' ? c.soft : '#f4f3ee', borderRadius: 24, minHeight: 34, gap: 5, paddingHorizontal: 10, paddingVertical: 5 },
   yellow: { backgroundColor: c.ySoft },
   red: { backgroundColor: c.scheme === 'dark' ? '#432221' : '#fde8e6' },
   green: { backgroundColor: c.scheme === 'dark' ? '#193524' : '#e9f6ec' },

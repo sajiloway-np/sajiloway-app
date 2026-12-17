@@ -108,18 +108,28 @@ function Editor({ user, navigation, id, back, onRetryCategories }) {
     }).catch(e => { if (live) fail(e.message); });
     return () => { live = false; };
   }, [id, attempt]);
-  useEffect(() => {
-    let live = true;
-    schemaSet(null);
+  const schemaRead = useRef(null);
+  async function loadAttributes(refresh = false) {
+    schemaRead.current?.abort();
+    if (!refresh) schemaSet(null);
     if (!form.category) return;
-    get('/me/attrs', { cat: form.category }).then(r => {
-      if (!live) return;
+    const request = schemaRead.current = new AbortController();
+    try {
+      const r = await get('/me/attrs', {cat:form.category}, {signal:request.signal, fresh:refresh});
+      if (request.signal.aborted) return;
       if (!Array.isArray(r?.a)) throw new Error(t('Something went wrong. Please try again.'));
       if (r.t?.length) set(old => r.t.includes(old.listing_type) ? old : { ...old, listing_type: r.t[0] });
       schemaSet(r);
-    }).catch(e => { if (live) schemaSet({ error: e.message }); });
-    return () => { live = false; };
-  }, [form.category, lang, schemaRetry]);
+    } catch(e) {
+      if (request.signal.aborted) return;
+      if (refresh && schema && !schema.error) throw e;
+      schemaSet({error:e.message});
+    }
+  }
+  useEffect(() => {
+    loadAttributes();
+    return () => schemaRead.current?.abort();
+  }, [form.category, lang, schemaRetry]); // eslint-disable-line react-hooks/exhaustive-deps
   const types = { sale:l('For sale','बिक्री'), rent:l('For rent','भाडा'), wanted:l('Wanted','चाहियो'), service:l('Service','सेवा'), hiring:l('Hiring','कर्मचारी चाहियो'), seeking:l('Looking for work','काम खोज्दै'), course:l('Course','कोर्स'), event:l('Event','कार्यक्रम'), offer:l('Offer','अफर'), other:l('Other','अन्य') };
   const priced = !['free','contact','on_request'].includes(form.price_type);
   const visible = (schema?.a || []).filter(a => !a.w || a.w.in.includes(attrs[a.w.k]));
@@ -189,8 +199,7 @@ function Editor({ user, navigation, id, back, onRetryCategories }) {
   const refreshEditor = async () => {
     // Keep entered text, selected images, step and pending validation intact.
     if (!ready && id) { fail(''); retry(n => n+1); }
-    if (form.category && schema?.error) retrySchema(n => n+1);
-    await Promise.all([refreshMe(true), refreshOptions(), categories.reload()]);
+    await Promise.all([refreshMe(true), refreshOptions(), categories.reload(), loadAttributes(true)]);
   };
   const page = {navigation,back,scroll,onRefresh:refreshEditor,title:id ? l('Edit ad','विज्ञापन सम्पादन') : t('Post an ad')};
   if (!ready) return <MemberPage {...page}>

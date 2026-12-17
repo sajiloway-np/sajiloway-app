@@ -165,6 +165,8 @@ const ownerAd={id:501,t:'Live test',status:'publish',sl:'Live',cmAll:2,c:'Other 
   img:'http://localhost:8000/sajiloway-app/check/1-welcome.png'};
 const mockApi = async r => {
   const req = r.request(), url = new URL(req.url());
+  if (url.hostname==='localhost' && url.pathname.endsWith('/check/1-welcome.png') && fs.existsSync(out+'/1-welcome.png'))
+    return r.fulfill({path:out+'/1-welcome.png',contentType:'image/png'});
   if (!url.pathname.startsWith('/wp-json/umc/v1/')) return url.hostname === 'localhost' && req.method() === 'GET' ? r.continue() : r.abort();
   const path = url.pathname.split('/v1/')[1];
   const rows = {
@@ -549,7 +551,7 @@ try {
 // A pull must cause a new read before the periodic account timer fires. Use
 // visible text for the touch target, avoiding the inputs and horizontal chips.
 const touchPull=await sandbox.newCDPSession(member);
-async function pullFor(anchor,path) {
+async function pullFor(anchor,path,method='GET') {
   await anchor.waitFor();
   await anchor.evaluate(el=>{
     for(let p=el;p;p=p.parentElement)
@@ -559,7 +561,7 @@ async function pullFor(anchor,path) {
   const b=await anchor.boundingBox();
   if(!b || b.y<60 || b.y>620) throw Error('Pull anchor outside visible content '+JSON.stringify(b));
   await Promise.all([
-    member.waitForRequest(r=>r.method()==='GET' && new URL(r.url()).pathname==='/wp-json/umc/v1/'+path,{timeout:2200}),
+    member.waitForRequest(r=>r.method()===method && new URL(r.url()).pathname==='/wp-json/umc/v1/'+path,{timeout:2200}),
     drag(touchPull,b.x+b.width/2,b.y+b.height/2,2,155)
   ]);
 }
@@ -665,6 +667,8 @@ try {
   if(requests.length) throw Error('Invalid support message submitted');
   const body='Can you help me check my account?';
   await message.fill(body);
+  await pullFor(topPage(member).getByText('Ask for help',{exact:true}),'me/help');
+  if(await message.inputValue()!==body) throw Error('Refreshing lost the support draft');
   await capture('support-compose');
   await send.click();
   await topPage(member).getByText('[My account] '+body,{exact:true}).waitFor();
@@ -674,6 +678,20 @@ try {
   note('SUPPORT topic, validation, mock send and history passed');
 } catch(e) {note('SUPPORT CHECK '+String(e).slice(0,300));await capture('support-error');}
 finally {await member.unroute(helpPath);}
+try {
+  await member.reload();
+  await pullFor(member.getByText('Live listings',{exact:true}).first(),'banners');
+  note('PULL Home fresh banners passed');
+  favouriteIds=[77];
+  await tab('Saved');
+  const savedCard=member.getByText('Saved fixture 77',{exact:true}).first();
+  await savedCard.waitFor();
+  favouriteIds=[78];
+  await pullFor(savedCard,'me/saved','POST');
+  await member.getByText('Saved fixture 78',{exact:true}).first().waitFor();
+  if(await member.getByTestId('swipe-page').count()) throw Error('Refreshing opened a saved ad');
+  note('PULL Saved replaced ads without opening a card passed');
+} catch(e){note('HOME SAVED PULL CHECK '+String(e).slice(0,300));await capture('home-saved-error');}
 const listingsPath=url=>url.pathname==='/wp-json/umc/v1/listings';
 try {
   let items=[];
@@ -782,8 +800,21 @@ try {
   await backToTab(desktop,'Post');
   note('SWIPE trackpad passed');
   await desktop.getByRole('tab',{name:'Settings',exact:true}).click();
-  const heading=await desktop.getByText('Your SajiloWay account',{exact:true}).last().boundingBox();
+  const accountHeading=desktop.getByText('Your SajiloWay account',{exact:true}).last();
+  await accountHeading.waitFor();
+  // Settings remembers how far down we went to open About. Pulling there
+  // should leave the refresh gesture inactive until we are back at the top.
+  await accountHeading.evaluate(el=>{el.closest('[id^="sw-pull-"]').scrollTop=160;});
+  await desktop.waitForTimeout(160);
+  await desktop.mouse.move(100,205);
+  await desktop.mouse.down();
+  await desktop.mouse.move(102,327,{steps:8});
+  if (await desktop.getByTestId('pull-refresh').count()) throw Error('Refresh started below top');
+  await desktop.mouse.up();
+  await accountHeading.evaluate(el=>{el.closest('[id^="sw-pull-"]').scrollTop=0;});
   await desktop.waitForTimeout(250);
+  const heading=await accountHeading.boundingBox();
+  if (heading.y<64) throw Error('Settings heading above visible content');
   await desktop.mouse.move(heading.x+20,heading.y+8);
   await desktop.mouse.down();
   await desktop.mouse.move(heading.x+21,heading.y+150,{steps:8});
