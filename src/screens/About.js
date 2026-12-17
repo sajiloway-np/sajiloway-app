@@ -1,13 +1,12 @@
 import React from 'react';
 import { Platform, ScrollView, View, Text, Pressable } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../state';
 import { useCategories } from '../data';
 import { t } from '../i18n';
 import { goTab } from '../nav';
 import { SITE } from '../config';
 import { openWeb, sitePage } from '../links';
-import { TopBtn } from '../ui/TopBar';
+import TopBar, { TopBtn, useTopGap } from '../ui/TopBar';
 import { useBottomGap } from '../ui';
 
 // Copy and responsive rules from UMC 1.9.61 templates/about.php and info.css.
@@ -296,9 +295,9 @@ function places(data) {
 }
 
 export default function About({ navigation }) {
-  const { config, lang } = useApp();
+  const { config, lang, changeLang } = useApp();
   const data = useCategories();
-  const top = useSafeAreaInsets().top;
+  const top = useTopGap(8);
   const bottom = useBottomGap(10);
   const ne = lang === 'ne';
   const msg = (id, arg = 'SajiloWay') => copy[id][ne ? 1 : 0].replace('%s', arg);
@@ -362,10 +361,16 @@ export default function About({ navigation }) {
       box('ip-cta-b', button(60, page('help', 60), true), button(61, page('contact', 61)))))),
     band('ip-final', box('ip-final-in', box('', bold(62, ink, 21), p(63, ink, 14)), buttons('ip-cta-b'))),
   ];
-  return h(View, { style: { flex: 1, paddingTop: top, backgroundColor: 'white' } },
-    h(ScrollView, { contentContainerStyle: { paddingBottom: bottom } },
+  return h(View, { style: { flex: 1, backgroundColor: 'white' } },
+    h(ScrollView, { contentContainerStyle: { paddingTop: top, paddingBottom: bottom } },
       web ? h('style', null, css) : null,
-      web ? h('div', { className: 'ip', id: 'umc-about', lang: ne ? 'ne' : 'en' }, ...body) : box('', ...body),
-      h(View, { style: { position: 'absolute', right: 8, top: 0 } },
-        h(TopBtn, { name: 'back', label: t('Back'), onPress: () => navigation.goBack() }))));
+      web ? h('div', { className: 'ip', id: 'umc-about', lang: ne ? 'ne' : 'en' }, ...body) : box('', ...body)),
+    h(TopBar, null,
+      h(TopBtn, { name: 'back', label: t('Back'), onPress: () => navigation.goBack() }),
+      h(View, { pointerEvents: 'none', style: { flex: 1 } }),
+      h(TopBtn, {
+        text: ne ? 'EN' : 'ने',
+        label: ne ? 'English' : 'नेपाली',
+        onPress: () => changeLang(ne ? 'en' : 'ne'),
+      })));
 }
