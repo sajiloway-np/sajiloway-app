@@ -48,7 +48,16 @@ export function usePreviewRefresh(tab, pages, mounted) {
     const open = async (next) => {
       if (!safe()) return;
       await AsyncStorage.setItem(lastAttempt, String(next));
-      if (safe()) await Linking.openURL(link);
+      if (!safe()) {
+        pending = next;
+        await AsyncStorage.removeItem(lastAttempt);
+        return;
+      }
+      try {
+        await Linking.openURL(link);
+      } catch {
+        if (safe()) Alert.alert('Preview updated', 'Reopen SajiloWay-Preview in Expo Go to see the changes.');
+      }
     };
     const poll = async () => {
       if (closed || controller || AppState.currentState !== 'active') return;

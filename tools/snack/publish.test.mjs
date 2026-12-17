@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { publish } from './publish.mjs';
 
+// Keep fake publication logs out of the real workflow output.
+test.beforeEach(t => { t.mock.method(console, 'log', () => {}); });
+
 const env = {
   GITHUB_REPOSITORY: 'sajiloway-np/sajiloway-app', GITHUB_REF: 'refs/heads/main',
   GITHUB_SHA: 'a'.repeat(40), GITHUB_RUN_NUMBER: '10', SAJILOWAY_SNACK_TOKEN: 'test-privilege', GH_TOKEN: 'test-read',

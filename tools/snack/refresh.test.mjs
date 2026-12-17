@@ -9,10 +9,10 @@ const source = readFileSync(new URL('./refresh.js', import.meta.url), 'utf8')
   .replace(/^import .*;$/gm, '').replace('export function', 'function').replace('__PREVIEW_RUN__', '10');
 const description = run => `GitHub main ${'a'.repeat(40)} preview ${run}`;
 
-async function start(tab = 'home', pages = 0, mounted = {}) {
+async function start(tab = 'home', pages = 0, mounted = {}, run = 10) {
   const state = {
     requests: [], opened: [], alerts: [], editing: false, tag: 'a',
-    data: { accountSnackId: '273f0bf3-68ed-4e14-9758-5c5682600530', manifest: { description: description(10) } },
+    data: { accountSnackId: '273f0bf3-68ed-4e14-9758-5c5682600530', manifest: { description: description(run) } },
   };
   const timers = new Set();
   const AppState = {
@@ -44,6 +44,11 @@ async function start(tab = 'home', pages = 0, mounted = {}) {
   await setImmediate();
   return state;
 }
+
+test('detect a preview already published before the first poll', async () => {
+  const s = await start('listings', 0, {}, 11);
+  assert.equal(s.opened.length, 1);
+});
 
 test('unchanged preview uses HEAD only, a newer preview opens the correct saved Snack once', async () => {
   const s = await start();

@@ -2,7 +2,7 @@
 // tested package resolutions, including the Snackager handles for native modules.
 // Payload matches expo/snack packages/snack-sdk/src/Session.ts saveAsync().
 import { strict as assert } from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -118,5 +118,13 @@ export async function publish(env, prepared, pkg, request = json) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   assert.ok(process.env.RUNNER_TEMP);
-  await publish(process.env, read(join(process.env.RUNNER_TEMP, 'snack.json')), read('package.json'));
+  const status = await publish(process.env, read(join(process.env.RUNNER_TEMP, 'snack.json')), read('package.json'));
+  const summaries = {
+    'dry-run': 'Checks passed. No update was published. Add the SAJILOWAY_SNACK_TOKEN Actions secret and run this workflow again on main.',
+    superseded: 'A newer commit is already on main. This run did not publish.',
+    published: 'Verified the new version of [SajiloWay-Preview](https://snack.expo.dev/@sajiloway/sajiloway-preview).',
+  };
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, summaries[status] + '\n');
+  }
 }
