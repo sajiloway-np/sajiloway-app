@@ -1,0 +1,45 @@
+name: SajiloWay-Preview
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - App.js
+      - src/**
+      - package.json
+      - package-lock.json
+      - tools/snack/**
+      - .github/workflows/snack.yml
+  workflow_dispatch:
+
+# Serialize saves. A superseded run is also checked against main just before publishing.
+concurrency:
+  group: sajiloway-snack
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    if: github.repository == 'sajiloway-np/sajiloway-app' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check the native preview
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test tools/snack/*.test.mjs
+          node tools/snack/prepare.mjs
+      - name: Publish to the saved iPhone preview
+        env:
+          SAJILOWAY_SNACK_TOKEN: ${{ secrets.SAJILOWAY_SNACK_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/snack/publish.mjs
