@@ -452,14 +452,17 @@ async function opened(p) {
 }
 async function backToTab(p, name) {
   await topPage(p).waitFor({state:'detached',timeout:1600});
-  await p.getByRole('tab',{name,exact:true,selected:true}).waitFor({timeout:1300});
+  const destination = name==='Settings' ? p.getByTestId('settings-logo') : p.getByRole('button',{name:'Log in',exact:true}).last();
+  await destination.waitFor({state:'visible',timeout:1500});
 }
 try {
   await member.reload();
   await tab('Settings');
   const touch=await sandbox.newCDPSession(member);
   for(const [i,label] of ['Privacy policy','Terms of service','About us','Contact us','FAQ','Advertise'].entries()){
-    await member.getByText(label,{exact:true}).first().click();
+    const item=member.getByText(label,{exact:true}).first();
+    await item.evaluate(el=>el.scrollIntoView({block:'center'}));
+    await item.click();
     await opened(member);
     if(i===0){
       const heading=topPage(member).locator('h1').first();
@@ -483,6 +486,7 @@ await sandbox.close();
 // A normal desktop pointer must work without touch emulation.
 const desktop=await browser.newPage({viewport:{width:1080,height:810},hasTouch:false,isMobile:false});
 desktop.setDefaultTimeout(3500);
+desktop.on('pageerror',e=>note('SWIPE desktop ERROR '+String(e).slice(0,150)));
 await desktop.route('**/*',mockApi);
 await desktop.addInitScript(()=>localStorage.setItem('sw_onboarded','true'));
 try {
@@ -505,6 +509,7 @@ try {
   await desktop.mouse.move(520,373,{steps:12});
   await desktop.waitForTimeout(45);
   const pos=await topPage(desktop).boundingBox();
+  note('SWIPE mouse x '+pos?.x);
   await desktop.mouse.up();
   if (!pos || pos.x<40) throw Error('Page did not follow mouse while dragging');
   await backToTab(desktop,'Settings');

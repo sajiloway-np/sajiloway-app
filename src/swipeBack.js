@@ -109,7 +109,9 @@ export function bindSwipeBack(page, slide, restore, close) {
   listen(window, 'pointercancel', e => {
     if (drag?.id === e.pointerId) cancel();
   });
-  listen(window, 'blur', cancel);
+  // Mouse down also moves focus away from the last button or input. Its
+  // blur bubbles through the capture phase and must not cancel this drag.
+  listen(window, 'blur', e => { if (e.target === window) cancel(); });
   listen(page, 'dragstart', e => { if (drag) e.preventDefault(); });
   listen(page, 'selectstart', e => { if (drag && drag.id !== 'touch') e.preventDefault(); });
   listen(page, 'click', e => {
