@@ -2,7 +2,7 @@
 // A screen shows the remembered copy at once and quietly swaps in the fresh one when it arrives.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { get } from './api';
-import { getLang } from './i18n';
+import { getLang, t } from './i18n';
 import * as store from './storage';
 
 const MEM = {}; // key -> { at, data }
@@ -17,14 +17,16 @@ function publish(key, data) {
 
 /** A pull can supersede an older read. Everyone awaiting that read gets
  * the newer result, so a late response cannot roll the page or cache back. */
-export function fetchShared(path, query, { persist = true, fresh = false } = {}) {
+export function fetchShared(path, query, { persist = true, fresh = false, supersede = false } = {}) {
   const key = keyOf(path, query);
   const pending = FLIGHT[key];
-  if (pending && (!fresh || pending.fresh)) return pending.promise;
+  if (pending && !supersede && (!fresh || pending.fresh)) return pending.promise;
   const read = { fresh };
   read.promise = get(path, query, { fresh })
     .then((data) => {
       if (read.replacement) return read.replacement;
+      // Never replace a working feed with an empty or malformed HTTP 200 response.
+      if (path === '/listings' && !Array.isArray(data?.items)) throw new Error(t('Something went wrong. Please try again.'));
       MEM[key] = { at: Date.now(), data };
       if (persist) store.set('d_' + key, MEM[key]);
       publish(key, data);
@@ -52,6 +54,7 @@ export async function remembered(path, query, previousKey) {
     if (Array.isArray(previous?.v)) s = { data: previous.v, at: previous.at };
   }
   if (MEM[key]) return MEM[key];
+  if (path === '/listings' && !Array.isArray(s?.data?.items)) return null;
   if (s && s.data) MEM[key] = s;
   return s && s.data ? s : null;
 }

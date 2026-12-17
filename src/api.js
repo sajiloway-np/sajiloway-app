@@ -1,5 +1,5 @@
 // Talking to the SajiloWay website (the umc/v1 addresses of the SajiloWay plugin).
-// Every request carries the language, the phone's sign-in pass (when signed in) or its guest key (when not).
+// Every request carries the language. Public catalog reads are independent of the signed-in account.
 // Errors always come back as a friendly message – never technical text.
 import { Platform } from 'react-native';
 import { API, SITE } from './config';
@@ -47,12 +47,15 @@ export async function request(method, path, { query, body, timeout = 25000, sign
   const url = API + path + (path.indexOf('?') > -1 ? '&' : '?') + q;
   const headers = { Accept: 'application/json' };
   const multipart = typeof FormData !== 'undefined' && body instanceof FormData;
-  const session = S.token;
+  // Saved hearts are supplied by the account store. The public feed needs
+  // neither a session nor a browser preflight for an Authorization header.
+  const publicFeed = method === 'GET' && path === '/listings' && !query?.mine;
+  const session = publicFeed ? '' : S.token;
   if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json';
-  if (S.token) {
-    headers.Authorization = 'Bearer ' + S.token;
-    if (!CROSS) headers['X-UMC-Token'] = S.token; // Some servers drop "Authorization"; the website also accepts this one.
-  } else if (S.guest && !CROSS) {
+  if (session) {
+    headers.Authorization = 'Bearer ' + session;
+    if (!CROSS) headers['X-UMC-Token'] = session; // Some servers drop "Authorization"; the website also accepts this one.
+  } else if (!publicFeed && S.guest && !CROSS) {
     headers['X-UMC-Guest'] = S.guest;
   }
   const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -61,6 +64,7 @@ export async function request(method, path, { query, body, timeout = 25000, sign
   let res;
   try {
     res = await fetch(url, { method, headers,
+      ...(publicFeed ? { credentials: 'omit' } : {}),
       ...(Platform.OS === 'web' && method === 'GET' && (fresh || (session && path.startsWith('/me'))) ? {cache:'no-store'} : {}),
       body: multipart ? body : body !== undefined ? JSON.stringify(body) : undefined, signal: ctl ? ctl.signal : undefined });
   } catch (e) {
@@ -76,7 +80,7 @@ export async function request(method, path, { query, body, timeout = 25000, sign
   }
   if (res.ok) return data;
   const code = data && data.code ? String(data.code) : '';
-  if (session === S.token && res.status === 401 && code === 'umc_app_token' && S.onSignedOut) {
+  if (session && session === S.token && res.status === 401 && code === 'umc_app_token' && S.onSignedOut) {
     S.onSignedOut(); // The website ended this phone's sign-in: sign out here too.
   }
   // The website's messages are already friendly and in the right language.

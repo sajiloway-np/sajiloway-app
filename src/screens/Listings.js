@@ -1,7 +1,7 @@
 // All listings – like the website's listings page: "Post your ad now", search with place and Near me,
 // ads available / page, Filters · Newest · grid or list, "Showing 1–12 of 12 ads", cards that load as you scroll.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, ScrollView, Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { FlatList, Keyboard, ScrollView, Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { usePullRefresh } from '../ui/usePullRefresh';
 import { C, getScheme, shadow } from '../theme';
 import { ff } from '../fonts';
@@ -43,7 +43,7 @@ export default function Listings({ navigation, route }) {
   const { width } = useWindowDimensions();
   const W = Math.min(width, 760);
   const inner = W - 36;
-  const { lang, isSaved, toggleSaved, place, savePlace, config } = useApp();
+  const { lang, isSaved, toggleSaved, place, savePlace, config, token, adsVersion, loadConfig, syncSaved } = useApp();
   const cats = useCategories();
   const top = useTopGap(6);
   const bottom = useBottomGap(10);
@@ -61,7 +61,11 @@ export default function Listings({ navigation, route }) {
   const [sheet, setSheet] = useState('');
   const [draft, setDraft] = useState({});
   const input = useRef(null);
-  const { adsVersion, loadConfig, syncSaved } = useApp();
+  const [focused, setFocused] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const locationRead = useRef(0);
+  const lastSession = useRef(token);
+  const failedPage = useRef(1);
   const loading = useRef(false);
   const reqId = useRef(0);
 
@@ -79,75 +83,104 @@ export default function Listings({ navigation, route }) {
   }, [p.key, p.focus]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const B = useData('/banners', null, { ttl: 5 * 60 * 1000 });
-  const banner = B.data && B.data.placements && B.data.placements.listings_banner ? B.data.placements.listings_banner.items[0] : null;
+  const banner = B.data?.placements?.listings_banner?.items?.[0];
 
   const run = useCallback(
-    async (pg = 1, fresh = false) => {
+    async (pg = 1, fresh = false, supersede = false) => {
       if (pg > 1 && loading.current) return;
       loading.current = true;
       const id = ++reqId.current;
       const params = { ...f, per_page: PER, page: pg, offset:(pg-1)*PER };
       setErr('');
-      // First page: show the remembered copy at once, then the fresh one.
-      const old = pg === 1 && !fresh ? await remembered('/listings', params) : null;
-      if (id !== reqId.current) return;
-      if (old) {
-        setBusy(false);
-        setRes(old.data);
-        setPage(1);
-      } else if (!fresh) pg === 1 ? setBusy(true) : setMore(true);
+      setMore(pg > 1);
       try {
-        const r = await fetchShared('/listings', params, { persist: pg === 1, fresh });
+        // Normal navigation can show cached results straight away. Keep the
+        // current cards visible during pull-to-refresh and account changes.
+        if (pg === 1 && !fresh) {
+          const old = await remembered('/listings', params);
+          if (id !== reqId.current) return;
+          setBusy(!old);
+          setRes(old?.data || null);
+          setPage(1);
+        }
+        const r = await fetchShared('/listings', params, { persist: pg === 1, fresh, supersede });
         if (id !== reqId.current) return;
-        if (!Array.isArray(r?.items)) throw new Error(t('Something went wrong. Please try again.'));
-        setRes((old) => (pg === 1 || !old ? r : { ...r, items: old.items.concat(r.items.filter((a) => !old.items.some((b) => b.id === a.id))) }));
+        setRes((old) => {
+          if (pg === 1 || !old) return r;
+          const seen = new Set(old.items.map(ad => String(ad.id)));
+          return { ...r, items: old.items.concat(r.items.filter(ad => !seen.has(String(ad.id)))) };
+        });
         setPage(pg);
       } catch (e) {
         if (id !== reqId.current) return;
+        failedPage.current = pg;
         setErr(e.message);
         if (fresh) toast(e.message);
-        else if (pg === 1 && !old) setRes(null);
-      }
-      if (id === reqId.current) {
-        loading.current = false;
-        setBusy(false);
-        setMore(false);
+      } finally {
+        if (id === reqId.current) {
+          loading.current = false;
+          setBusy(false);
+          setMore(false);
+        }
       }
     },
     [f, lang] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   useEffect(() => {
-    run(1);
-  }, [run, adsVersion]);
+    // Tabs remain mounted while the user signs in or switches accounts.
+    const changed = token !== lastSession.current;
+    lastSession.current = token;
+    run(1, changed, changed);
+    return () => { reqId.current++; };
+  }, [run, adsVersion, token]);
 
   const pull = usePullRefresh(() => Promise.all([
     run(1, true), B.reload(true), cats.reload(), loadConfig(true), syncSaved(null, true),
   ]), top, !sheet);
 
-  const submit = () => setF((x) => ({ ...x, q: q.trim() }));
+  const submit = () => {
+    Keyboard.dismiss();
+    setF((x) => ({ ...x, q: q.trim() }));
+  };
+  const selectPlace = (loc) => {
+    locationRead.current++;
+    setLocating(false);
+    setF((x) => ({ ...x, loc }));
+  };
   const clearAll = () => {
+    locationRead.current++;
+    setLocating(false);
     setQ('');
     setAdvName('');
     setF(EMPTY);
   };
 
   const nearMe = async () => {
-    if (place) return setF((x) => ({ ...x, loc: place.id }));
+    if (place?.id) return selectPlace(place.id);
+    const id = ++locationRead.current;
+    setLocating(true);
     const r = await locate(true);
+    if (id !== locationRead.current) return;
+    setLocating(false);
     if (r.status === 'on') {
       savePlace(r.place);
-      setF((x) => ({ ...x, loc: r.place.id }));
+      selectPlace(r.place.id);
     } else if (r.status === 'denied') toast(t('Location is turned off for this app. You can allow it later in your phone settings.'));
-    else if (r.status === 'out') toast(t('You seem to be outside Nepal, so we will show ads from all over Nepal.'));
+    else if (r.status === 'out') {
+      selectPlace('');
+      toast(t('You seem to be outside Nepal, so we will show ads from all over Nepal.'));
+    } else toast(t('Something went wrong. Please try again.'));
   };
 
   const catName = f.cat && cats.byId && cats.byId[f.cat] ? cats.byId[f.cat].name : '';
   const locName = f.loc && cats.locById && cats.locById[f.loc] ? cats.locById[f.loc].name : t('All Nepal');
   const sortName = t((SORTS.find((x) => x[0] === f.sort) || SORTS[0])[1]);
   const nFilters = (f.pmin ? 1 : 0) + (f.pmax ? 1 : 0) + (f.cond ? 1 : 0) + (f.feat ? 1 : 0) + (f.cat ? 1 : 0);
-  const nepal = (cats.locs || []).find((l) => !+l.parent);
-  const locRoots = nepal ? cats.locChildren(nepal.id) : (cats.locs || []).filter((l) => !+l.parent);
+  const locs = cats.locs || [];
+  const roots = locs.filter(l => !+l.parent);
+  const regions = roots.length === 1 ? cats.locChildren(roots[0].id) : [];
+  const locRoots = regions.length ? regions : roots;
   const total = res ? res.total : 0;
   const pages = res ? Math.max(1, res.pages || 1) : 1;
   const shown = res ? res.items.length : 0;
@@ -183,44 +216,52 @@ export default function Listings({ navigation, route }) {
         </View>
       </View>
 
-      {/* search + place */}
-      <View style={[s.searchCard, { backgroundColor: C.card, borderColor: C.line }, shadow()]}>
-        <View style={s.searchRow}>
-          <Icon name="search" size={19} color={C.g2} />
-          <TextInput
-            ref={input}
-            value={q}
-            onChangeText={setQ}
-            placeholder={t('What are you looking for?')}
-            placeholderTextColor={C.g3}
-            returnKeyType="search"
-            onSubmitEditing={submit}
-            autoCorrect={false}
-            keyboardAppearance={getScheme()}
-            selectionColor={C.k}
-            style={[s.searchInput, { color: C.k, fontFamily: ff('r') }, Platform.OS === 'web' && { outlineStyle: 'none' }]}
-          />
-          {q ? (
-            <Pressable onPress={() => { setQ(''); setF((x) => ({ ...x, q: '' })); }} hitSlop={10} accessibilityLabel={t('Clear all')}>
-              <Icon name="close" size={17} color={C.g} />
-            </Pressable>
-          ) : null}
-          <Pressable onPress={submit} style={[s.sbtn, { backgroundColor: C.y }]} accessibilityRole="button" accessibilityLabel={t('Search')}>
-            <Icon name="search" size={19} color={C.yInk} width={2.1} />
+      {/* Search and location */}
+      <View style={[s.searchRow, { backgroundColor: C.card, borderColor: focused ? C.y : C.line }, shadow()]}>
+        <TextInput
+          ref={input}
+          testID="listings-search"
+          accessibilityLabel={t('Search')}
+          value={q}
+          onChangeText={setQ}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          placeholder={t('What are you looking for?')}
+          placeholderTextColor={C.g}
+          returnKeyType="search"
+          onSubmitEditing={submit}
+          autoCorrect={false}
+          keyboardAppearance={getScheme()}
+          selectionColor={C.k}
+          style={[s.searchInput, { color: C.k, fontFamily: ff('r') }, Platform.OS === 'web' && { outlineStyle: 'none' }]}
+        />
+        {q ? (
+          <Pressable onPress={() => { setQ(''); setF((x) => ({ ...x, q: '' })); }}
+            style={s.clear} accessibilityRole="button" accessibilityLabel={t('Clear all')}>
+            <Icon name="close" size={17} color={C.g} />
           </Pressable>
-        </View>
-        <View style={[s.placeRow, { borderTopColor: C.line }]}>
-          <Pressable onPress={() => setSheet('loc')} style={s.placeBtn} accessibilityRole="button">
-            <Icon name="pin" size={17} color={C.k} />
-            <T w="m" size={14} lines={1} style={{ flex: 1 }}>{locName}</T>
-            <Icon name="down" size={16} color={C.g} />
-          </Pressable>
-          <View style={{ width: 1, alignSelf: 'stretch', backgroundColor: C.line }} />
-          <Pressable onPress={nearMe} style={s.nearBtn} accessibilityRole="button" accessibilityLabel={t('Near me')}>
-            <Icon name="locate" size={17} color={C.k} />
-            <T w="m" size={14} lines={1}>{t('Near me')}</T>
-          </Pressable>
-        </View>
+        ) : null}
+        <Pressable testID="listings-submit" onPress={submit} accessibilityRole="button" accessibilityLabel={t('Search')}
+          style={({ pressed }) => [s.sbtn, { backgroundColor: C.y }, pressed && s.pressed]}>
+          <Icon name="search" size={20} color={C.yInk} width={2.1} />
+        </Pressable>
+      </View>
+      <View style={s.placeRow}>
+        <Pressable testID="listings-location" onPress={() => { Keyboard.dismiss(); setSheet('loc'); }} accessibilityRole="button"
+          accessibilityLabel={t('Location') + ', ' + locName}
+          style={({ pressed }) => [s.placeBtn, { backgroundColor: C.card, borderColor: C.line }, pressed && s.pressed]}>
+          <View style={[s.pin, { backgroundColor: C.ySoft }]}>
+            <Icon name="pin" size={16} color={C.scheme === 'dark' ? C.y : C.k} />
+          </View>
+          <T w="s" size={14} lines={1} style={{ flex: 1 }}>{locName}</T>
+          <Icon name="down" size={16} color={C.g} />
+        </Pressable>
+        <Pressable testID="listings-near" onPress={nearMe} accessibilityRole="button" accessibilityLabel={t('Near me')}
+          disabled={locating} accessibilityState={{ busy: locating }}
+          style={({ pressed }) => [s.nearBtn, { backgroundColor: C.dk }, (pressed || locating) && s.pressed]}>
+          <Icon name="locate" size={17} color={C.y} />
+          <T w="s" size={14} color={C.onDk} lines={1} style={{ flexShrink: 1 }}>{t('Near me')}</T>
+        </Pressable>
       </View>
 
       {/* ads available / page */}
@@ -296,7 +337,7 @@ export default function Listings({ navigation, route }) {
               {Array.from({ length: 4 }).map((_, k) => <CardSkel key={k} width={look === 'list' ? inner : cardW} />)}
             </View>
           ) : err ? (
-            <Empty icon="globe" title={err} button={t('Try again')} onPress={() => run(1)} />
+            <Empty icon="globe" title={err} button={t('Try again')} onPress={() => run(1, true)} />
           ) : (
             <Empty title={t('No ads found')} text={t('Try changing your search or clearing some filters.')} button={t('Clear all')} onPress={clearAll} />
           )
@@ -306,11 +347,11 @@ export default function Listings({ navigation, route }) {
             <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 18 }}>
               {Array.from({ length: cols }).map((_, k) => <CardSkel key={k} width={cardW} />)}
             </View>
-          ) : res && !busy && (page < pages || err) ? (
+          ) : shown > 0 && !busy && (page < pages || err) ? (
             <View style={{padding:18,gap:10}}>
               {!!err && <T color={C.red}>{err}</T>}
               <Button title={err ? t('Try again') : lang === 'ne' ? 'थप विज्ञापन हेर्नुहोस्' : 'Load more ads'}
-                onPress={() => run(page < pages ? page + 1 : 1)} />
+                onPress={() => err ? run(failedPage.current, true) : run(page + 1)} />
             </View>
           ) : null
         }
@@ -348,10 +389,10 @@ export default function Listings({ navigation, route }) {
         all={t('All Nepal')}
         roots={locRoots}
         childrenOf={(id) => (cats.locChildren ? cats.locChildren(id) : [])}
-        searchable={(cats.locs || []).filter((l) => +l.parent)}
+        searchable={regions.length ? locs.filter(l => +l.parent) : locs}
         placeholder={t('Search places…')}
         value={f.loc}
-        onPick={(l) => { setF((x) => ({ ...x, loc: l ? l.id : '' })); setSheet(''); }}
+        onPick={(l) => { selectPlace(l ? l.id : ''); setSheet(''); }}
       />
       <Sheet open={sheet === 'sort'} onClose={() => setSheet('')} title={t('Sort')}>
         {SORTS.map(([k, label]) => (
@@ -400,13 +441,15 @@ const s = StyleSheet.create({
   glow: { position: 'absolute', right: -60, bottom: -80, width: 220, height: 220, borderRadius: 110, backgroundColor: 'rgba(255,221,0,.16)' },
   rings: { position: 'absolute', right: -40, top: -60, width: 170, height: 170, borderRadius: 85, borderWidth: 26, borderColor: 'rgba(255,221,0,.07)' },
   ghost: { borderWidth: 1.5, borderColor: 'rgba(255,255,255,.35)', paddingHorizontal: 14 },
-  searchCard: { marginTop: 14, borderRadius: 24, borderWidth: 1, overflow: 'hidden' },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 18, paddingRight: 6, height: 60 },
-  searchInput: { flex: 1, height: '100%', fontSize: 15.5 },
-  sbtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  placeRow: { flexDirection: 'row', borderTopWidth: 1, height: 52 },
-  placeBtn: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18 },
-  nearBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
+  searchRow: { marginTop: 14, flexDirection: 'row', alignItems: 'center', height: 56, borderRadius: 28, borderWidth: 1.5, paddingLeft: 18, paddingRight: 5 },
+  searchInput: { flex: 1, minWidth: 0, height: '100%', fontSize: 15, marginRight: 4 },
+  clear: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
+  sbtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  placeRow: { flexDirection: 'row', gap: 9, marginTop: 9 },
+  placeBtn: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 9, paddingLeft: 7, paddingRight: 14, minHeight: 46, borderRadius: 23, borderWidth: 1 },
+  pin: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  nearBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, maxWidth: '45%', borderRadius: 23 },
+  pressed: { opacity: 0.76 },
   stats: { marginTop: 12, flexDirection: 'row', borderRadius: 20, borderWidth: 1 },
   stat: { flex: 1, paddingVertical: 10, paddingHorizontal: 16 },
   controls: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },

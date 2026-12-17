@@ -72,7 +72,12 @@ export function LoginBody({ mode, setMode, onDone, onBrowse }) {
                   <T w="s" size={14} color={C.blue}>{t('Create account')}</T>
                 </Pressable>
               </View>
-              {onBrowse ? <Button kind="link" title={t('Browse first')} onPress={onBrowse} style={{ marginTop: 6 }} /> : null}
+              {onBrowse ? (
+                <Button testID="browse-first" kind="link" title={t('Browse first')} onPress={onBrowse}
+                  color={C.scheme === 'dark' ? '#ffeb89' : '#594200'}
+                  style={{ alignSelf: 'center', minWidth: 148, height: 44, marginTop: 14,
+                    backgroundColor: C.ySoft, borderWidth: 1, borderColor: 'rgba(255,204,0,0.22)' }} />
+              ) : null}
             </>
           )}
         </View>

@@ -801,6 +801,126 @@ try {
 } catch(e) {note('SETTINGS COUNTERS CHECK '+String(e).slice(0,260));await capture('settings-counts-error');}
 await sandbox.close();
 
+// A dedicated anonymous session enters the real sign-in form. All API requests
+// here are mocked locally, including the mock session and device registration.
+const mobilePreview={viewport:{width:390,height:844},isMobile:true,hasTouch:true};
+const welcome=await browser.newPage({...mobilePreview,colorScheme:'dark'});
+welcome.setDefaultTimeout(4000);
+try {
+  await welcome.route('**/*',mockApi);
+  await welcome.addInitScript(()=>localStorage.setItem('sw_lang','"en"'));
+  await welcome.goto('http://localhost:8000/sajiloway-app/');
+  const press=name=>welcome.getByRole('button',{name,exact:true}).click();
+  await press('Get started');
+  await press('Not now');
+  await welcome.getByRole('button',{name:'Turn on notifications',exact:true}).waitFor();
+  await press('Not now');
+  const browse=welcome.getByTestId('browse-first');
+  await browse.waitFor();
+  await welcome.waitForTimeout(350);
+  await welcome.screenshot({path:out+'/browse-first-dark.png'});
+  await browse.click();
+  await welcome.getByRole('tab',{name:'All listings',exact:true}).waitFor();
+  note('BROWSE FIRST dark onboarding and guest entry passed');
+} catch(e) {
+  note('BROWSE FIRST CHECK '+String(e).slice(0,260));
+  await welcome.screenshot({path:out+'/browse-first-error.png'});
+} finally { await welcome.close(); }
+
+const transition=await browser.newPage({...mobilePreview,colorScheme:'light'});
+transition.setDefaultTimeout(5000);
+transition.on('pageerror',e=>note('SESSION ERROR '+String(e).slice(0,160)));
+try {
+  let signed=false, accountRead=false, credentialedFeed=false;
+  const calls=[];
+  const before=[{id:100,t:'Earlier listing',p:'Rs 100'}];
+  const after=Array.from({length:21},(_,i)=>({
+    id:110+i,t:i===20?'Trail bike':'Listing '+(i+1),p:'Rs '+(200+i),
+    cn:i===20?'Bicycles':'Electronics',l:i===20?'Bhaktapur':'Kathmandu',w:'Today'
+  }));
+  await transition.route('**/*',r=>{
+    const req=r.request(), url=new URL(req.url());
+    const path=url.pathname, params=url.searchParams, headers=req.headers();
+    if(path==='/wp-json/umc/v1/app/signin' && req.method()==='POST') {
+      signed=true;
+      return r.fulfill({json:{token:'local-mock-session',me:fixture}});
+    }
+    if(path==='/wp-json/umc/v1/me' && headers.authorization==='Bearer local-mock-session') accountRead=true;
+    if(path==='/wp-json/umc/v1/locations')
+      return r.fulfill({json:[{id:1,name:'Nepal',parent:0},{id:22,name:'Bhaktapur',parent:1}]});
+    if(path==='/wp-json/umc/v1/listings' && req.method()==='GET' && params.get('per_page')==='20') {
+      if(headers.authorization || headers['x-umc-token']) credentialedFeed=true;
+      const q=params.get('q')||'', loc=params.get('loc')||'';
+      const pageNo=Number(params.get('page')||1);
+      const offset=Number(params.get('offset')||(pageNo-1)*20);
+      calls.push({signed,pageNo,offset,q,loc});
+      const list=(signed?after:before).filter(a=>a.t.toLowerCase().includes(q.toLowerCase()) && (!loc || a.l==='Bhaktapur'));
+      return r.fulfill({json:{items:list.slice(offset,offset+20),total:list.length,pages:Math.ceil(list.length/20)}});
+    }
+    return mockApi(r);
+  });
+  await transition.addInitScript(()=>{
+    localStorage.setItem('sw_onboarded','true');
+    localStorage.setItem('sw_lang','"en"');
+  });
+  await transition.goto('http://localhost:8000/sajiloway-app/');
+  const change=name=>transition.getByRole('tab',{name,exact:true}).click();
+  const rows=transition.getByTestId('listing-row');
+  const byName=name=>rows.getByText(name,{exact:true});
+  const test=id=>transition.getByTestId(id);
+  await change('All listings');
+  await byName('Earlier listing').waitFor();
+  const start=await transition.evaluate(()=>performance.timeOrigin);
+  await change('Settings');
+  await transition.getByRole('button',{name:'Log in',exact:true}).click();
+  const form=test('settings-login');
+  await form.getByPlaceholder('Email or phone',{exact:true}).fill('member@example.invalid');
+  await form.getByPlaceholder('Password',{exact:true}).fill('mock-form-value');
+  await form.getByRole('button',{name:'Sign in',exact:true}).click();
+  await form.waitFor({state:'detached'});
+  await test('account-card').waitFor();
+  await change('All listings');
+  await byName('Listing 20').waitFor();
+  if(!signed || !accountRead || await byName('Earlier listing').count()) throw Error('Guest listings persisted after sign-in');
+  await test('listings-near').waitFor();
+  await transition.waitForTimeout(250);
+  await transition.screenshot({path:out+'/signed-listings.png'});
+  if(await transition.evaluate(()=>performance.timeOrigin)!==start) throw Error('Sign-in reloaded the page');
+  // Reaching the footer can auto-load the next page before the button is pressed.
+  const loadMore=transition.getByRole('button',{name:'Load more ads',exact:true});
+  await byName('Listing 20').evaluate(el=>el.scrollIntoView({block:'center'}));
+  await transition.waitForTimeout(350);
+  if(!calls.some(c=>c.signed && c.pageNo===2)) await loadMore.click();
+  await byName('Trail bike').waitFor();
+  if(!calls.some(c=>c.signed && c.pageNo===2 && c.offset===20) ||
+     await rows.locator(':scope > [role=button]').count()!==21)
+    throw Error('Incorrect signed-in pagination');
+  note('SESSION All listings refreshed after sign-in without reload and loaded page two');
+  await test('listings-search').evaluate(el=>el.scrollIntoView({block:'center'}));
+  await test('listings-search').fill('bike');
+  await test('listings-submit').click();
+  await byName('Listing 1').waitFor({state:'detached'});
+  await byName('Trail bike').waitFor();
+  await test('listings-location').click();
+  await transition.getByPlaceholder('Search places…').waitFor();
+  await Promise.all([
+    transition.waitForResponse(r=>{
+      const url=new URL(r.url());
+      return url.pathname==='/wp-json/umc/v1/listings' && url.searchParams.get('loc')==='22';
+    }),
+    transition.getByText('Bhaktapur',{exact:true}).last().click()
+  ]);
+  await test('listings-location').getByText('Bhaktapur',{exact:true}).waitFor();
+  await byName('Trail bike').waitFor();
+  if(!calls.some(c=>c.signed && c.q==='bike' && c.loc==='22' && c.pageNo===1))
+    throw Error('Search and place did not combine');
+  if(credentialedFeed) throw Error('Account token attached to public listings');
+  note('SESSION public listings, signed-in search and location selection passed');
+} catch(e) {
+  note('SESSION LISTINGS CHECK '+String(e).slice(0,340));
+  await transition.screenshot({path:out+'/signed-listings-error.png'});
+} finally { await transition.close(); }
+
 // A normal desktop pointer must work without touch emulation.
 const desktop=await browser.newPage({viewport:{width:1080,height:810},hasTouch:false,isMobile:false});
 desktop.setDefaultTimeout(3500);
