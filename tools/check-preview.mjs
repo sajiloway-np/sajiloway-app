@@ -49,6 +49,72 @@ try {
 } catch (e) {
   note('CHECK STOPPED: ' + String(e).slice(0, 300));
 }
+// Exercise each public screen without sending any enquiries to the live site.
+try {
+  const check = (ok, why) => { if (!ok) throw new Error(why); };
+  page.setDefaultTimeout(7500);
+  await page.reload();
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  let requests = 0;
+  await page.route('**/*', route => route.request().method() === 'POST' ? route.abort() : route.continue());
+  await page.route(/\/wp-json\/umc\/v1\/(enquiries|advertise-enquiry)(\?|$)/, async route => {
+    requests++;
+    await route.fulfill({ json: { ok: true, msg: 'Test only' } });
+  });
+  await page.route(/\/wp-json\/umc\/v1\/token(\?|$)/, route => route.fulfill({ json: { token: 'test-only' } }));
+  for (const [key, label] of Object.entries({privacy:'Privacy policy', terms:'Terms of service', contact:'Contact us', help:'FAQ', advertise:'Advertise'})) {
+    await page.getByText(label, { exact: true }).first().click();
+    const root = page.locator('.sw-info').last();
+    await root.locator('h1').first().waitFor();
+    await shot('info-' + key, 400);
+    for (const lang of ['en','ne']) {
+      const switcher = page.getByRole('button', { name: lang === 'en' ? 'नेपाली' : 'English', exact: true }).last();
+      await page.locator('.sw-info[lang=' + lang + '] h1').first().waitFor();
+      const overflow = await root.evaluate(el => el.scrollWidth - el.clientWidth);
+      note(key + ' ' + lang + ' overflow=' + overflow + ' heading=' + await root.locator('h1').first().innerText());
+      check(await switcher.isVisible(), 'missing language control');
+      await switcher.click();
+    }
+    await page.locator('.sw-info[lang=en] h1').first().waitFor();
+    if (key === 'privacy' || key === 'terms') {
+      await root.locator('.ip-toc a').first().click();
+      await page.waitForTimeout(650);
+      check(await root.locator('.ip-s').first().evaluate(el => el.getBoundingClientRect().top < 200), 'section jump');
+    } else if (key === 'help') {
+      const field = root.locator('#hp-q');
+      await field.fill('not-a-question-9999');
+      await root.locator('.hp-none').waitFor();
+      await field.fill('');
+      await root.locator('summary').first().click();
+      await root.locator('details[open]').first().waitFor();
+    } else if (key === 'contact') {
+      await root.locator('[data-topic]').first().click();
+      check(await root.locator('select').first().inputValue(), 'empty topic');
+      await root.locator('[name=name]').fill('Testing');
+      await root.locator('[name=email]').fill('test@example.invalid');
+      await root.locator('textarea').fill('Test form response');
+      await root.locator('.ip-send').click();
+      await root.locator('.ip-ok').waitFor();
+    } else {
+      await root.locator('[data-pv]').first().click();
+      await root.locator('.pg svg').first().waitFor();
+      await root.locator('[data-ask-from-pv]').click();
+      await root.locator('[name=name]').fill('Testing');
+      await root.locator('[name=email]').fill('test@example.invalid');
+      await root.locator('.send').click();
+      await root.locator('.ok').waitFor();
+      await root.locator('[data-close]').click();
+    }
+    await page.getByRole('button', { name: 'Back', exact: true }).last().click();
+    await page.locator('.sw-info').waitFor({ state: 'detached' });
+    note(key + ' interactions passed');
+  }
+  check(requests === 2, 'unexpected mock submission count');
+} catch (e) {
+  note('INFO CHECK STOPPED: ' + String(e).slice(0, 450));
+  await shot('info-error', 100);
+}
+
 await browser.close();
 fs.writeFileSync(`${out}/report.txt`, log.join('\n') + '\n');
 console.log(log.join('\n'));

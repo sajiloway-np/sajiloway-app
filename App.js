@@ -30,6 +30,7 @@ import Login from './src/screens/Login';
 import SearchPop from './src/screens/SearchPop';
 import Onboarding from './src/screens/Onboarding';
 import WebPage, { PageHost } from './src/screens/WebPage';
+import Info from './src/screens/Info';
 import About from './src/screens/About';
 
 // Every page that can sit in the menu bar (older names kept so old links still work).
@@ -55,6 +56,7 @@ const PAGES = {
   Categories: { component: Categories },
   WebPage: { component: WebPage }, // a website page inside the app
   About: { component: About },
+  Info: { component: Info },
 };
 Object.keys(SCREENS).forEach((k) => {
   PAGES['S_' + k] = { component: SCREENS[k][0], params: Object.assign({ stacked: 1 }, SCREENS[k][1]) };

@@ -5,7 +5,6 @@ import { useCategories } from '../data';
 import { t } from '../i18n';
 import { goTab } from '../nav';
 import { SITE } from '../config';
-import { openWeb, sitePage } from '../links';
 import TopBar, { TopBtn, useTopGap } from '../ui/TopBar';
 import { useBottomGap } from '../ui';
 
@@ -295,7 +294,7 @@ function places(data) {
 }
 
 export default function About({ navigation }) {
-  const { config, lang, changeLang } = useApp();
+  const { lang, changeLang } = useApp();
   const data = useCategories();
   const top = useTopGap(8);
   const bottom = useBottomGap(10);
@@ -311,14 +310,7 @@ export default function About({ navigation }) {
       { textTransform: 'uppercase', letterSpacing: ne ? 0 : 1.5 }, 'ip-eb'), title(id + 1, 30, dark));
   const lead = (id, dark = false) => line('p', msg(id), 15, dark ? '#b9b8b1' : muted, '400', { marginTop: 12 }, 'ip-lead');
   const listings = params => goTab('listings', { key: Date.now(), cat: '', loc: '', ...params });
-  const page = (key, id) => () => {
-    const url = sitePage(config, key);
-    if (!web) return openWeb(url, msg(id));
-    const target = new URL(url, SITE);
-    target.searchParams.set('sw_app', '1');
-    target.searchParams.set('umc_l', ne ? 'ne' : 'en');
-    window.open(target.href, '_blank', 'noopener,noreferrer');
-  };
+  const page = key => () => navigation.push('Info', { page: key });
   const button = (id, press, black = false) => action(black ? 'ip-btn k' : 'ip-btn', press,
     { ...card, borderRadius: 40, padding: 13, backgroundColor: black ? ink : 'white', marginTop: id === 54 ? 14 : 0 },
     web ? msg(id) : line('span', msg(id), 14, black ? 'white' : ink, '600'),
@@ -355,10 +347,10 @@ export default function About({ navigation }) {
       box('ip-steps', ...[20, 22, 24, 26].map((id, i) =>
         box('ip-step', label(msg(49, '0' + (i + 1)), yellow), bold(id, 'white', 18), p(id + 1, '#cfcec7', 13.5)))))),
     band('ip-yband', wrap('ip-yband-in', box('', title(50), p(51, '#4a4430', 14.5, { marginTop: 12 })),
-      box('ip-ynote', bold(52), p(53, muted, 13.5), button(54, page('advertise', 54))))),
+      box('ip-ynote', bold(52), p(53, muted, 13.5), button(54, page('advertise'))))),
     cities.length ? band('ip-sec', wrap('', box('ip-head', heading(55), lead(57)), box('ip-locs', ...cities.map(cityTile)))) : null,
     band('ip-sec alt', wrap('', box('ip-cta', box('', title(58, 24), p(59)),
-      box('ip-cta-b', button(60, page('help', 60), true), button(61, page('contact', 61)))))),
+      box('ip-cta-b', button(60, page('help'), true), button(61, page('contact')))))),
     band('ip-final', box('ip-final-in', box('', bold(62, ink, 21), p(63, ink, 14)), buttons('ip-cta-b'))),
   ];
   return h(View, { style: { flex: 1, backgroundColor: 'white' } },

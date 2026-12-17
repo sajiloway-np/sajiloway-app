@@ -8,7 +8,7 @@ import { C, getScheme } from '../theme';
 import { getLang, t } from '../i18n';
 import { useApp } from '../state';
 import { SITE, APP_VERSION } from '../config';
-import { openWeb, sitePage } from '../links';
+import { openWeb } from '../links';
 import { Button, Icon, Segmented, StackBack, T, useBottomGap } from '../ui';
 import { NotifSheet } from '../ui/forms';
 import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
@@ -60,16 +60,7 @@ export default function Settings({ navigation, route }) {
     ]);
   };
   const web = (path, title) => () => openWeb(SITE + path, title);
-  const page = (key, title) => () => {
-    const url = sitePage(app.config, key);
-    if (Platform.OS === 'web') {
-      const target = new URL(url, SITE);
-      target.searchParams.set('sw_app', '1');
-      target.searchParams.set('umc_l', lang === 'ne' ? 'ne' : 'en');
-      window.open(target.href, '_blank', 'noopener,noreferrer');
-    }
-    else openWeb(url, title);
-  };
+  const page = key => () => navigation.push('Info', { page: key });
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
@@ -152,15 +143,15 @@ export default function Settings({ navigation, route }) {
         </Group>
 
         <Group title={t('About SajiloWay')}>
-          <Row icon="shield" label={t('Privacy policy')} onPress={page('privacy', t('Privacy policy'))} />
-          <Row icon="doc" label={t('Terms of service')} onPress={page('terms', t('Terms of service'))} />
+          <Row icon="shield" label={t('Privacy policy')} onPress={page('privacy')} />
+          <Row icon="doc" label={t('Terms of service')} onPress={page('terms')} />
           <Row icon="info" label={t('About us')} onPress={() => navigation.navigate('About')} last />
         </Group>
 
         <Group title={t('Help & support')}>
-          <Row icon="mail" label={t('Contact us')} onPress={page('contact', t('Contact us'))} />
-          <Row icon="help" label={t('FAQ')} sub={t('Answers to common questions')} onPress={page('help', t('FAQ'))} />
-          <Row icon="megaphone" label={t('Advertise')} sub={t('Reach buyers across Nepal')} onPress={page('advertise', t('Advertise'))} last />
+          <Row icon="mail" label={t('Contact us')} onPress={page('contact')} />
+          <Row icon="help" label={t('FAQ')} sub={t('Answers to common questions')} onPress={page('help')} />
+          <Row icon="megaphone" label={t('Advertise')} sub={t('Reach buyers across Nepal')} onPress={page('advertise')} last />
         </Group>
 
         {token ? (
