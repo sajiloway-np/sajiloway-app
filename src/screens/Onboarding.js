@@ -113,8 +113,8 @@ export default function Onboarding() {
       <View style={s.actions}>
         <TopBtn text={lang === 'ne' ? 'EN' : 'ने'} label={lang === 'ne' ? 'English' : 'नेपाली'}
           onPress={() => changeLang(lang === 'ne' ? 'en' : 'ne')} />
-        <Pressable testID="welcome-theme" accessibilityRole="switch" accessibilityLabel={t('Dark')}
-          accessibilityState={{ checked: dark }} onPress={() => setThemeMode(dark ? 'light' : 'dark')}
+        <Pressable testID="welcome-theme" role="switch" aria-checked={dark}
+          accessibilityLabel={t('Dark')} onPress={() => setThemeMode(dark ? 'light' : 'dark')}
           style={({ pressed }) => pressed && { opacity: 0.8 }}>
           <TopPill style={s.mode}>
             <View style={[s.choice, !dark && { backgroundColor: C.y }]}>
@@ -180,7 +180,7 @@ const s = StyleSheet.create({
   dots: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   actions: { flex: 1, minWidth: 136, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
-  mode: { minHeight: 46, paddingLeft: 4, paddingRight: 4, width: 82 },
+  mode: { minHeight: 46, paddingLeft: 4, paddingRight: 4, width: 82, gap: 0 },
   choice: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   hero: { width: 156, height: 156, borderRadius: 78, alignItems: 'center', justifyContent: 'center' },
   panel: { borderRadius: 32, padding: 24 },

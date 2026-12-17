@@ -832,8 +832,13 @@ try {
     if(!dots.length || languageBox.x>=modeBox.x || controls.some((a,i)=>
       a.x<0 || a.x+a.width>width || controls.slice(i+1).some(b=>overlaps(a,b))))
       throw Error('Welcome control order or overlap on step '+(step+1));
-    if(await toggle.getAttribute('role')!=='switch' || await toggle.getAttribute('aria-checked')!==String(step%2===0))
-      throw Error('Unexpected welcome mode on step '+(step+1));
+    const role=await toggle.getAttribute('role'), checked=await toggle.getAttribute('aria-checked');
+    if(role!=='switch' || checked!==String(step%2===0))
+      throw Error('Unexpected welcome mode on step '+(step+1)+' role='+role+' checked='+checked);
+    if(await toggle.evaluate(el=>[...el.querySelectorAll('*')].some(child=>{
+      const inner=child.getBoundingClientRect(), outer=el.getBoundingClientRect();
+      return inner.width>0 && (inner.left<outer.left-1 || inner.right>outer.right+1);
+    }))) throw Error('Welcome theme icon clipped on step '+(step+1));
     await lang.click();
     await button(ne).waitFor();
     await toggle.click();
