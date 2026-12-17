@@ -812,6 +812,8 @@ try {
   await welcome.goto('http://localhost:8000/sajiloway-app/');
   const button=name=>welcome.getByRole('button',{name,exact:true});
   const toggle=welcome.getByTestId('welcome-theme');
+  const thumb=welcome.getByTestId('welcome-theme-thumb');
+  const animatedDirections=new Set();
   const progress=welcome.getByTestId('welcome-progress');
   const origin=await welcome.evaluate(()=>performance.timeOrigin);
   const steps=[
@@ -841,7 +843,26 @@ try {
     }))) throw Error('Welcome theme icon clipped on step '+(step+1));
     await lang.click();
     await button(ne).waitFor();
-    await toggle.click();
+    const direction=step%2===0 ? -1 : 1;
+    const start=await thumb.boundingBox();
+    // Sample through the click, allowing two frames at the final position.
+    const [travel]=await Promise.all([
+      thumb.evaluate((el,{start,direction})=>new Promise(resolve=>{
+        const frames=[],deadline=performance.now()+1600;
+        let settled=0;
+        const sample=()=>{
+          const distance=direction*(el.getBoundingClientRect().x-start.x);
+          frames.push(distance);
+          settled=Math.abs(distance-36)<0.5 ? settled+1 : 0;
+          if(settled>=2 || performance.now()>deadline) resolve(frames);
+          else requestAnimationFrame(sample);
+        };
+        sample();
+      }),{start,direction}),
+      toggle.click()
+    ]);
+    if(Math.abs(travel.at(-1)-36)>=0.5) throw Error('Welcome switch did not move 36px on step '+(step+1));
+    if(travel.some(x=>x>0.5 && x<35.5)) animatedDirections.add(direction);
     await welcome.waitForFunction(dark=>
       document.querySelector('[data-testid="welcome-theme"]')?.getAttribute('aria-checked')===String(dark) &&
       JSON.parse(localStorage.getItem('sw_theme'))===(dark?'dark':'light'),step%2===1);
@@ -857,10 +878,14 @@ try {
     if(step<3) await button(step===0 ? en : 'Not now').click();
   }
   if(await welcome.evaluate(()=>performance.timeOrigin)!==origin) throw Error('Welcome reloaded');
+  if(animatedDirections.size!==2) throw Error('Missing intermediate frame in welcome switch animation');
   note('WELCOME language and theme switches on all four steps, 320 and 390 layout passed');
   const browse=welcome.getByTestId('browse-first');
   await browse.waitFor();
   await welcome.waitForTimeout(350);
+  const color=await browse.getByText('Browse first',{exact:true}).evaluate(el=>getComputedStyle(el).color);
+  if(color!=='rgb(255, 255, 255)') throw Error('Expected white Browse first text in dark mode, got '+color);
+  note('WELCOME yellow highlight slid both ways and dark-mode Browse first text is white');
   await welcome.screenshot({path:out+'/browse-first-dark.png'});
   await browse.click();
   await welcome.getByRole('tab',{name:'All listings',exact:true}).waitFor();

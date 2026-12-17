@@ -3,7 +3,7 @@
 // Back: the header button or a swipe right. Words come from the dashboard (App → Settings → Welcome).
 import { usePullRefresh } from '../ui/usePullRefresh';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, KeyboardAvoidingView, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, KeyboardAvoidingView, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from '../theme';
@@ -29,6 +29,38 @@ const STD = {
   },
 };
 const ICONS = ['home', 'pin', 'bell'];
+
+const MODE_SIZE = 36;
+
+// Only the highlight slides. The page palette changes immediately.
+function ModeHighlight({ dark }) {
+  const [x] = useState(() => new Animated.Value(dark ? MODE_SIZE : 0));
+  const reduceMotion = useRef(false);
+  useEffect(() => {
+    if (!ND) return;
+    const update = enabled => { reduceMotion.current = enabled; };
+    AccessibilityInfo.isReduceMotionEnabled().then(update);
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', update);
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    const toValue = dark ? MODE_SIZE : 0;
+    const reduce = ND ? reduceMotion.current : window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) {
+      x.setValue(toValue);
+      return;
+    }
+    const movement = Animated.timing(x, {
+      toValue, duration: 200, easing: Easing.inOut(Easing.cubic),
+      useNativeDriver: ND, isInteraction: false,
+    });
+    movement.start();
+    return () => movement.stop();
+  }, [dark, x]);
+
+  return <Animated.View testID="welcome-theme-thumb" pointerEvents="none"
+    style={[s.choice, s.highlight, { backgroundColor: C.y, transform: [{ translateX: x }] }]} />;
+}
 
 export default function Onboarding() {
   const insets = useSafeAreaInsets();
@@ -117,10 +149,11 @@ export default function Onboarding() {
           accessibilityLabel={t('Dark')} onPress={() => setThemeMode(dark ? 'light' : 'dark')}
           style={({ pressed }) => pressed && { opacity: 0.8 }}>
           <TopPill style={s.mode}>
-            <View style={[s.choice, !dark && { backgroundColor: C.y }]}>
+            <ModeHighlight dark={dark} />
+            <View style={s.choice}>
               <Icon name="sun" size={19} color={dark ? C.g : C.yInk} />
             </View>
-            <View style={[s.choice, dark && { backgroundColor: C.y }]}>
+            <View style={s.choice}>
               <Icon name="moon" size={18} color={dark ? C.yInk : C.g} />
             </View>
           </TopPill>
@@ -181,7 +214,8 @@ const s = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4 },
   actions: { flex: 1, minWidth: 136, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
   mode: { minHeight: 46, paddingLeft: 4, paddingRight: 4, width: 82, gap: 0 },
-  choice: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  highlight: { position: 'absolute', top: 4, left: 4 },
+  choice: { width: MODE_SIZE, height: MODE_SIZE, borderRadius: MODE_SIZE / 2, alignItems: 'center', justifyContent: 'center' },
   hero: { width: 156, height: 156, borderRadius: 78, alignItems: 'center', justifyContent: 'center' },
   panel: { borderRadius: 32, padding: 24 },
 });
