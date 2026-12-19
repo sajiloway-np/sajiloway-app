@@ -1,6 +1,6 @@
 // Pop-up that slides up from the bottom, closed with the round dark ✕ (or by tapping outside / swiping down).
 // Bottom row: [left button]  ✕  [right button]
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Animated, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
@@ -9,6 +9,21 @@ import { T, CloseX } from './index';
 import { t } from '../i18n';
 
 const ND = Platform.OS !== 'web';
+/** @satisfies {Pick<React.CSSProperties, 'overscrollBehavior'>} */
+const webScroll = { overscrollBehavior: 'none' };
+
+// The responder and the scroll event share a position without re-rendering
+// the sheet on every scroll frame, even when the parent changes onClose.
+function createScrollTracker() {
+  let atTop = true;
+  return {
+    reset() { atTop = true; },
+    onScroll(e) { atTop = e.nativeEvent.contentOffset.y <= 1; },
+    capture(e, g) {
+      return g.numberActiveTouches === 1 && atTop && g.dy > 8 && g.dy > Math.abs(g.dx) * 1.3;
+    },
+  };
+}
 
 export default function Sheet({ open, onClose, onBack = onClose, onDismiss = undefined, title, children, left = null, right = null, scroll = true, tall = false }) {
   const insets = useSafeAreaInsets();
@@ -16,30 +31,32 @@ export default function Sheet({ open, onClose, onBack = onClose, onDismiss = und
   const [shown, setShown] = useState(open);
   const [a] = useState(() => new Animated.Value(0));
   const [drag] = useState(() => new Animated.Value(0));
-  const atTop = useRef(true);
+  const [tracker] = useState(createScrollTracker);
+  // Mount on open, but keep the sheet visible until its exit animation finishes.
+  if (open && !shown) setShown(true);
   useEffect(() => {
+    if (!shown) return;
     if (open) {
-      setShown(true);
       drag.setValue(0);
-      atTop.current = true;
-      Animated.timing(a, { toValue: 1, duration: 240, useNativeDriver: ND }).start();
-    } else if (shown) {
-      Animated.timing(a, { toValue: 0, duration: 190, useNativeDriver: ND }).start(({ finished }) => {
-        if (finished) setShown(false);
-      });
+      tracker.reset();
     }
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+    const animation = Animated.timing(a, { toValue: open ? 1 : 0, duration: open ? 240 : 190, useNativeDriver: ND });
+    animation.start(({ finished }) => {
+      if (finished && !open) setShown(false);
+    });
+    return () => animation.stop();
+  }, [open, shown, a, drag, tracker]);
   // Like iPhone sheets: once the list is at the top, dragging down anywhere moves the pop-up and closes it.
   const cardPan = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (e, g) => g.numberActiveTouches === 1 && atTop.current && g.dy > 8 && g.dy > Math.abs(g.dx) * 1.3,
+        onMoveShouldSetPanResponderCapture: tracker.capture,
         onPanResponderTerminationRequest: () => false,
         onPanResponderMove: (e, g) => drag.setValue(Math.max(0, g.dy)),
         onPanResponderRelease: (e, g) => (g.dy > 110 || g.vy > 0.55 ? onClose() : Animated.spring(drag, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start()),
         onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start(),
       }),
-    [onClose, drag]
+    [onClose, drag, tracker]
   );
   const pan = useMemo(
     () =>
@@ -89,8 +106,8 @@ export default function Sheet({ open, onClose, onBack = onClose, onDismiss = und
             ) : null}
           </View>
           <Body
-            style={[tall ? { flex: 1 } : null, scroll && Platform.OS === 'web' ? { overscrollBehavior: 'none' } : null]}
-            {...(scroll ? { scrollEventThrottle: 16, onScroll: (e) => { atTop.current = e.nativeEvent.contentOffset.y <= 1; } } : {})}
+            style={{ ...(tall && { flex: 1 }), ...(scroll && Platform.OS === 'web' && webScroll) }}
+            {...(scroll ? { scrollEventThrottle: 16, onScroll: tracker.onScroll } : {})}
             contentContainerStyle={scroll ? { paddingHorizontal: 20, paddingBottom: 16 } : undefined} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             {children}
           </Body>

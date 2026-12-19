@@ -16,10 +16,10 @@ import BrandSwitch from '../ui/BrandSwitch';
 import { usePullRefresh } from '../ui/usePullRefresh';
 import { AccountPlaceholder } from '../ui/Member';
 import { NotifSheet } from '../ui/forms';
-import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
+import TopBar, { useTopGap } from '../ui/TopBar';
 import { SceneBody } from '../navigator';
 
-function Row({ icon, label, sub, onPress, right, danger, last }) {
+function Row({ icon, label, sub = undefined, onPress, right = undefined, danger = false, last = false }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [s.row, danger && { justifyContent: 'center' }, !last && { borderBottomWidth: 1, borderBottomColor: C.line }, pressed && { opacity: 0.6 }]} accessibilityRole="button">
       <View style={[s.ic, { backgroundColor: danger ? (getScheme() === 'dark' ? '#3a1d1e' : '#fdecea') : C.soft }]}>
@@ -34,7 +34,7 @@ function Row({ icon, label, sub, onPress, right, danger, last }) {
   );
 }
 
-function Group({ title, children }) {
+function Group({ title = undefined, children }) {
   return (
     <View style={{ marginTop: 22 }}>
       {title ? <T w="s" size={13} color={C.g} style={{ marginLeft: 6, marginBottom: 8 }}>{title}</T> : null}
@@ -74,15 +74,17 @@ export default function Settings({ navigation, route, active }) {
   const { token, me, lang, changeLang, signOut, themeMode, setThemeMode } = app;
   const top = useTopGap(8);
   const bottom = useBottomGap(10);
-  const [notifOpen, setNotifOpen] = useState(false);
+  const p = route.params || {};
+  const [notifOpen, setNotifOpen] = useState(p.open === 'notif');
+  const [lastKey, setLastKey] = useState(p.key);
+  // Honor each notification shortcut once without reopening on an unrelated render.
+  if (lastKey !== p.key) {
+    setLastKey(p.key);
+    if (p.open === 'notif') setNotifOpen(true);
+  }
   const m = me && me.me;
   useAccountBadges(active);
   const pull = usePullRefresh(() => token ? Promise.all([app.refreshAccount(), app.loadConfig(true)]) : app.loadConfig(true), top, active);
-  const p = route.params || {};
-
-  useEffect(() => {
-    if (p.open === 'notif') setNotifOpen(true);
-  }, [p.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const out = () => {
     if (Platform.OS === 'web') return signOut();
@@ -211,11 +213,9 @@ export default function Settings({ navigation, route, active }) {
       {pull.indicator}
       </SceneBody>
 
-      <TopBar>
-        <TopPill style={{ paddingLeft: 16 }}>
-          <T w="b" size={18} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.5 }}>{t('Settings')}</T>
-        </TopPill>
-      </TopBar>
+      <TopBar heading={
+        <T w="b" size={18} lines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ flexShrink: 1, letterSpacing: getLang() === 'ne' ? 0 : -0.5 }}>{t('Settings')}</T>
+      } />
       <NotifSheet open={notifOpen} onClose={() => setNotifOpen(false)} />
     </View>
   );

@@ -71,7 +71,8 @@
           "color": "#141414"
         }
       ],
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-video"
     ],
     "experiments": {
       "baseUrl": "/sajiloway-app"

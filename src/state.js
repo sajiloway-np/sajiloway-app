@@ -62,6 +62,7 @@ export function AppProvider({ children }) {
   const [place, setPlace] = useState(null); // { id, slug, level } from "near me"
   const [notif, setNotif] = useState(() => TYPES.reduce((o, k) => ((o[k] = true), o), {}));
   const ids = useRef({ device: '', guest: '' });
+  const deviceId = useCallback(() => ids.current.device, []);
   const cfgAt = useRef({});
   const cfgRequest = useRef({});
   const session = useRef('');
@@ -72,7 +73,7 @@ export function AppProvider({ children }) {
   const [savedError, savedFail] = useState('');
   const [adsVersion, invalidateAds] = useState(0);
   const savedRef = useRef([]);
-  const queue = useRef(Promise.resolve());
+  const queue = useRef(Promise.resolve(false));
   const sequence = useRef(0);
   const reading = useRef(null);
   const commitSaved = useCallback(ids => {
@@ -106,7 +107,7 @@ export function AppProvider({ children }) {
     ++sequence.current; reading.current = null; cards(null); savedFail(''); commitSaved([]);
     await store.setSecret('token', '');
     await store.set('me', null);
-  }, []);
+  }, [commitSaved]);
 
   /* ---------------- start (everything remembered is read at the same time – fast) */
   useEffect(() => {
@@ -119,8 +120,7 @@ export function AppProvider({ children }) {
       ]);
       let l = l0;
       if (!l) {
-        const loc = (Localization.getLocales && Localization.getLocales()[0]) || {};
-        l = loc.languageCode === 'ne' ? 'ne' : 'en';
+        l = Localization.getLocales?.()[0]?.languageCode === 'ne' ? 'ne' : 'en';
       }
       setLang(l);
       setLangState(l);
@@ -156,15 +156,12 @@ export function AppProvider({ children }) {
     if (!force && Date.now() - (cfgAt.current[lang] || 0) < 5 * 60 * 1000) return;
     const request = get('/app/config', null, { fresh: !!force });
     cfgRequest.current[lang] = request;
-    try {
-      const c = await request;
+    return request.then(c => {
       if (!c || cfgRequest.current[lang] !== request) return;
       cfgAt.current[lang] = Date.now();
       setConfigs(prev => ({ ...prev, [lang]: c }));
       store.set('config_' + lang, c);
-    } catch (e) {
-      // Not needed: carry on quietly.
-    }
+    }).catch(() => { /* Keep the cached settings offline. */ });
   }, [lang]);
 
   useEffect(() => {
@@ -178,11 +175,9 @@ export function AppProvider({ children }) {
 
   /* ---------------- member */
   // One active profile read per session. A save supersedes an older background read.
-  const refreshMe = useCallback((force = false, updated) => {
+  const readProfile = useCallback((force = false) => {
     if (!token || session.current !== token) return Promise.resolve(null);
-    if (updated) setMe(old => ({ ...old, me: updated }));
     if (!force && pending.current) return pending.current;
-    setMeError('');
     ++badgeVersion.current;
     pendingCounts.current = {};
     const task = get('/me',null,{fresh:!!force}).then(m => {
@@ -202,6 +197,16 @@ export function AppProvider({ children }) {
     pending.current = task;
     return task;
   }, [token]);
+
+  // Only explicit refreshes or profile edits need to clear an existing error.
+  // The initial session read starts with the clean state set at sign-in.
+  const refreshMe = useCallback((force = false, updated) => {
+    if (token && session.current === token) {
+      if (updated) setMe(old => ({ ...old, me: updated }));
+      if (force || !pending.current) setMeError('');
+    }
+    return readProfile(force);
+  }, [token, readProfile]);
 
   const updateCounts = useCallback(patch => {
     if (!token || session.current !== token) return;
@@ -230,7 +235,7 @@ export function AppProvider({ children }) {
 
   useEffect(() => {
     if (!ready || !token) return;
-    refreshMe();
+    readProfile();
     const resume = () => refreshMe();
     const sub = AppState.addEventListener('change', s => { if (s === 'active') resume(); });
     if (Platform.OS === 'web') window.addEventListener('focus', resume);
@@ -238,7 +243,7 @@ export function AppProvider({ children }) {
       sub.remove();
       if (Platform.OS === 'web') window.removeEventListener('focus', resume);
     };
-  }, [ready, token, refreshMe]);
+  }, [ready, token, readProfile, refreshMe]);
 
   const signedIn = useCallback(async (tok, m) => {
     mergeGuest.current = true;
@@ -255,29 +260,29 @@ export function AppProvider({ children }) {
   const signOut = useCallback(async () => {
     try {
       await post('/app/signout', {});
-    } catch (e) {
+    } catch {
       // Not needed: carry on quietly.
     }
     await signOutLocal();
   }, [signOutLocal]);
 
-  const optionsVersion = useRef(0);
+  const optionsRequest = useRef(null);
   const refreshOptions = useCallback(async () => {
     if (!token || session.current !== token) return;
-    const version = ++optionsVersion.current;
-    try {
-      const data = await get('/me/app-options', null, { timeout: 6500, fresh: true });
-      if (version === optionsVersion.current && session.current === token)
+    const request = get('/me/app-options', null, { timeout: 6500, fresh: true });
+    optionsRequest.current = request;
+    return request.then(data => {
+      if (request === optionsRequest.current && session.current === token)
         setOptions({ token, lang, data: data?.i18n ? data : false });
-    } catch {
+    }).catch(() => {
       // Do not remove existing topics or form options on a transient failure.
-      if (version === optionsVersion.current && session.current === token)
+      if (request === optionsRequest.current && session.current === token)
         setOptions(old => old?.token === token && old.lang === lang ? old : { token, lang, data: false });
-    }
+    });
   }, [token, lang]);
   useEffect(() => {
     refreshOptions();
-    return () => { ++optionsVersion.current; };
+    return () => { optionsRequest.current = null; };
   }, [refreshOptions]);
 
   // Apply taps immediately, serialize website mutations and ignore superseded responses.
@@ -383,7 +388,7 @@ export function AppProvider({ children }) {
           notif,
           saved: token ? undefined : saved,
         });
-      } catch (e) {
+      } catch {
         // Not needed: carry on quietly.
       }
     }, 1200);
@@ -450,7 +455,7 @@ export function AppProvider({ children }) {
     ready, lang, changeLang, scheme, themeMode, setThemeMode, token, me, refreshMe, signedIn, signOut, config, loadConfig, tabs,
     onboarded, finishOnboarding, skipOnboarding, loginAfterSkip, setLoginAfterSkip,
     saved, memberOptions, savedCards, savedError, syncSaved, adsVersion, adsChanged, isSaved, toggleSaved, place, savePlace, notif, setNotifPrefs, register,
-    deviceId: () => ids.current.device,
+    deviceId,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

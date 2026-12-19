@@ -65,6 +65,7 @@ const DARK = {
 };
 
 export const C = { ...LIGHT };
+/** @type {'light' | 'dark'} */
 let SCHEME = 'light';
 export function applyScheme(s) {
   SCHEME = s === 'dark' ? 'dark' : 'light';

@@ -16,7 +16,6 @@ import TopBar, { TopBtn, useTopGap } from '../ui/TopBar';
 import Content from './InfoContent';
 import KeyboardFrame from '../ui/KeyboardFrame';
 
-const h = React.createElement;
 const pages = ['terms', 'privacy', 'contact', 'help', 'advertise'];
 const cache = new Map();
 const origin = 'https://sajiloway-np.github.io/sajiloway-app/';
@@ -63,8 +62,9 @@ export default function Info({ navigation, route, active }) {
   const bottom = useBottomGap(10);
   const scroll = useRef(null);
   const [result, setResult] = useState(/** @type {{key?: string, roots?: Array<unknown>, offline?: boolean}} */ ({}));
-  const read = useRef(0);
-  const drafts = useRef({});
+  const read = useRef(null);
+  // Keep the form across language changes and content refreshes.
+  const [values, setValues] = useState({});
   const token = useRef(null);
   function prepare() {
     if (!token.current) {
@@ -74,23 +74,22 @@ export default function Info({ navigation, route, active }) {
   }
 
   // A pull fetches the active language again without unmounting forms.
-  const reload = useCallback(async (force = false) => {
+  const reload = useCallback((force = false) => {
     if (!pages.includes(page)) return;
-    const sequence = ++read.current;
-    try {
-      const roots = await load(key, force);
+    const sequence = read.current = {};
+    return load(key, force).then(roots => {
       if (read.current === sequence) setResult({ key, roots, offline: false });
-    } catch {
+    }).catch(async () => {
       const saved = await storage.get('info_' + key);
       if (read.current === sequence) setResult(old => ({
         key, roots: old.key === key && old.roots ? old.roots : saved, offline: true,
       }));
-    }
+    });
   }, [key, page]);
   useEffect(() => {
     if (page === 'contact' || page === 'advertise') prepare();
     reload();
-    return () => { ++read.current; };
+    return () => { read.current = null; };
   }, [reload, page]);
   const pull = usePullRefresh(() => reload(true), top);
 
@@ -115,30 +114,34 @@ export default function Info({ navigation, route, active }) {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       });
       if (!data.ok) throw new Error('Not sent');
-      drafts.current = {};
       return data.msg || (ne ? 'सन्देश पठाइयो।' : 'Message sent.');
     } catch (error) {
       if (error.detail) { token.current = null; prepare(); }
       throw error;
     }
   }
-  const refresh = h(Pressable, { onPress: () => pull.refresh(), accessibilityRole: 'button', style: { padding: 16, backgroundColor: '#fff3c4' } },
-    h(Text, { style: { textAlign: 'center', color: '#141414' } }, result.roots
+  const refresh = <Pressable onPress={() => pull.refresh()} accessibilityRole="button" style={{ padding: 16, backgroundColor: '#fff3c4' }}>
+    <Text style={{ textAlign: 'center', color: '#141414' }}>{result.roots
       ? (ne ? 'सुरक्षित गरिएको प्रति • फेरि प्रयास गर्नुहोस्' : 'Showing a saved copy · Tap to refresh')
-      : (ne ? 'पृष्ठ लोड भएन। फेरि प्रयास गर्नुहोस्।' : 'Page unavailable. Tap to retry.')));
-  return h(KeyboardFrame, { style: { flex: 1, backgroundColor: '#fff' } },
-    active && Platform.OS !== 'web' ? h(StatusBar, { style: 'dark' }) : null,
-    h(ScrollView, { ...pull.props, ref: scroll, keyboardShouldPersistTaps: 'handled',
-      keyboardDismissMode: Platform.OS === 'ios' ? 'interactive' : 'on-drag',
-      contentContainerStyle: { paddingTop: top, paddingBottom: bottom } },
-      result.key !== key ? h(Loading) : [
-        result.offline && h(View, { key: 'offline' }, refresh),
-        result.roots && h(Content, { key, roots: result.roots, ne, page, follow, submit, scroll, top, drafts }),
-      ]),
-    pull.indicator,
-    h(TopBar, null,
-      h(TopBtn, { name: 'back', label: t('Back'), onPress: () => navigation.goBack() }),
-      h(View, { pointerEvents: 'none', style: { flex: 1 } }),
-      h(TopBtn, { text: ne ? 'EN' : 'ने', label: ne ? 'English' : 'नेपाली',
-        onPress: () => changeLang(ne ? 'en' : 'ne') })));
+      : (ne ? 'पृष्ठ लोड भएन। फेरि प्रयास गर्नुहोस्।' : 'Page unavailable. Tap to retry.')}</Text>
+  </Pressable>;
+  return <KeyboardFrame style={{ flex: 1, backgroundColor: '#fff' }}>
+    {active && Platform.OS !== 'web' ? <StatusBar style="dark" /> : null}
+    <ScrollView {...pull.props} ref={scroll} keyboardShouldPersistTaps="handled"
+      keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+      contentContainerStyle={{ paddingTop: top, paddingBottom: bottom }}>
+      {result.key !== key ? <Loading /> : <>
+        {result.offline && <View>{refresh}</View>}
+        {result.roots && <Content key={key} roots={result.roots} ne={ne} page={page} follow={follow}
+          submit={submit} scroll={scroll} top={top} values={values} setValues={setValues} />}
+      </>}
+    </ScrollView>
+    {pull.indicator}
+    <TopBar>
+      <TopBtn name="back" label={t('Back')} onPress={() => navigation.goBack()} />
+      <View pointerEvents="none" style={{ flex: 1 }} />
+      <TopBtn text={ne ? 'EN' : 'ने'} label={ne ? 'English' : 'नेपाली'}
+        onPress={() => changeLang(ne ? 'en' : 'ne')} />
+    </TopBar>
+  </KeyboardFrame>;
 }

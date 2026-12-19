@@ -17,6 +17,16 @@ const name = 'SajiloWay-Preview';
 // Snackager handles and peer metadata without changing that saved project.
 const composeName = '@expo/ui/jetpack-compose';
 const controls = {
+  '@react-native-segmented-control/segmented-control': {
+    version: '2.5.7', wantedVersion: '2.5.7',
+    handle: 'snackager-1/@react-native-segmented-control~segmented-control@2.5.7',
+    peerDependencies: { react: '^16.0.0', 'react-native': '^0.62.0' },
+  },
+  'expo-video': {
+    version: '~58.0.14', wantedVersion: '~58.0.14',
+    handle: 'snackager-1/expo-video@58.0.14',
+    peerDependencies: { expo: '*', react: '*', 'react-native': '*' },
+  },
   '@react-native-community/datetimepicker': {
     version: '9.2.1', wantedVersion: '9.2.1',
     handle: 'snackager-1/@react-native-community~datetimepicker@9.2.1',

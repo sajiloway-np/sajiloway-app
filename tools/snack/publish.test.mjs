@@ -71,11 +71,15 @@ test('never accept an external URL as a snapshot identifier', async () => {
 test('only verified SDK 58 controls can extend the saved dependency list', async () => {
   const dep = '@react-native-community/datetimepicker';
   const compose = '@expo/ui/jetpack-compose';
-  const source = { ...prepared, dependencies: [...prepared.dependencies, dep, compose] };
-  const app = { dependencies: { ...pkg.dependencies, [dep]: '9.2.1', '@expo/ui': '58.1.2' } };
+  const segments = '@react-native-segmented-control/segmented-control';
+  const video = 'expo-video';
+  const source = { ...prepared, dependencies: [...prepared.dependencies, dep, compose, segments, video] };
+  const app = { dependencies: { ...pkg.dependencies, [dep]: '9.2.1', '@expo/ui': '58.1.2', [segments]: '2.5.7', [video]: '~58.0.14' } };
   const body = buildPayload(snack, source, app, env.GITHUB_SHA, env.GITHUB_RUN_NUMBER);
   assert.equal(body.dependencies[dep].handle, 'snackager-1/@react-native-community~datetimepicker@9.2.1');
   assert.equal(body.dependencies[compose].handle, 'snackager-1/@expo~ui~jetpack-compose@58.1.2');
+  assert.equal(body.dependencies[segments].handle, 'snackager-1/@react-native-segmented-control~segmented-control@2.5.7');
+  assert.equal(body.dependencies[video].handle, 'snackager-1/expo-video@58.0.14');
   assert.equal(snack.dependencies[dep], undefined);
   assert.equal(snack.dependencies[compose], undefined);
   const f = fixture();

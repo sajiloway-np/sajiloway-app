@@ -51,6 +51,11 @@ export function Announcement() {
 }
 
 /* ------------------------------------------------------------------ banner slides (website: 16:9 in a white card) */
+/** @satisfies {Pick<React.CSSProperties, 'scrollSnapType' | 'overscrollBehaviorX'>} */
+const webSlides = { scrollSnapType: 'x mandatory', overscrollBehaviorX: 'contain' };
+/** @satisfies {Pick<React.CSSProperties, 'scrollSnapAlign' | 'scrollSnapStop'>} */
+const webSlide = { scrollSnapAlign: 'start', scrollSnapStop: 'always' };
+
 export function Slides({ placement, width }) {
   const nav = useNavigation();
   const items = (placement && placement.items) || [];
@@ -103,10 +108,10 @@ export function Slides({ placement, width }) {
         onMomentumScrollEnd={sync}
         scrollEventThrottle={16}
         onScroll={sync}
-        style={[{ borderRadius: 20 }, Platform.OS === 'web' && { scrollSnapType: 'x mandatory', overscrollBehaviorX: 'contain' }]}
+        style={{ borderRadius: 20, ...(Platform.OS === 'web' && webSlides) }}
       >
         {items.map((it, k) => (
-          <BannerCard key={k} item={it} style={[{ width: inner, flexShrink: 0 }, Platform.OS === 'web' && { scrollSnapAlign: 'start', scrollSnapStop: 'always' }]} onPress={() => follow(nav, it.link, it.app)} />
+          <BannerCard key={k} item={it} style={{ width: inner, flexShrink: 0, ...(Platform.OS === 'web' && webSlide) }} onPress={() => follow(nav, it.link, it.app)} />
         ))}
       </ScrollView>
       {items.length > 1 ? (
@@ -121,6 +126,7 @@ export function Slides({ placement, width }) {
 }
 
 /* ------------------------------------------------------------------ popular places (cities, no ads) */
+/** @type {[string, string][]} */
 const PLACE_TONES = [
   ['#ffdd00', '#ff9f1c'],
   ['#2b2b28', '#0a0a0a'],
@@ -130,7 +136,7 @@ const PLACE_TONES = [
   ['#4a4945', '#22221f'],
 ];
 /** A tall photo card with a glass panel at the bottom (white text) and a round arrow. Popular places and featured ads. */
-function PhotoTile({ img, title, sub, index, width, onPress, star }) {
+function PhotoTile({ img = undefined, title, sub, index, width, onPress, star = false }) {
   const tone = PLACE_TONES[index % PLACE_TONES.length];
   const dark = index % 2 === 1;
   return (

@@ -3,18 +3,14 @@ import { useRef, useState } from 'react';
 
 export const words = node => typeof node === 'string' ? node : node[2].map(words).join(' ');
 const normalize = value => value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
-export function usePage({ ne, page, drafts, submit }) {
-  const [values, set] = useState(drafts.current);
+export function usePage({ ne, page, values, setValues, submit }) {
   const [modal, setModal] = useState('');
   const [preview, previewing] = useState(null);
   const [busy, sending] = useState(false);
   const [error, fail] = useState('');
   const [success, sent] = useState('');
   const sendingRef = useRef(false);
-  const update = (k, v) => {
-    drafts.current = { ...drafts.current, [k]: v };
-    set(drafts.current);
-  };
+  const update = (k, v) => setValues(previous => ({ ...previous, [k]: v }));
   const query = normalize(values.search || '').trim().split(/\s+/).filter(Boolean);
   const match = item => query.every(q => normalize(words(item)).includes(q));
   function ask(place) {
@@ -48,7 +44,7 @@ export function usePage({ ne, page, drafts, submit }) {
     sending(true);
     try {
       sent(await submit(clean, topic));
-      set({});
+      setValues({});
     } catch (e) {
       fail(e.detail || (ne ? 'सन्देश पठाउन सकिएन। फेरि प्रयास गर्नुहोस्।' : 'Message could not be sent. Please try again.'));
     } finally {

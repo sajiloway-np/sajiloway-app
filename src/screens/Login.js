@@ -32,7 +32,7 @@ export function GoogleButton({ style }) {
   );
 }
 
-export function LoginBody({ mode, setMode, onDone, onGoHome, active = true }) {
+export function LoginBody({ mode, setMode, onDone, onGoHome = undefined, active = true }) {
   const [a] = useState(() => new Animated.Value(1));
   const first = useRef(true);
   useEffect(() => {

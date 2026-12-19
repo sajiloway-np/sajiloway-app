@@ -3,6 +3,7 @@
 // Back: the header button or a swipe right. Words come from the dashboard (App → Settings → Welcome).
 import { usePullRefresh } from '../ui/usePullRefresh';
 import KeyboardFrame from '../ui/KeyboardFrame';
+import useSegmentSwipe from '../ui/useSegmentSwipe';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, BackHandler, Easing, PanResponder, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Pressable from '../ui/Pressable';
@@ -71,6 +72,7 @@ export default function Onboarding() {
   const app = useApp();
   const { config, lang, changeLang, scheme, setThemeMode, savePlace, finishOnboarding } = app;
   const dark = scheme === 'dark';
+  const themeSwipe = useSegmentSwipe(dark ? 1 : 0, 2, next => setThemeMode(next ? 'dark' : 'light'));
   const w = Object.assign({}, STD[lang], (config && config.welcome) || {});
   const [i, setI] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -138,9 +140,9 @@ export default function Onboarding() {
   };
 
   const pages = [
-    { t: w.w1t, p: w.w1p, main: [t('Get started'), () => go(1)] },
-    { t: w.w2t, p: w.w2p, main: [t('Allow location'), allowLocation], alt: [t('Not now'), () => skip(2, 'asked_loc')] },
-    { t: w.w3t, p: w.w3p, main: [t('Turn on notifications'), allowNotifications], alt: [t('Not now'), () => skip(3, 'asked_push')] },
+    { t: w.w1t, p: w.w1p, title: t('Get started') },
+    { t: w.w2t, p: w.w2p, title: t('Allow location') },
+    { t: w.w3t, p: w.w3p, title: t('Turn on notifications') },
   ];
   const move = { opacity: slide.interpolate({ inputRange: [-1, 0, 1], outputRange: [0, 1, 0] }), transform: [{ translateX: slide.interpolate({ inputRange: [-1, 0, 1], outputRange: [-width * 0.35, 0, width * 0.35] }) }] };
   // Keep the controls outside the sliding content and share them with the login step.
@@ -162,19 +164,21 @@ export default function Onboarding() {
       <View style={s.actions}>
         <TopBtn text={lang === 'ne' ? 'EN' : 'ने'} label={lang === 'ne' ? 'English' : 'नेपाली'}
           onPress={() => changeLang(lang === 'ne' ? 'en' : 'ne')} />
-        <Pressable testID="welcome-theme" role="switch" aria-checked={dark}
-          accessibilityLabel={t('Dark')} onPress={() => setThemeMode(dark ? 'light' : 'dark')}
-          style={({ pressed }) => [{ borderRadius: 23 }, pressed && { opacity: 0.8 }]}>
-          <TopPill style={s.mode}>
-            <ModeHighlight dark={dark} />
-            <View style={s.choice}>
-              <Icon name="sun" size={19} color={dark ? C.g : C.yInk} />
-            </View>
-            <View style={s.choice}>
-              <Icon name="moon" size={18} color={dark ? C.yInk : C.g} />
-            </View>
-          </TopPill>
-        </Pressable>
+        <View {...themeSwipe}>
+          <Pressable testID="welcome-theme" role="switch" aria-checked={dark}
+            accessibilityLabel={t('Dark')} onPress={() => setThemeMode(dark ? 'light' : 'dark')}
+            style={({ pressed }) => [{ borderRadius: 23 }, pressed && { opacity: 0.8 }]}>
+            <TopPill style={s.mode}>
+              <ModeHighlight dark={dark} />
+              <View style={s.choice}>
+                <Icon name="sun" size={19} color={dark ? C.g : C.yInk} />
+              </View>
+              <View style={s.choice}>
+                <Icon name="moon" size={18} color={dark ? C.yInk : C.g} />
+              </View>
+            </TopPill>
+          </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -187,7 +191,7 @@ export default function Onboarding() {
         <KeyboardFrame style={{ flex: 1 }}>
           <Animated.View style={[{ flex: 1 }, move]}>
             <ScrollView {...pull.props} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 22, paddingTop: 6, paddingBottom: insets.bottom + 30, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
-              <LoginBody width={Math.min(width, 560) - 44} mode={form} setMode={setForm} onDone={finishOnboarding} onGoHome={finishOnboarding} />
+              <LoginBody mode={form} setMode={setForm} onDone={finishOnboarding} onGoHome={finishOnboarding} />
             </ScrollView>
             {pull.indicator}
           </Animated.View>
@@ -197,6 +201,7 @@ export default function Onboarding() {
   }
 
   const pg = pages[i];
+  const proceed = i === 0 ? () => go(1) : i === 1 ? allowLocation : allowNotifications;
   return (
     <View style={{ flex: 1, backgroundColor: dark ? C.bg : C.y }} {...pan}>
       {header}
@@ -212,8 +217,8 @@ export default function Onboarding() {
             <T w="b" size={26} style={{ letterSpacing: lang === 'ne' ? 0 : -0.5 }}>{pg.t}</T>
             <T size={15.5} color={C.g} style={{ marginTop: 8 }}>{pg.p}</T>
             <View style={{ marginTop: 22, gap: 8 }}>
-              <Button title={pg.main[0]} kind={dark ? 'y' : 'dk'} busy={busy} onPress={pg.main[1]} />
-              {pg.alt ? <Button title={pg.alt[0]} kind="link" onPress={pg.alt[1]} /> : null}
+              <Button title={pg.title} kind={dark ? 'y' : 'dk'} busy={busy} onPress={proceed} />
+              {i > 0 ? <Button title={t('Not now')} kind="link" onPress={() => skip(i + 1, i === 1 ? 'asked_loc' : 'asked_push')} /> : null}
             </View>
           </View>
         </ScrollView>

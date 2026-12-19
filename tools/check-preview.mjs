@@ -2,6 +2,7 @@
 // (screenshots, how long things took, any errors) into dist/check/ – so every update is checked before use.
 import { chromium } from 'playwright';
 import fs from 'fs';
+import { Buffer } from 'node:buffer';
 
 const out = 'dist/check';
 fs.mkdirSync(out, { recursive: true });
@@ -24,7 +25,7 @@ page.on('response', (r) => {
 await page.addInitScript(() => {
   try {
     if (location.hostname === 'localhost') localStorage.setItem('sw_site', 'https://sajiloway.com'); // the live website (app page only)
-  } catch (e) {}
+  } catch {}
 });
 
 const shot = async (name, wait) => {

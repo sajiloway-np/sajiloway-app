@@ -9,13 +9,14 @@ import { C, R, shadow, themed, getScheme } from '../theme';
 import { ff, useFontsReady } from '../fonts';
 import { getLang, t } from '../i18n';
 import Icon from './Icon';
+import NativeSegments from './NativeSegments';
+import useSegmentSwipe from './useSegmentSwipe';
+import { LOGO } from '../logoData';
 
-export { Icon };
+export { Icon, LOGO };
 
 const DEVANAGARI = /[ऀ-ॿ]/;
 const ND = Platform.OS !== 'web';
-import { LOGO } from '../logoData';
-export { LOGO };
 
 /** Text in Inter; Nepali text uses the phone's Devanagari font, with room for the marks above and below. */
 const WEIGHT = { r: '400', m: '500', s: '600', b: '700' };
@@ -36,7 +37,7 @@ export function T({ w = 'r', size = 15, color = undefined, style = undefined, ch
 }
 
 /** Frosted glass (header, menu, buttons over photos). Android: a soft see-through colour. */
-export function Glass({ style, children, intensity = 60, solid = false, pointerEvents = undefined, tint = undefined }) {
+export function Glass({ style, children = undefined, intensity = 60, solid = false, pointerEvents = undefined, tint = undefined }) {
   if (Platform.OS === 'android' || solid) {
     return (
       <View pointerEvents={pointerEvents} style={[{ backgroundColor: C.glassSolid }, style]}>
@@ -56,7 +57,7 @@ export function Glass({ style, children, intensity = 60, solid = false, pointerE
  * Use inside a Pressable's children function: {({ pressed }) => <GoArrow pressed={pressed} />}
  */
 export function GoArrow({ pressed, name = 'arrow', size = 16, color, width = 2 }) {
-  const a = useRef(new Animated.Value(0)).current;
+  const [a] = useState(() => new Animated.Value(0));
   useEffect(() => {
     Animated.spring(a, { toValue: pressed ? 1 : 0, useNativeDriver: Platform.OS !== 'web', speed: 28, bounciness: pressed ? 4 : 10 }).start();
   }, [pressed, a]);
@@ -68,7 +69,22 @@ export function GoArrow({ pressed, name = 'arrow', size = 16, color, width = 2 }
   );
 }
 
-export const Button = memo(function Button({ title, testID, onPress, kind = 'y', icon, iconRight, small, busy, disabled, style, full = true, color }) {
+/**
+ * @typedef {Object} ButtonProps
+ * @property {string} title
+ * @property {import('react-native').PressableProps['onPress']} onPress
+ * @property {'y'|'dk'|'k'|'o'|'g'|'link'|'w'} [kind]
+ * @property {string} [testID]
+ * @property {string} [icon]
+ * @property {string} [iconRight]
+ * @property {boolean} [small]
+ * @property {boolean} [busy]
+ * @property {boolean} [disabled]
+ * @property {boolean} [full]
+ * @property {string} [color]
+ * @property {import('react-native').ViewProps['style']} [style]
+ */
+export const Button = memo(/** @param {ButtonProps} props */ function Button({ title, testID, onPress, kind = 'y', icon, iconRight, small, busy, disabled, style, full = true, color }) {
   const bg = { y: C.y, dk: C.dk, k: C.dk, o: C.card, g: C.soft, link: 'transparent', w: '#ffffff' }[kind];
   const fg = color || { y: C.yInk, dk: C.onDk, k: C.onDk, o: C.k, g: C.k, link: C.k, w: '#141414' }[kind];
   return (
@@ -101,7 +117,7 @@ export const Button = memo(function Button({ title, testID, onPress, kind = 'y',
 });
 
 /** Round icon button (back, share, heart …). bg: 'card' | 'soft' | 'glass' | 'dk' | 'y' | colour */
-export function IconButton({ name, onPress, size = 42, color, bg = 'card', label, fill, border, style, width = 1.8 }) {
+export function IconButton({ name, onPress, size = 42, color = undefined, bg = 'card', label = undefined, fill = false, border = false, style = undefined, width = 1.8 }) {
   const glass = bg === 'glass';
   const bgc = { card: C.card, soft: C.soft, dk: C.dk, y: C.y, glass: 'transparent' }[bg] || bg;
   const fg = color || (bg === 'dk' ? C.onDk : bg === 'y' ? C.yInk : C.k);
@@ -127,12 +143,19 @@ export function CloseX({ onPress, size = 56, style = undefined }) {
 }
 
 /** Small pill choice (filters, sort, places). */
-export function Chip({ label, on, onPress, icon, onClear, style, kind }) {
+export function Chip({ label, choice = false, on = false, onPress, icon = undefined, onClear = false, style = undefined, kind = undefined }) {
   const s = st();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: !!on }} style={({ pressed }) => [s.chip, on && { backgroundColor: C.dk, borderColor: C.dk }, kind === 'soft' && !on && { backgroundColor: C.soft, borderColor: C.soft }, pressed && { opacity: 0.8 }, style]}>
+    <Pressable onPress={onPress} accessibilityRole={choice && ND ? 'radio' : 'button'}
+      accessibilityState={choice && ND ? { checked: !!on } : { selected: !!on }}
+      style={({ pressed }) => [
+        s.chip, choice && ND && { height: undefined, minHeight: 38, maxWidth: '100%', paddingVertical: 6 },
+        on && { backgroundColor: C.dk, borderColor: C.dk },
+        kind === 'soft' && !on && { backgroundColor: C.soft, borderColor: C.soft },
+        pressed && { opacity: 0.8 }, style,
+      ]}>
       {icon ? <Icon name={icon} size={16} color={on ? C.onDk : C.k} width={1.8} /> : null}
-      <T w="m" size={13.5} color={on ? C.onDk : C.k} lines={1} style={{ maxWidth: 200 }}>
+      <T w="m" size={13.5} color={on ? C.onDk : C.k} lines={choice && ND ? undefined : 1} style={choice && ND ? { flexShrink: 1 } : { maxWidth: 200 }}>
         {label}
       </T>
       {onClear && on ? <Icon name="close" size={14} color={C.onDk} width={2} /> : null}
@@ -140,16 +163,25 @@ export function Chip({ label, on, onPress, icon, onClear, style, kind }) {
   );
 }
 
+export function Choices({ items, value, onChange, gap = 7, clearable = false }) {
+  const buttons = <View accessibilityRole={ND ? 'radiogroup' : undefined} style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
+    {items.map(it => <Chip key={it.value} choice label={it.label} on={it.value === value} onPress={() => onChange(it.value)} />)}
+  </View>;
+  if (!ND || clearable || items.length > 3) return buttons;
+  return <NativeSegments chips items={items} value={value} onChange={onChange}>{buttons}</NativeSegments>;
+}
+
 /** Choose one of a few (Light / Dark / Auto, English / नेपाली). */
 export function Segmented({ items, value, onChange, style = undefined }) {
-  return (
-    <View style={[{ flexDirection: 'row', backgroundColor: C.soft, borderRadius: R.pill, padding: 4, gap: 4 }, style]} accessibilityRole="radiogroup">
+  const swipe = useSegmentSwipe(items.findIndex(it => it.value === value), items.length, i => onChange(items[i].value));
+  const buttons = (
+    <View {...swipe} style={[{ flexDirection: 'row', backgroundColor: C.soft, borderRadius: R.pill, padding: 4, gap: 4 }, style]} accessibilityRole="radiogroup">
       {items.map((it) => {
         const on = it.value === value;
         return (
-          <Pressable key={it.value} onPress={() => onChange(it.value)} accessibilityRole="radio" accessibilityState={{ checked: on }} style={[st0.center, { flex: 1, flexDirection: 'row', gap: 6, height: 38, borderRadius: R.pill, paddingHorizontal: 10 }, on && [{ backgroundColor: C.card }, shadow()]]}>
+          <Pressable key={it.value} onPress={() => onChange(it.value)} accessibilityRole="radio" accessibilityState={{ checked: on }} style={[st0.center, { flex: 1, flexDirection: 'row', gap: 6, minHeight: 38, borderRadius: R.pill, paddingHorizontal: ND ? 4 : 10 }, on && [{ backgroundColor: C.card }, shadow()]]}>
             {it.icon ? <Icon name={it.icon} size={16} color={on ? C.k : C.g} width={1.9} /> : null}
-            <T w={on ? 's' : 'm'} size={13} color={on ? C.k : C.g} lines={1}>
+            <T w={on ? 's' : 'm'} size={13} color={on ? C.k : C.g} center lines={ND ? undefined : 1} style={ND && { flexShrink: 1 }}>
               {it.label}
             </T>
           </Pressable>
@@ -157,6 +189,8 @@ export function Segmented({ items, value, onChange, style = undefined }) {
       })}
     </View>
   );
+  if (!ND || items.some(it => it.icon)) return buttons;
+  return <NativeSegments items={items} value={value} onChange={onChange}>{buttons}</NativeSegments>;
 }
 
 export function Input({ icon = undefined, style = undefined, inputStyle = undefined, right = undefined, inputRef = undefined, ...rest }) {
@@ -181,13 +215,13 @@ export function Input({ icon = undefined, style = undefined, inputStyle = undefi
   );
 }
 
-export function Card({ style, children, pad = 18 }) {
+export function Card({ style = undefined, children, pad = 18 }) {
   const s = st();
   return <View style={[s.card, { padding: pad }, style]}>{children}</View>;
 }
 
 /** Section title with "See all ↗". */
-export function Section({ title, sub, action, onAction, children, style, live }) {
+export function Section({ title, sub = undefined, action = undefined, onAction = undefined, children, style = undefined, live = false }) {
   const s = st();
   return (
     <View style={[{ marginTop: 30 }, style]}>
@@ -225,7 +259,7 @@ export function Section({ title, sub, action, onAction, children, style, live })
 
 /** A small red "live" dot that gently pulses. */
 export function LiveDot() {
-  const a = useRef(new Animated.Value(0)).current;
+  const [a] = useState(() => new Animated.Value(0));
   useEffect(() => {
     const loop = Animated.loop(Animated.timing(a, { toValue: 1, duration: 1400, useNativeDriver: ND }));
     loop.start();
@@ -258,6 +292,7 @@ function joinPulse() {
   };
 }
 
+/** @param {{ w?: import('react-native').DimensionValue, h?: number, r?: number, style?: import('react-native').ViewProps['style'] }} props */
 export function Skel({ w = '100%', h = 14, r = 8, style }) {
   useEffect(joinPulse, []);
   return <Animated.View testID="skeleton" pointerEvents="none" style={[{ width: w, height: h, borderRadius: r, backgroundColor: C.line2, opacity: pulse }, style]} />;
@@ -278,7 +313,7 @@ export function CardSkel({ width }) {
 }
 
 /** Friendly empty / error message with an optional button. */
-export function Empty({ icon = 'search', title, text, button, onPress, style }) {
+export function Empty({ icon = 'search', title, text = undefined, button = undefined, onPress = undefined, style = undefined }) {
   return (
     <View style={[{ alignItems: 'center', paddingVertical: 48, paddingHorizontal: 28 }, style]}>
       <View style={[st0.center, { width: 72, height: 72, borderRadius: 36, backgroundColor: C.y }]}>
@@ -297,7 +332,7 @@ export function Empty({ icon = 'search', title, text, button, onPress, style }) 
   );
 }
 
-export function Loading({ style }) {
+export function Loading({ style = undefined }) {
   return (
     <View accessibilityRole="progressbar" accessibilityLabel={t('Loading…')} pointerEvents="none"
       style={[{ width: '100%', maxWidth: 720, alignSelf: 'center', padding: 20, gap: 16 }, style]}>
@@ -313,7 +348,7 @@ export function Loading({ style }) {
   );
 }
 
-export function AdPhoto({ uri, style, rk, onLoad }) {
+export function AdPhoto({ uri = undefined, style, rk = undefined, onLoad = undefined }) {
   if (uri) return <Image source={{ uri }} style={[{ backgroundColor: C.soft }, style]}
     contentFit="cover" transition={150} recyclingKey={rk} onLoad={onLoad} />;
   return (
@@ -364,9 +399,15 @@ function Heart({ saved, onSave }) {
 
 /**
  * One ad, like the website's cards.
- * look: 'grid' (2 columns) · 'list' (photo left) · 'mini' (New on SajiloWay 3×2)
+ * @typedef {Object} AdCardProps
+ * @property {{ id: number|string, t: string, img?: string, cn?: string, s?: string, so?: boolean|number, f?: boolean|number, pf?: string, p?: string|number, pu?: string, l?: string, w?: string }} ad
+ * @property {number} width
+ * @property {import('react-native').PressableProps['onPress']} onPress
+ * @property {boolean} [saved]
+ * @property {() => void} [onSave]
+ * @property {'grid'|'list'|'mini'} [look] Two-column grid, photo-left list or compact 3×2 cards.
  */
-export const AdCard = memo(function AdCard({ ad, width, onPress, saved, onSave, look = 'grid' }) {
+export const AdCard = memo(/** @param {AdCardProps} props */ function AdCard({ ad, width, onPress, saved, onSave, look = 'grid' }) {
   const s = st();
   const sold = !!ad.so;
   const badges = (
@@ -451,7 +492,7 @@ export const AdCard = memo(function AdCard({ ad, width, onPress, saved, onSave, 
 });
 
 /** Banner / advertise card (home slides, listings and ad banners from the dashboard). */
-export function BannerCard({ item, onPress, ratio = 16 / 9, style }) {
+export function BannerCard({ item, onPress, ratio = 16 / 9, style = undefined }) {
   if (!item) return null;
   const tap = item.link || item.app ? onPress : undefined;
   if (item.type === 'banner' && item.img) {
@@ -514,7 +555,7 @@ export function toast(msg) {
 }
 export function ToastHost() {
   const [msg, setMsg] = useState('');
-  const a = useRef(new Animated.Value(0)).current;
+  const [a] = useState(() => new Animated.Value(0));
   const timer = useRef(null);
   const insets = useSafeAreaInsets();
   useEffect(() => {
@@ -537,7 +578,7 @@ export function ToastHost() {
 }
 
 /** Back button shown when a menu-bar page is opened as a normal page. */
-export function StackBack({ route, navigation, style }) {
+export function StackBack({ route, navigation, style = undefined }) {
   if (ND || !route || !route.params || !route.params.stacked || !navigation.canGoBack()) return null;
   return <IconButton name="back" onPress={() => navigation.goBack()} label={t('Back')} style={[{ marginBottom: 10 }, style]} />;
 }

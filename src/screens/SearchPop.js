@@ -15,6 +15,8 @@ import * as store from '../storage';
 import { AdCard, CardSkel, Chip, Icon, T } from '../ui';
 
 const POPULAR = ['Car', 'Flat', 'Scooter', 'iPhone', 'Land', 'Job'];
+/** @type {{q: string, cat: {id: number | string, name: string} | null, loc?: number | string}} */
+const EMPTY_SEARCH = { q: '', cat: null };
 
 export default function SearchPop({ navigation }) {
   const insets = useSafeAreaInsets();
@@ -22,7 +24,7 @@ export default function SearchPop({ navigation }) {
   const { width } = useWindowDimensions();
   const W = Math.min(width, 760);
   const cats = useCategories();
-  const [search, setSearch] = useState({ q: '', cat: null });
+  const [search, setSearch] = useState(EMPTY_SEARCH);
   const { q, cat, loc } = search;
   const setQ = value => setSearch({ q: value, cat });
   const [result, setResult] = useState(null);
@@ -88,7 +90,7 @@ export default function SearchPop({ navigation }) {
             autoCorrect={false}
             keyboardAppearance={getScheme()}
             selectionColor={C.k}
-            style={[s.input, { color: C.k, fontFamily: ff('r') }, Platform.OS === 'web' && { outlineStyle: 'none' }]}
+            style={[s.input, { color: C.k, fontFamily: ff('r') }, Platform.OS === 'web' && { outlineWidth: 0 }]}
           />
           {q ? (
             <Pressable onPress={() => setQ('')} hitSlop={10} accessibilityLabel={t('Clear all')}>

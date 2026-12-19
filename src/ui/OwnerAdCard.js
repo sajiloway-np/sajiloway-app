@@ -27,14 +27,14 @@ const styles = themed(c => ({
   confirmation: { padding: 12, borderRadius: 15, backgroundColor: c.bg, gap: 10 },
 }));
 
-function Pill({ icon, title, label, tone, onPress, disabled }) {
+function Pill({ icon, title, label = undefined, tone = undefined, onPress, disabled }) {
   const s = styles();
   const color = tone === 'red' ? (C.scheme === 'dark' ? '#ff958d' : '#a1271e') : C.k;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label || title} disabled={disabled} onPress={onPress}
-      style={({ pressed, hovered }) => [s.pill, s[tone], hovered && { backgroundColor: tone === 'red'
+      style={state => [s.pill, s[tone], 'hovered' in state && state.hovered && { backgroundColor: tone === 'red'
         ? (C.scheme === 'dark' ? '#532724' : '#fbd5d1') : C.ySoft2 },
-        pressed && { transform: [{ scale: 0.96 }] }, disabled && { opacity: 0.55 }]}>
+        state.pressed && { transform: [{ scale: 0.96 }] }, disabled && { opacity: 0.55 }]}>
       <Icon name={icon} size={15} color={color} width={1.8} />
       <T size={13} w="m" color={color} style={{ flexShrink: 1 }}>{title}</T>
     </Pressable>
@@ -52,7 +52,7 @@ function AdId({ id, ne }) {
   };
   return <Pressable accessibilityRole={canCopy ? 'button' : 'text'} disabled={!canCopy} onPress={copy}
     accessibilityLabel={canCopy ? (ne ? 'आईडी कपी गर्नुहोस् ' : 'Copy ad ID ') + id : undefined}
-    style={({ hovered }) => [s.tag, s.id, hovered && canCopy && s.yellow]}>
+    style={state => [s.tag, s.id, 'hovered' in state && state.hovered && canCopy && s.yellow]}>
     <T size={11.5} w="s" selectable={!canCopy} color={C.scheme === 'dark' ? C.k : '#4a4636'}>ID {id}</T>
   </Pressable>;
 }

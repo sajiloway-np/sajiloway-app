@@ -1,5 +1,5 @@
 import { useCategories } from '../data';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import Pressable from '../ui/Pressable';
 import { Image } from 'expo-image';
@@ -12,6 +12,7 @@ import { MemberPage, Field, Options, Panel, PlaceOrCategory, photos, upload } fr
 import DateField from '../ui/DateField';
 
 // Blur only the individual controls so the gap between them stays clear.
+/** @param {import('../ui').ButtonProps} props */
 function PostingButton({ kind, ...props }) {
   const fill = { g: C.soft, dk: C.dk, y: C.y }[kind];
   return (
@@ -76,7 +77,7 @@ function Editor({ user, navigation, id, back, onRetryCategories }) {
   const empty = { listing_type: 'sale', price_type: 'fixed', location: user.loc || '' };
   const [form, set] = useState(empty);
   const [attrs, details] = useState({});
-  const [schema, schemaSet] = useState(null);
+  const [attributes, schemaSet] = useState(null);
   const [images, pictures] = useState([]);
   const [busy, wait] = useState('');
   const [error, fail] = useState('');
@@ -110,9 +111,12 @@ function Editor({ user, navigation, id, back, onRetryCategories }) {
     return () => { live = false; };
   }, [id, attempt]);
   const schemaRead = useRef(null);
-  async function loadAttributes(refresh = false) {
+  // Keep the last valid attributes during a pull-to-refresh, but never show
+  // fields from a different category, language or retry.
+  const schemaKey = JSON.stringify([form.category, lang, schemaRetry]);
+  const schema = attributes?.key === schemaKey ? attributes.value : null;
+  const loadAttributes = useCallback(async (refresh = false, keepCurrent = false) => {
     schemaRead.current?.abort();
-    if (!refresh) schemaSet(null);
     if (!form.category) return;
     const request = schemaRead.current = new AbortController();
     try {
@@ -120,17 +124,17 @@ function Editor({ user, navigation, id, back, onRetryCategories }) {
       if (request.signal.aborted) return;
       if (!Array.isArray(r?.a)) throw new Error(t('Something went wrong. Please try again.'));
       if (r.t?.length) set(old => r.t.includes(old.listing_type) ? old : { ...old, listing_type: r.t[0] });
-      schemaSet(r);
+      schemaSet({key:schemaKey, value:r});
     } catch(e) {
       if (request.signal.aborted) return;
-      if (refresh && schema && !schema.error) throw e;
-      schemaSet({error:e.message});
+      if (keepCurrent) throw e;
+      schemaSet({key:schemaKey, value:{error:e.message}});
     }
-  }
+  }, [form.category, schemaKey]);
   useEffect(() => {
     loadAttributes();
     return () => schemaRead.current?.abort();
-  }, [form.category, lang, schemaRetry]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loadAttributes]);
   const types = { sale:l('For sale','बिक्री'), rent:l('For rent','भाडा'), wanted:l('Wanted','चाहियो'), service:l('Service','सेवा'), hiring:l('Hiring','कर्मचारी चाहियो'), seeking:l('Looking for work','काम खोज्दै'), course:l('Course','कोर्स'), event:l('Event','कार्यक्रम'), offer:l('Offer','अफर'), other:l('Other','अन्य') };
   const priced = !['free','contact','on_request'].includes(form.price_type);
   const visible = (schema?.a || []).filter(a => !a.w || a.w.in.includes(attrs[a.w.k]));
@@ -180,8 +184,8 @@ function Editor({ user, navigation, id, back, onRetryCategories }) {
         ids.push(saved.id);
       }
       if (!currentSession(token)) return;
-      const { title: unusedTitle, content: unusedContent, ...fields } = form;
-      if (!priced) { fields.price = ''; fields.price_unit = ''; fields.price_discount = ''; }
+      const { title: unusedTitle, content: unusedContent, ...adFields } = form;
+      const fields = priced ? adFields : { ...adFields, price: '', price_unit: '', price_discount: '' };
       const values = {};
       visible.forEach(a => { values[a.k] = a.v ?? a.lt?.[form.listing_type] ?? attrs[a.k] ?? ''; });
       const result = await post('/me/ads' + (id ? '/' + id : ''), {
@@ -200,7 +204,7 @@ function Editor({ user, navigation, id, back, onRetryCategories }) {
   const refreshEditor = async () => {
     // Keep entered text, selected images, step and pending validation intact.
     if (!ready && id) { fail(''); retry(n => n+1); }
-    await Promise.all([refreshMe(true), refreshOptions(), categories.reload(), loadAttributes(true)]);
+    await Promise.all([refreshMe(true), refreshOptions(), categories.reload(), loadAttributes(true, !!schema && !schema.error)]);
   };
   const page = {navigation,back,scroll,onRefresh:refreshEditor,title:id ? l('Edit ad','विज्ञापन सम्पादन') : t('Post an ad')};
   if (!ready) return <MemberPage {...page}>
@@ -281,7 +285,7 @@ function Editor({ user, navigation, id, back, onRetryCategories }) {
       {visible.filter(a => !a.v && !a.lt?.[form.listing_type]).map(a => {
         const label = a.l + (a.u ? ' (' + a.u + ')' : '');
         const update = v => details(old => ({ ...old,[a.k]:v }));
-        if (a.o?.length) return <Options key={a.k} label={label} items={Object.fromEntries(a.o.map(o => [o,o]))} value={attrs[a.k]} onChange={v => update(attrs[a.k] === v ? '' : v)} />;
+        if (a.o?.length) return <Options clearable key={a.k} label={label} items={Object.fromEntries(a.o.map(o => [o,o]))} value={attrs[a.k]} onChange={v => update(attrs[a.k] === v ? '' : v)} />;
         const props = { label, value: String(attrs[a.k] ?? ''), onChangeText: update };
         if (a.type === 'date' || a.type === 'time') return <DateField key={a.k} fields={[props]} mode={a.type}/>;
         return <Field key={a.k} {...props} keyboardType={a.type === 'number' ? 'decimal-pad' : 'default'} placeholder="" />;
@@ -330,7 +334,8 @@ function Editor({ user, navigation, id, back, onRetryCategories }) {
       <Button kind="g" small title={t('Profile')} onPress={() => navigation.push('Account',{section:'profile'})} />
       </Panel>
       {!promoted && !!memberOptions?.feature?.length && <Panel title={l('Feature this ad (optional)','विज्ञापन प्रवर्द्धन (ऐच्छिक)')}>
-        {memberOptions.feature.map(o=><Pressable key={o.key} onPress={()=>change('feature')(form.feature===o.key?'':o.key)}
+        {memberOptions.feature.map(o=><Pressable key={o.key}
+          accessibilityRole="checkbox" accessibilityState={{checked:form.feature===o.key}} onPress={()=>change('feature')(form.feature===o.key?'':o.key)}
           style={{padding:12,borderRadius:14,backgroundColor:form.feature===o.key?C.ySoft:C.soft}}>
           <T w="b">{form.feature===o.key?'✓ ':''}{o.title}</T>
           <T size={13}>{[o.where,o.priceText,o.daysText].filter(Boolean).join(' · ')}</T>

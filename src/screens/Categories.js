@@ -10,7 +10,7 @@ import { useCategories } from '../data';
 import { goTab } from '../nav';
 import { Skel, T } from '../ui';
 import { Tile } from '../ui/CategoryTiles';
-import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
+import TopBar, { useTopGap } from '../ui/TopBar';
 
 const CLS = ['a1', 'a2', 'a3', 'a4'];
 
@@ -54,12 +54,9 @@ export default function Categories({ navigation }) {
         })}
       </ScrollView>
       {pull.indicator}
-      <TopBar>
-        <TopBtn name="back" onPress={() => navigation.goBack()} label={t('Back')} />
-        <TopPill style={{ paddingLeft: 16 }}>
-          <T w="b" size={18} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.4 }}>{t('All categories')}</T>
-        </TopPill>
-      </TopBar>
+      <TopBar onBack={() => navigation.goBack()} heading={
+        <T w="b" size={18} lines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ flexShrink: 1, letterSpacing: getLang() === 'ne' ? 0 : -0.4 }}>{t('All categories')}</T>
+      } />
     </View>
   );
 }

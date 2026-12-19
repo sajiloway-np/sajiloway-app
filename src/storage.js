@@ -11,7 +11,7 @@ export async function get(k, def = null) {
   try {
     const v = await AsyncStorage.getItem('sw_' + k);
     return v === null ? def : JSON.parse(v);
-  } catch (e) {
+  } catch {
     return def;
   }
 }
@@ -20,7 +20,7 @@ export async function set(k, v) {
   try {
     if (v === null || v === undefined) await AsyncStorage.removeItem('sw_' + k);
     else await AsyncStorage.setItem('sw_' + k, JSON.stringify(v));
-  } catch (e) {
+  } catch {
     // Not needed: carry on quietly.
   }
 }
@@ -28,7 +28,7 @@ export async function set(k, v) {
 export async function getSecret(k) {
   try {
     return secure ? await SecureStore.getItemAsync('sw_' + k) : await AsyncStorage.getItem('sws_' + k);
-  } catch (e) {
+  } catch {
     return null;
   }
 }
@@ -40,7 +40,7 @@ export async function setSecret(k, v) {
       else await SecureStore.deleteItemAsync('sw_' + k);
     } else if (v) await AsyncStorage.setItem('sws_' + k, v);
     else await AsyncStorage.removeItem('sws_' + k);
-  } catch (e) {
+  } catch {
     // Not needed: carry on quietly.
   }
 }
@@ -51,7 +51,7 @@ export function randomId(len = 32, hex = false) {
   let buf;
   try {
     buf = Crypto.getRandomBytes(len);
-  } catch (e) {
+  } catch {
     buf = Array.from({ length: len }, () => Math.floor(Math.random() * 256));
   }
   let out = '';

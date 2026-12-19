@@ -188,7 +188,7 @@ function SupportForm({onSent}) {
   return <Panel title={ne?'सहायता लिनुहोस्':'Ask for help'}>
     <T w="s" size={13}>{ne?'विषय':'Topic'}</T>
     <View style={{gap:7,flexDirection:'row',flexWrap:'wrap'}}>
-      {topics.map(([key,label])=><Chip key={key} label={label} on={topic===key}
+      {topics.map(([key,label])=><Chip choice key={key} label={label} on={topic===key}
         onPress={()=>{if(!busy)choose(key);}}/>)}
     </View>
     <Field required testID="support-message" multiline editable={!busy} maxLength={3000}
@@ -206,7 +206,7 @@ function SupportForm({onSent}) {
 function RecordsSkeleton({ conversation }) {
   return <View testID="account-skeleton" accessibilityState={{busy:true}} style={{gap:16}}>
     {conversation ? <Panel>
-      {[54,68,44,64].map((w,i)=><Skel key={w} h={54} r={14} w={w+'%'} style={{alignSelf:i%2?'flex-end':'flex-start'}}/>)}
+      {[54,68,44,64].map((w,i)=><Skel key={w} h={54} r={14} w={`${w}%`} style={{alignSelf:i%2?'flex-end':'flex-start'}}/>)}
     </Panel> : [0,1,2].map(i=><Panel key={i}>
       <View style={{flexDirection:'row',gap:12,alignItems:'center'}}>
         <View style={{flex:1,gap:10}}>
@@ -223,11 +223,17 @@ function Records({ navigation, params, title }) {
   const ne = lang === 'ne';
   const [page, move] = useState(1);
   const [result, show] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [settled, complete] = useState(null);
   const [version, reload] = useState(0);
   const [body, write] = useState('');
   const [busy, wait] = useState(false);
-  const [error, fail] = useState('');
+  const path = section==='comments' ? '/items/'+params.ad+'/comments' : listing ? '/me/chats/ad/' + listing : thread ? '/me/chats/' + thread : '/me/' + (section === 'chat' ? 'chats' : section);
+  const key = JSON.stringify([path,page,lang]);
+  const data = result?.key === key ? result.value : null;
+  const requestKey = version + key;
+  const loading = settled?.key !== requestKey;
+  const error = !loading && settled.error;
+  const fail = message => complete({key:requestKey, error:message});
   const [confirm, ask] = useState(null);
   const act = async () => {
     if (!confirm || busy || !currentSession(token)) return;
@@ -249,15 +255,10 @@ function Records({ navigation, params, title }) {
     </View> : <Button small kind="g" title={label} disabled={busy} onPress={()=>ask({
       url, remove, payload, question:label+'?', destructive:remove || payload?.do==='delete'
     })}/>;
-  const path = section==='comments' ? '/items/'+params.ad+'/comments' : listing ? '/me/chats/ad/' + listing : thread ? '/me/chats/' + thread : '/me/' + (section === 'chat' ? 'chats' : section);
-  const key = JSON.stringify([path,page,lang]);
-  const data = result?.key === key ? result.value : null;
   const read = useRef(null);
-  const load = useCallback(async () => {
+  const readRecords = useCallback(async () => {
     read.current?.abort();
     const request = read.current = new AbortController();
-    setLoading(true);
-    fail('');
     try {
       const r = await get(path,{page},{fresh:true,signal:request.signal});
       if (request.signal.aborted || !currentSession(token)) return;
@@ -267,13 +268,19 @@ function Records({ navigation, params, title }) {
         if (Number.isInteger(r.unread)) updateCounts({unread:r.unread});
         else if (listing) refreshBadges();
       }
-    } catch(e) { if (!request.signal.aborted) fail(e.message); }
-    finally { if (!request.signal.aborted) setLoading(false); }
-  }, [key,path,page,section,listing,token,updateCounts,refreshBadges]);
+      complete({key:requestKey});
+    } catch(e) {
+      if (!request.signal.aborted) complete({key:requestKey, error:e.message});
+    }
+  }, [key,requestKey,path,page,section,listing,token,updateCounts,refreshBadges]);
   useEffect(() => {
-    load();
+    readRecords();
     return () => read.current?.abort();
-  }, [load,version]);
+  }, [readRecords]);
+  const load = () => {
+    complete(null);
+    return readRecords();
+  };
   const refresh = () => Promise.all([load(),refreshMe(true),section==='help' && refreshOptions()]);
   const send = async () => {
     if (!body.trim() || busy) return;

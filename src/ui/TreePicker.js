@@ -1,5 +1,5 @@
 // Pick a category (with its sub-categories) or a place (province → city → area), in a pop-up.
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { View } from 'react-native';
 import Pressable from './Pressable';
 import { C } from '../theme';
@@ -7,9 +7,9 @@ import { t } from '../i18n';
 import { Icon, Input, T } from './index';
 import Sheet from './Sheet';
 
-function Row({ children, onPress }) {
+function Row({ children, onPress, selected = undefined }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, borderBottomWidth: 1, borderBottomColor: C.line }, pressed && { opacity: 0.6 }]}>
+    <Pressable accessibilityRole="button" accessibilityState={selected === undefined ? undefined : { selected }} onPress={onPress} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, borderBottomWidth: 1, borderBottomColor: C.line }, pressed && { opacity: 0.6 }]}>
       {children}
     </Pressable>
   );
@@ -18,12 +18,16 @@ function Row({ children, onPress }) {
 export default function TreePicker({ open, onClose, onDismiss = undefined, title, all, roots, childrenOf, value, onPick, searchable, placeholder }) {
   const [path, setPath] = useState([]);
   const [q, setQ] = useState('');
-  useEffect(() => {
+  // Keep the current list during the closing animation. Reset before the
+  // first visible frame next time, including a reopen during dismissal.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) {
       setPath([]);
       setQ('');
     }
-  }, [open]);
+  }
   const cur = path[path.length - 1];
   const goBack = () => {
     if (q) setQ('');
@@ -41,7 +45,7 @@ export default function TreePicker({ open, onClose, onDismiss = undefined, title
         </Row>
       ) : null}
       {!q ? (
-        <Row onPress={() => onPick(cur || null)}>
+        <Row selected={cur ? +value === +cur.id : !value} onPress={() => onPick(cur || null)}>
           <T w="s" style={{ flex: 1 }}>{cur ? t('All of %s', cur.name) : all}</T>
           {(cur ? +value === +cur.id : !value) ? <Icon name="check" size={20} width={2.2} /> : null}
         </Row>
@@ -49,13 +53,13 @@ export default function TreePicker({ open, onClose, onDismiss = undefined, title
       {list.map((x) => {
         const kids = childrenOf(x.id).length;
         return (
-          <Row key={x.id} onPress={() => (kids && !q ? setPath(path.concat([x])) : onPick(x))}>
+          <Row key={x.id} selected={+value === +x.id} onPress={() => (kids && !q ? setPath(path.concat([x])) : onPick(x))}>
             {x.icon ? (
               <View style={{ width: 34, height: 34, borderRadius: 11, backgroundColor: C.ySoft, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name={x.icon} size={18} />
               </View>
             ) : null}
-            <T w="m" style={{ flex: 1 }} lines={1}>{x.name}</T>
+            <T w="m" style={{ flex: 1 }}>{x.name}</T>
             {+value === +x.id ? <Icon name="check" size={20} width={2.2} /> : null}
             {kids && !q ? <Icon name="next" size={18} color={C.g} /> : null}
           </Row>

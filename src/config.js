@@ -11,7 +11,7 @@ function site() {
     try {
       const t = window.localStorage.getItem('sw_site');
       if (t) return t;
-    } catch (e) {
+    } catch {
       // Not needed: carry on quietly.
     }
     return window.location.origin;

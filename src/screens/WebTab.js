@@ -9,7 +9,7 @@ import { getLang, t } from '../i18n';
 import { SITE } from '../config';
 import { openWeb } from '../links';
 import { Button, Icon, StackBack, T, useBottomGap } from '../ui';
-import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
+import TopBar, { useTopGap } from '../ui/TopBar';
 import { SceneBody } from '../navigator';
 
 const PAGES = {
@@ -43,11 +43,9 @@ export default function WebTab({ route, navigation }) {
       </ScrollView>
       </SceneBody>
       {pull.indicator}
-      <TopBar>
-        <TopPill style={{ paddingLeft: 16 }}>
-          <T w="b" size={18} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.5 }}>{t(p.title)}</T>
-        </TopPill>
-      </TopBar>
+      <TopBar heading={
+        <T w="b" size={18} lines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ flexShrink: 1, letterSpacing: getLang() === 'ne' ? 0 : -0.5 }}>{t(p.title)}</T>
+      } />
     </View>
   );
 }

@@ -11,8 +11,12 @@ import { useApp } from '../state';
 import { Glass, GoArrow, Icon, LOGO, Skel, T } from './index';
 
 const WEB = Platform.OS === 'web';
+/** @type {import('react-native').ViewStyle & Pick<React.CSSProperties, 'scrollSnapType' | 'overscrollBehaviorX'>} */
+const webDeck = { scrollSnapType: 'x mandatory', overscrollBehaviorX: 'contain' };
+/** @type {import('react-native').ViewStyle & Pick<React.CSSProperties, 'scrollSnapAlign' | 'scrollSnapStop'>} */
+const webPage = { scrollSnapAlign: 'start', scrollSnapStop: 'always' };
 
-export default function LiveStack({ ads, loading, width, onOpen, onSave, compact, active = true }) {
+export default function LiveStack({ ads, loading, width, onOpen, onSave, compact = false, active = true }) {
   const cw = compact ? Math.min(width * 0.52, 220) : Math.min(width * 0.80, 360);
   const ch = cw * (compact ? 1.18 : 1.43);
   if (!ads.length && loading) return <View style={{ height: ch + 20, alignItems: 'center' }}><Skel w={cw} h={ch} r={30} /></View>;
@@ -136,13 +140,13 @@ function Deck({ ads, width, cw, ch, onOpen, onSave, compact, active }) {
       contentContainerStyle={{ height: ch + 20, paddingRight: width - step }}
       directionalLockEnabled nestedScrollEnabled bounces={false} removeClippedSubviews={false}
       showsHorizontalScrollIndicator={false} scrollsToTop={false} contentOffset={start}
-      style={[{ width, height: ch + 20, flexGrow: 0 }, WEB && { scrollSnapType: 'x mandatory', overscrollBehaviorX: 'contain' }]}
+      style={[{ width, height: ch + 20, flexGrow: 0 }, WEB && webDeck]}
       scrollEventThrottle={16} onScroll={onScroll} onMomentumScrollEnd={e => settle(e.nativeEvent.contentOffset.x)}
       onTouchStart={hold} onTouchEnd={release} onTouchCancel={release}
       onScrollBeginDrag={hold} onScrollEndDrag={release}
       {...mouseProps}>
       {Array.from({ length: pages }, (_, p) => (
-        <View key={'page' + p} style={[{ width: step }, WEB && { scrollSnapAlign: 'start', scrollSnapStop: 'always' }]} />
+        <View key={'page' + p} style={[{ width: step }, WEB && webPage]} />
       ))}
       {vs.map(v => {
         const ad = ads[((v % n) + n) % n];

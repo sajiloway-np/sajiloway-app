@@ -19,7 +19,7 @@ function visit(path) {
   let contents = read(path);
   if (path === 'src/navigator.js') {
     // Add the watcher only to the saved Snack. Production and web never import it.
-    const anchor = '  LAST_TAB = active;';
+    const anchor = '  const [stack, setStack] = useState([]);';
     assert.equal(contents.split(anchor).length, 2);
     contents = "import { usePreviewRefresh } from './previewRefresh';\n" +
       contents.replace(anchor, anchor + "\n  usePreviewRefresh(active, stack.length, mounted);");

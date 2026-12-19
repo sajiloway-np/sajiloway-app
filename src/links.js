@@ -33,10 +33,10 @@ export async function openWeb(url, title) {
   }
   try {
     await WebBrowser.openBrowserAsync(url, { toolbarColor: C.bg, controlsColor: C.k, dismissButtonStyle: 'close', presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET });
-  } catch (e) {
+  } catch {
     try {
       await Linking.openURL(url);
-    } catch (e2) {
+    } catch {
       // Not needed: carry on quietly.
     }
   }

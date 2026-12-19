@@ -1,6 +1,6 @@
 // Fast data: every list is asked from the website once, shared by all screens, and remembered on the phone.
 // A screen shows the remembered copy at once and quietly swaps in the fresh one when it arrives.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { get } from './api';
 import { getLang, t } from './i18n';
 import * as store from './storage';
@@ -62,6 +62,9 @@ export async function remembered(path, query, previousKey) {
 /**
  * const { data, error, loading, reload } = useData('/listings', { per_page: 14 }, { ttl: 60000 })
  * ttl: how long the copy counts as fresh (no new request inside that time).
+ * @param {string} path
+ * @param {Record<string, unknown> | null} query
+ * @param {{ ttl?: number, persist?: boolean, skip?: boolean, previousKey?: string }} [options]
  */
 export function useData(path, query, { ttl = 5 * 60 * 1000, persist = true, skip = false, previousKey } = {}) {
   const key = keyOf(path, query);
@@ -70,9 +73,11 @@ export function useData(path, query, { ttl = 5 * 60 * 1000, persist = true, skip
   const [loading, setLoading] = useState(!MEM[key]);
   const live = useRef(true);
   const currentKey = useRef(key);
-  currentKey.current = key;
   const q = useRef(query);
-  q.current = query;
+  useLayoutEffect(() => {
+    currentKey.current = key;
+    q.current = query;
+  }, [key, query]);
 
   useEffect(() => {
     live.current = true;
@@ -115,7 +120,7 @@ export function useData(path, query, { ttl = 5 * 60 * 1000, persist = true, skip
         if (live.current && key === currentKey.current) setLoading(false);
       }
     },
-    [key, ttl, persist, skip] // eslint-disable-line react-hooks/exhaustive-deps
+    [key, path, ttl, persist, skip]
   );
 
   useEffect(() => {
@@ -140,7 +145,7 @@ export function useData(path, query, { ttl = 5 * 60 * 1000, persist = true, skip
     return () => {
       gone = true;
     };
-  }, [key, skip]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, skip, path, persist, previousKey, reload]);
 
   return { data, error, loading: loading && data === undefined, reload };
 }

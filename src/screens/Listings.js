@@ -13,12 +13,14 @@ import { goTab } from '../nav';
 import { useCategories } from '../data';
 import { follow, openWeb } from '../links';
 import { locate } from '../device';
-import { AdCard, BannerCard, Button, CardSkel, Chip, Empty, Icon, Input, StackBack, T, toast, useBottomGap } from '../ui';
+import { AdCard, BannerCard, Button, CardSkel, Chip, Choices, Empty, Icon, Input, StackBack, T, toast, useBottomGap } from '../ui';
 import Sheet from '../ui/Sheet';
+import VideoSheet from '../ui/VideoSheet';
+import { tutorialSource } from '../ui/tutorialSource';
 import ChoiceSheet from '../ui/ChoiceSheet';
 import { showIOSChoices } from '../ui/systemDialogs';
 import TreePicker from '../ui/TreePicker';
-import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
+import TopBar, { TopBtn, useTopGap } from '../ui/TopBar';
 import { SceneBody } from '../navigator';
 
 const SORTS = [
@@ -27,6 +29,9 @@ const SORTS = [
   ['phl', 'Price: High to Low'],
 ];
 const PER = 20;
+/** @type {('grid' | 'list')[]} */
+const LOOKS = ['grid', 'list'];
+/** @type {{q: string, cat: string | number, loc: string | number, sort: string, pmin: string, pmax: string, cond: string, feat: '' | 1, advertiser: string | number}} */
 const EMPTY = { q: '', cat: '', loc: '', sort: 'new', pmin: '', pmax: '', cond: '', feat: '', advertiser: '' };
 
 // Browser FlatList spacers can cover an entire appended page. Keep fetched rows
@@ -52,92 +57,105 @@ export default function Listings({ navigation, route }) {
   const bottom = useBottomGap(10);
   const p = route.params || {};
 
+  const [lastRoute, setLastRoute] = useState(null);
   const [q, setQ] = useState('');
   const [f, setF] = useState(EMPTY);
   const [advName, setAdvName] = useState('');
-  const [look, setLook] = useState('grid');
+  const [look, setLook] = useState(LOOKS[0]);
   const [res, setRes] = useState(null);
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState(true);
-  const [more, setMore] = useState(false);
-  const [err, setErr] = useState('');
+  // Loading and retry state belong to the current query, not the previous account or language.
+  const query = useMemo(() => ({ filters: f, lang, token, adsVersion }), [f, lang, token, adsVersion]);
+  const [status, setStatus] = useState(null);
+  const more = status?.query === query && status.more === true;
+  const err = status?.query === query && status.error ? status.error : '';
   const [sheet, setSheet] = useState('');
   const nextSheet = useRef('');
-  const [draft, setDraft] = useState({});
+  const [draft, setDraft] = useState(EMPTY);
   const input = useRef(null);
   const [focused, setFocused] = useState(false);
   const [locating, setLocating] = useState(false);
   const locationRead = useRef(0);
   const lastSession = useRef(token);
-  const failedPage = useRef(1);
-  const loading = useRef(false);
-  const reqId = useRef(0);
+  const pending = useRef({ id: 0, loading: false });
 
   const cols = look === 'list' ? 1 : W >= 600 ? 3 : 2;
   const cardW = look === 'list' ? inner : Math.floor((inner - (cols - 1) * 12) / cols);
 
-  // Opened from Home / a link with a category, place, seller, featured or "search".
-  useEffect(() => {
+  // Apply incoming filters before issuing a request so a deep link never loads the old query first.
+  if (!lastRoute || lastRoute.key !== p.key || lastRoute.focus !== p.focus) {
+    setLastRoute({ key: p.key, focus: p.focus });
     if (p.cat !== undefined || p.loc !== undefined || p.feat !== undefined || p.q !== undefined || p.advertiser !== undefined || p.key) {
       setF({ ...EMPTY, cat: p.cat || '', loc: p.loc || '', feat: p.feat ? 1 : '', q: p.q || '', advertiser: p.advertiser || '' });
       setAdvName(p.advName || '');
       setQ(p.q || '');
     }
-    if (p.focus) setTimeout(() => input.current && input.current.focus && input.current.focus(), 350);
-  }, [p.key, p.focus]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
+  useEffect(() => {
+    if (!p.focus) return;
+    const timer = setTimeout(() => input.current?.focus?.(), 350);
+    return () => clearTimeout(timer);
+  }, [p.key, p.focus]);
 
   const B = useData('/banners', null, { ttl: 5 * 60 * 1000 });
   const banner = B.data?.placements?.listings_banner?.items?.[0];
 
-  const run = useCallback(
-    async (pg = 1, fresh = false, supersede = false) => {
-      if (pg > 1 && loading.current) return;
-      loading.current = true;
-      const id = ++reqId.current;
-      const params = { ...f, per_page: PER, page: pg, offset:(pg-1)*PER };
-      setErr('');
-      setMore(pg > 1);
-      try {
-        // Normal navigation can show cached results straight away. Keep the
-        // current cards visible during pull-to-refresh and account changes.
-        if (pg === 1 && !fresh) {
-          const old = await remembered('/listings', params);
-          if (id !== reqId.current) return;
-          setBusy(!old);
-          setRes(old?.data || null);
-          setPage(1);
-        }
-        const r = await fetchShared('/listings', params, { persist: pg === 1, fresh, supersede });
-        if (id !== reqId.current) return;
+  const load = useCallback(
+    (pg, fresh, supersede = false) => {
+      const current = pending.current;
+      current.loading = true;
+      const id = ++current.id;
+      const params = { ...query.filters, per_page: PER, page: pg, offset:(pg-1)*PER };
+      const fetchPage = () => fetchShared('/listings', params, { persist: pg === 1, fresh, supersede });
+      // Normal navigation can show cached results straight away. Keep the
+      // current cards visible during pull-to-refresh and account changes.
+      const request = pg === 1 && !fresh
+        ? remembered('/listings', params).then(old => {
+            if (id !== current.id) return;
+            setBusy(!old);
+            setRes(old?.data || null);
+            setPage(1);
+            return fetchPage();
+          })
+        : fetchPage();
+
+      return request.then(r => {
+        if (id !== current.id) return;
         setRes((old) => {
           if (pg === 1 || !old) return r;
           const seen = new Set(old.items.map(ad => String(ad.id)));
           return { ...r, items: old.items.concat(r.items.filter(ad => !seen.has(String(ad.id)))) };
         });
         setPage(pg);
-      } catch (e) {
-        if (id !== reqId.current) return;
-        failedPage.current = pg;
-        setErr(e.message);
+        setStatus(null);
+      }).catch(e => {
+        if (id !== current.id) return;
+        setStatus({ query, error: e.message, failedPage: pg });
         if (fresh) toast(e.message);
-      } finally {
-        if (id === reqId.current) {
-          loading.current = false;
-          setBusy(false);
-          setMore(false);
-        }
-      }
+      }).finally(() => {
+        if (id !== current.id) return;
+        current.loading = false;
+        setBusy(false);
+      });
     },
-    [f, lang] // eslint-disable-line react-hooks/exhaustive-deps
+    [query]
   );
 
   useEffect(() => {
     // Tabs remain mounted while the user signs in or switches accounts.
     const changed = token !== lastSession.current;
     lastSession.current = token;
-    run(1, changed, changed);
-    return () => { reqId.current++; };
-  }, [run, adsVersion, token]);
+    const current = pending.current;
+    load(1, changed, changed);
+    return () => { current.id++; };
+  }, [load, token]);
+
+  const run = (pg, fresh = false) => {
+    if (pg > 1 && pending.current.loading) return;
+    setStatus(pg > 1 ? { query, more: true } : null);
+    return load(pg, fresh);
+  };
 
   const pull = usePullRefresh(() => Promise.all([
     run(1, true), B.reload(true), cats.reload(), loadConfig(true), syncSaved(null, true),
@@ -239,7 +257,10 @@ export default function Listings({ navigation, route }) {
         </T>
         <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
           <Button small icon="plus" title={t('Post a free ad')} onPress={() => goTab('post')} full={false} />
-          {tutorial ? <Button small kind="link" icon="play" title={t('Play tutorial')} color="#fff" onPress={() => openWeb(tutorial)} full={false} style={s.ghost} /> : null}
+          {tutorial ? <Button small kind="link" icon="play" title={t('Play tutorial')} color="#fff" onPress={() => {
+            if (Platform.OS !== 'web' && tutorialSource(tutorial)) setSheet('tutorial');
+            else openWeb(tutorial);
+          }} full={false} style={s.ghost} /> : null}
         </View>
       </View>
 
@@ -260,7 +281,7 @@ export default function Listings({ navigation, route }) {
           autoCorrect={false}
           keyboardAppearance={getScheme()}
           selectionColor={C.k}
-          style={[s.searchInput, { color: C.k, fontFamily: ff('r') }, Platform.OS === 'web' && { outlineStyle: 'none' }]}
+          style={[s.searchInput, { color: C.k, fontFamily: ff('r') }, Platform.OS === 'web' && { outlineWidth: 0 }]}
         />
         {q ? (
           <Pressable onPress={() => { setQ(''); setF((x) => ({ ...x, q: '' })); }}
@@ -310,9 +331,9 @@ export default function Listings({ navigation, route }) {
         <Chip icon="sort" label={sortName} onPress={openSort} />
         <View style={{ flex: 1 }} />
         <View style={[s.toggle, { backgroundColor: C.card, borderColor: C.line }]}>
-          {[['grid', 'grid'], ['list', 'list']].map(([k, ic]) => (
+          {LOOKS.map(k => (
             <Pressable key={k} onPress={() => setLook(k)} style={[s.tgl, look === k && { backgroundColor: C.y }]} accessibilityRole="button" accessibilityState={{ selected: look === k }} accessibilityLabel={k === 'grid' ? t('Grid view') : t('List view')}>
-              <Icon name={ic} size={18} color={look === k ? C.yInk : C.g} width={1.9} />
+              <Icon name={k} size={18} color={look === k ? C.yInk : C.g} width={1.9} />
             </Pressable>
           ))}
         </View>
@@ -378,7 +399,7 @@ export default function Listings({ navigation, route }) {
             <View style={{padding:18,gap:10}}>
               {!!err && <T color={C.red}>{err}</T>}
               <Button title={err ? t('Try again') : lang === 'ne' ? 'थप विज्ञापन हेर्नुहोस्' : 'Load more ads'}
-                onPress={() => err ? run(failedPage.current, true) : run(page + 1)} />
+                onPress={() => err ? run(status.failedPage, true) : run(page + 1)} />
             </View>
           ) : null
         }
@@ -386,17 +407,16 @@ export default function Listings({ navigation, route }) {
       </SceneBody>
       {pull.indicator}
 
-      <TopBar>
-        <TopPill style={{ paddingLeft: 16, paddingVertical: 4 }}>
-          <View style={{ flexShrink: 1, alignItems: Platform.OS === 'ios' ? 'center' : 'flex-start' }}>
-            <T w="b" size={17} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.4 }}>{t('All listings')}</T>
-            <T size={11.5} color={C.g} lines={1}>{t('%s ads available', res && !busy ? String(total) : '–')}</T>
-          </View>
-        </TopPill>
-        <View style={{ flex: 1 }} />
+      <TopBar twoLines heading={
+        <View style={{ flexShrink: 1, alignItems: Platform.OS === 'ios' ? 'center' : 'flex-start' }}>
+          <T w="b" size={17} lines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ flexShrink: 1, letterSpacing: getLang() === 'ne' ? 0 : -0.4 }}>{t('All listings')}</T>
+          <T size={11.5} color={C.g} lines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{t('%s ads available', res && !busy ? String(total) : '–')}</T>
+        </View>
+      }>
         <TopBtn name="heart" onPress={() => goTab('saved')} label={t('Saved ads')} />
       </TopBar>
 
+      {tutorial && <VideoSheet open={sheet === 'tutorial'} video={{ url: tutorial }} onClose={() => setSheet('')} />}
       <TreePicker
         open={sheet === 'cat'}
         onClose={() => switchFilterSheet('filters')}
@@ -451,15 +471,12 @@ export default function Listings({ navigation, route }) {
           <Input style={{ flex: 1 }} keyboardType="number-pad" placeholder={t('Price up to')} value={String(draft.pmax || '')} onChangeText={(v) => setDraft({ ...draft, pmax: v.replace(/[^\d]/g, '') })} />
         </View>
         <T w="s" style={s.lbl}>{t('Condition')}</T>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          {[['', 'Any'], ['New', 'New'], ['Used', 'Used']].map(([k, l]) => (
-            <Chip key={l} label={t(l)} on={(draft.cond || '') === k} onPress={() => setDraft({ ...draft, cond: k })} />
-          ))}
-        </View>
+        <Choices gap={8} value={draft.cond || ''} onChange={cond => setDraft(d => ({ ...d, cond }))}
+          items={[{ value: '', label: t('Any') }, { value: 'New', label: t('New') }, { value: 'Used', label: t('Used') }]} />
         <T w="s" style={s.lbl}>{t('Featured ads')}</T>
-        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 6 }}>
-          <Chip label={t('Any')} on={!draft.feat} onPress={() => setDraft({ ...draft, feat: '' })} />
-          <Chip label={t('Featured only')} on={!!draft.feat} onPress={() => setDraft({ ...draft, feat: 1 })} />
+        <View style={{ marginBottom: 6 }}>
+          <Choices gap={8} value={draft.feat ? 1 : ''} onChange={feat => setDraft(d => ({ ...d, feat }))}
+            items={[{ value: '', label: t('Any') }, { value: 1, label: t('Featured only') }]} />
         </View>
       </Sheet>
     </View>

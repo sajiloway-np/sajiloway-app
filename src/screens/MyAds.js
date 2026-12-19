@@ -6,7 +6,7 @@ import {t} from '../i18n';
 import {useHorizontalSwipe} from '../navigator';
 import {useApp} from '../state';
 import {C} from '../theme';
-import {Button, Chip, Glass, Icon, Input, Skel, T} from '../ui';
+import {Button, Chip, Choices, Glass, Icon, Input, Skel, T} from '../ui';
 import {MemberPage, Panel} from '../ui/Member';
 import DateField from '../ui/DateField';
 import OwnerAdCard from '../ui/OwnerAdCard';
@@ -46,7 +46,7 @@ async function readAll(token, q, status, signal, first) {
   return Array.from(byId.values());
 }
 
-function Circle({name, label, testID, onPress, yellow, small, active}) {
+function Circle({name, label, testID, onPress, yellow=false, small=false, active=false}) {
   const size = small ? 38 : 46;
   const [hover, setHover] = useState(false);
   return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label}
@@ -66,6 +66,7 @@ function useStatusDrag(scroll) {
     if (Platform.OS!=='web') return;
     const el = scroll.current?.getScrollableNode?.() || scroll.current;
     if (!el?.addEventListener) return;
+    Object.assign(el.style, { scrollbarWidth:'none', userSelect:'none', cursor:'grab', overscrollBehaviorX:'contain' });
     let down, moved = false;
     const start = e => {
       moved=false;
@@ -110,14 +111,13 @@ function StatusFilters({ label, items, value, onChange }) {
   return <View style={{ gap: 8 }}>
     <T size={13} w="s">{label}</T>
     <ScrollView horizontal ref={scroll} testID="ad-status-scroll"
-      onTouchStart={()=>{ if(horizontalTouch) horizontalTouch.current=true; }}
+      onTouchStart={horizontalTouch}
       keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}
       onLayout={e=>{width.current=e.nativeEvent.layout.width;}}
-      style={Platform.OS==='web' ? {scrollbarWidth:'none',userSelect:'none',cursor:'grab',overscrollBehaviorX:'contain'} : undefined}
       contentContainerStyle={{gap:7,alignItems:'center',paddingBottom:2}}>
       {Object.entries(items).map(([key,name])=>
         <View key={key} onLayout={e=>{positions.current[key]=e.nativeEvent.layout;}}>
-          <Chip on={key===value} label={name} onPress={()=>choose(key)}/>
+          <Chip choice on={key===value} label={name} onPress={()=>choose(key)}/>
         </View>)}
     </ScrollView>
   </View>;
@@ -125,10 +125,7 @@ function StatusFilters({ label, items, value, onChange }) {
 
 function FilterSheet({open,close,filters,apply,source,retry,ne}) {
   const [draft, set] = useState(filters);
-  const [custom, showCustom] = useState(false);
-  useEffect(()=>{
-    if (open) { set(filters); showCustom(!!(filters.from||filters.to)); }
-  },[open,filters]);
+  const [custom, showCustom] = useState(!!(filters.from || filters.to));
   const choices = useMemo(()=>[...new Set((source.rows||[]).map(r=>r.c).filter(Boolean))].sort((a,b)=>a.localeCompare(b)),[source.rows]);
   const invalid = custom && (!validDate(draft.from) || !validDate(draft.to) || (draft.from && draft.to && draft.from>draft.to));
   const action = (id,title,fn,disabled,yellow) => <Pressable testID={id} accessibilityRole="button"
@@ -144,8 +141,8 @@ function FilterSheet({open,close,filters,apply,source,retry,ne}) {
       <T w="s">{ne?'पोस्ट गरेको मिति':'Date posted'}</T>
       <View style={{flexDirection:'row',gap:7,flexWrap:'wrap'}}>
         {[[0,ne?'सबै मिति':'All dates'],[1,ne?'आज':'Today'],[7,ne?'पछिल्लो ७ दिन':'Last 7 days'],[30,ne?'पछिल्लो ३० दिन':'Last 30 days']].map(([days,label])=>
-          <Chip key={days} label={label} on={!custom && draft.days===days} onPress={()=>{showCustom(false);set({...draft,days,from:'',to:''});}}/>)}
-        <Chip label={ne?'मिति छान्नुहोस्':'Custom range'} on={custom} onPress={()=>{showCustom(true);set({...draft,days:0});}}/>
+          <Chip choice key={days} label={label} on={!custom && draft.days===days} onPress={()=>{showCustom(false);set({...draft,days,from:'',to:''});}}/>)}
+        <Chip choice label={ne?'मिति छान्नुहोस्':'Custom range'} on={custom} onPress={()=>{showCustom(true);set({...draft,days:0});}}/>
       </View>
       {custom && <>
         <DateField fields={['from','to'].map((key,i)=>({
@@ -158,10 +155,8 @@ function FilterSheet({open,close,filters,apply,source,retry,ne}) {
       {source.error ? <>
         <T color={C.red}>{source.error}</T><Button small title={ne?'पुनः प्रयास':'Retry'} onPress={retry}/>
       </> : !source.rows ? <T size={14} color={C.g}>{t('Loading…')}</T> :
-        <View style={{flexDirection:'row',gap:7,flexWrap:'wrap'}}>
-          {['',...choices].map(c=><Chip key={c} label={c||t('All categories')} on={draft.category===c}
-            onPress={()=>set({...draft,category:c})}/>)}
-        </View>}
+        <Choices value={draft.category} onChange={category=>set({...draft,category})}
+          items={['',...choices].map(c=>({value:c,label:c||t('All categories')}))}/>}
     </View>
   </Sheet>;
 }
@@ -190,11 +185,11 @@ export default function MyAds({navigation}) {
   const [search,type] = useState('');
   const [q,setQuery] = useState('');
   const [open,toggle] = useState(false);
+  const [filterSession, beginFilter] = useState(0);
   const [filters,setFilters] = useState(emptyFilters);
   const [source,setSource] = useState({});
   const [result,show] = useState(null);
-  const [loading,wait] = useState(true);
-  const [error,fail] = useState('');
+  const [settled, complete] = useState(null);
   const filtered = isFiltered(filters);
   // Local filters work across pages. Ordinary status and text searches
   // continue to use the server's own pagination and search semantics.
@@ -203,16 +198,18 @@ export default function MyAds({navigation}) {
   const data = result?.key===key ? result.value : null;
   const inventory = useRef(null);
   const stamp = lang+'-'+adsVersion;
+  const requestKey = stamp + key;
+  const loading = settled?.key !== requestKey;
+  const error = !loading && settled.error;
   const load = useCallback(async (force=false)=>{
     listRead.current?.abort();
     const request = listRead.current = new AbortController();
     const valid = () => !request.signal.aborted && currentSession(token);
-    wait(true); fail('');
     try {
       let value;
       if (filtered) {
         const cached = !force && !status && !q && inventory.current?.stamp===stamp && inventory.current.rows;
-        const rows = cached || await readAll(token,q,status,request.signal);
+        const rows = await (cached || readAll(token,q,status,request.signal));
         if (!valid()) return;
         if (!q && !status) inventory.current={rows,stamp};
         value={rows,total:rows.length};
@@ -223,10 +220,15 @@ export default function MyAds({navigation}) {
       }
       if (!q && !status && Number.isInteger(value.total)) updateCounts({all:value.total});
       show({key,value});
+      complete({key:requestKey});
     } catch(e) {
-      if (valid()) fail(e.message);
-    } finally { if (valid()) wait(false); }
-  },[key,token,filtered,q,status,stamp,requested,updateCounts]);
+      if (valid()) complete({key:requestKey, error:e.message});
+    }
+  },[key,requestKey,token,filtered,q,status,stamp,requested,updateCounts]);
+  const reload = () => {
+    complete(null);
+    return load(true);
+  };
   useEffect(()=>{
     load();
     return ()=>listRead.current?.abort();
@@ -250,12 +252,12 @@ export default function MyAds({navigation}) {
   const apply = f => { setFilters(f); move(1); close(); };
   const submit = () => {
     Keyboard.dismiss();
-    if (page===1 && search.trim()===q) load(true);
+    if (page===1 && search.trim()===q) reload();
     setQuery(search.trim()); move(1);
   };
   const refresh = () => {
     inventory.current=null;
-    return Promise.all([load(true), refreshMe(true), refreshOptions()]);
+    return Promise.all([reload(), refreshMe(true), refreshOptions()]);
   };
   const matched = useMemo(()=>{
     if (!data || !filtered) return null;
@@ -282,7 +284,7 @@ export default function MyAds({navigation}) {
           value={search} onChangeText={type} returnKeyType="search" onSubmitEditing={submit}
           right={<Circle testID="my-ads-submit" name="search" label={t('Search')} small yellow onPress={submit}/>}/>
         <Circle testID="my-ads-filters" name="filter" label={t('Filters')} active={filtered}
-          onPress={()=>{Keyboard.dismiss();toggle(true);loadChoices();}}/>
+          onPress={()=>{Keyboard.dismiss();beginFilter(n=>n+1);toggle(true);loadChoices();}}/>
       </View>
       {filtered && <View style={{flexDirection:'row',gap:7,flexWrap:'wrap'}}>
         {!!filters.category && <Chip on label={filters.category} onPress={()=>apply({...filters,category:''})} onClear/>}
@@ -295,9 +297,9 @@ export default function MyAds({navigation}) {
         items={ne?{'':'सबै',publish:'सक्रिय',pending:'समीक्षामा',draft:'मस्यौदा',umc_rejected:'अस्वीकृत',umc_expired:'म्याद सकिएको',umc_archived:'बिक्री भयो'}:
         {'':'All',publish:'Live',pending:'Pending',draft:'Drafts',umc_rejected:'Rejected',umc_expired:'Expired',umc_archived:'Sold / closed'}}/>
     </View>
-    <FilterSheet open={open} close={close} filters={filters} apply={apply} source={source} retry={loadChoices} ne={ne}/>
+    <FilterSheet key={filterSession} open={open} close={close} filters={filters} apply={apply} source={source} retry={loadChoices} ne={ne}/>
     {!!error && <Panel><T color={C.red} accessibilityRole="alert">{error}</T>
-      <Button small kind="g" title={ne?'पुनः प्रयास':'Retry'} onPress={()=>load(true)}/></Panel>}
+      <Button small kind="g" title={ne?'पुनः प्रयास':'Retry'} onPress={reload}/></Panel>}
     {!data && !error && !rows.length ? <AdSkeletons/> : <>
       {rows.map(row=><OwnerAdCard key={row.id} row={row} navigation={navigation} onChanged={adsChanged}/>)}
       {!!data && !rows.length && !loading && <T center color={C.g}>{ne?'कुनै विज्ञापन भेटिएन।':'No ads found.'}</T>}

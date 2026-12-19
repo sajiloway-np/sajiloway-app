@@ -9,7 +9,7 @@ import { C } from '../theme';
 import { API } from '../config';
 import { getLang, t } from '../i18n';
 import { Loading, T } from '../ui';
-import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
+import TopBar, { TopBtn, useTopGap } from '../ui/TopBar';
 
 /** The address as the app opens it: the app mark and the app's language. */
 export function appUrl(url) {
@@ -19,42 +19,49 @@ export function appUrl(url) {
   return base + sep + 'sw_app=1&umc_l=' + (getLang() === 'ne' ? 'ne' : 'en') + (hash !== undefined ? '#' + hash : '');
 }
 
-export default function WebPage({ route, navigation, onBack }) {
-  const top = useTopGap(0);
+async function readPage(key, signal) {
+  const response = await fetch(API + '/app/page/' + key + '?umc_l=' + (getLang() === 'ne' ? 'ne' : 'en'),
+    { credentials: 'omit', cache: 'no-store', signal });
+  if (!response.ok) throw Error('Page unavailable');
+  const data = await response.json();
+  if (typeof data.html !== 'string') throw Error('Invalid page');
+  return data.html;
+}
+
+export default function WebPage({ route, navigation = undefined, onBack = undefined }) {
   const p = (route && route.params) || {};
-  const back = onBack || (() => navigation.goBack());
+  const back = useCallback(() => onBack ? onBack() : navigation.goBack(), [onBack, navigation]);
   const src = useMemo(() => appUrl(p.url), [p.url]);
+  return <PageViewer key={JSON.stringify([p.pageKey, src])} p={p} src={src} back={back} />;
+}
+
+function PageViewer({ p, src, back }) {
+  const top = useTopGap(0);
   const [loading, setLoading] = useState(true);
   const publicPage = Platform.OS === 'web' && ['about', 'privacy', 'terms', 'help'].includes(p.pageKey);
   const [html, setHtml] = useState(null);
   const [failed, setFailed] = useState(false);
-  const read = useRef(0);
+  const read = useRef(null);
   const [frame, setFrame] = useState(0);
   const pendingFrame = useRef(null);
-  const loadPage = useCallback(async () => {
-    const id = ++read.current;
-    try {
-      const r = await fetch(API + '/app/page/' + p.pageKey + '?umc_l=' + (getLang() === 'ne' ? 'ne' : 'en'),
-        { credentials: 'omit', cache: 'no-store' });
-      if (!r.ok) throw Error('Page unavailable');
-      const data = await r.json();
-      if (typeof data.html !== 'string') throw Error('Invalid page');
-      if (read.current === id) { setHtml(data.html); setFailed(false); }
-    } catch {
-      if (read.current === id) setFailed(true);
+  const loadPage = useCallback(() => {
+    read.current?.abort();
+    const request = new AbortController();
+    read.current = request;
+    return readPage(p.pageKey, request.signal).then(content => {
+      if (!request.signal.aborted) { setHtml(content); setFailed(false); }
+      return true;
+    }).catch(() => {
+      if (!request.signal.aborted) setFailed(true);
       return false;
-    } finally {
-      if (read.current === id) setLoading(false);
-    }
-    return true;
+    }).finally(() => {
+      if (!request.signal.aborted) setLoading(false);
+    });
   }, [p.pageKey]);
   useEffect(() => {
-    if (publicPage) {
-      setLoading(true); setFailed(false); setHtml(null);
-      loadPage();
-    }
-    return () => { ++read.current; pendingFrame.current?.(); };
-  }, [publicPage, loadPage, src]);
+    if (publicPage) loadPage();
+    return () => { read.current?.abort(); pendingFrame.current?.(); };
+  }, [publicPage, loadPage]);
 
   // Cross-origin frames keep their own gestures. A pull from the app header
   // refreshes the page, while ordinary scrolling inside the frame stays local.
@@ -80,7 +87,7 @@ export default function WebPage({ route, navigation, onBack }) {
     WebBrowser.openBrowserAsync(src, { toolbarColor: C.bg, controlsColor: C.k, dismissButtonStyle: 'close', presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET })
       .catch(() => {})
       .finally(back);
-  }, [src]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [src, back]);
 
   return (
     <View {...pull.props} style={{ flex: 1, backgroundColor: C.bg }}>
@@ -106,12 +113,9 @@ export default function WebPage({ route, navigation, onBack }) {
         ) : null}
       </View>
       {pull.indicator}
-      <TopBar>
-        <TopBtn name="back" onPress={back} label={t('Back')} />
-        <TopPill style={{ paddingLeft: 16 }}>
-          <T w="b" size={17} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.4 }}>{p.title || 'SajiloWay'}</T>
-        </TopPill>
-        <View style={{ flex: 1 }} />
+      <TopBar onBack={back} heading={
+        <T w="b" size={17} lines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ flexShrink: 1, letterSpacing: getLang() === 'ne' ? 0 : -0.4 }}>{p.title || 'SajiloWay'}</T>
+      }>
         <TopBtn name="globe" onPress={() => WebBrowser.openBrowserAsync(src).catch(() => {})} label={t('Open in browser')} />
       </TopBar>
     </View>
@@ -127,6 +131,7 @@ export function showPage(url, title) {
 
 export function PageHost() {
   const [page, setPage] = useState(null);
+  const dismiss = useCallback(() => setPage(null), []);
   useEffect(() => {
     SHOW = setPage;
     return () => {
@@ -135,8 +140,8 @@ export function PageHost() {
   }, []);
   if (!page) return null;
   return (
-    <Modal visible transparent={false} animationType="slide" onRequestClose={() => setPage(null)}>
-      <WebPage route={{ params: page }} onBack={() => setPage(null)} />
+    <Modal visible transparent={false} animationType="slide" onRequestClose={dismiss}>
+      <WebPage route={{ params: page }} onBack={dismiss} />
     </Modal>
   );
 }

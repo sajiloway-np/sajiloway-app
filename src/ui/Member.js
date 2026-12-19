@@ -9,8 +9,8 @@ import { t } from '../i18n';
 import { usePullRefresh } from './usePullRefresh';
 import { useApp } from '../state';
 import { useCategories } from '../data';
-import { Button, Chip, Input, Skel, T, useBottomGap } from './index';
-import TopBar, { TopBtn, TopPill, useTopGap } from './TopBar';
+import { Button, Choices, Input, Skel, T, useBottomGap } from './index';
+import TopBar, { TopPill, useTopGap } from './TopBar';
 import TreePicker from './TreePicker';
 import KeyboardFrame from './KeyboardFrame';
 
@@ -20,7 +20,10 @@ const layout = StyleSheet.create({
   progress: { paddingLeft: 6, paddingRight: 6, paddingVertical: 8, borderRadius: 28 },
 });
 
-export function MemberPage({ navigation, title, back = true, children, scroll, steps, controls, headerRight, onRefresh }) {
+export function MemberPage({
+  navigation, title, back = true, children = undefined, scroll = undefined,
+  steps = undefined, controls = undefined, headerRight = undefined, onRefresh = undefined,
+}) {
   const top = useTopGap(10);
   const bottom = useBottomGap(24);
   const inset = useSafeAreaInsets();
@@ -58,15 +61,15 @@ export function MemberPage({ navigation, title, back = true, children, scroll, s
         {controls}
       </View>
     )}
-    <TopBar>
-      {back && <TopBtn name="back" label={t('Back')} onPress={() => navigation.goBack()} />}
-      <TopPill style={{ paddingLeft: 16 }}><T w="b" size={18} lines={1} style={{flexShrink:1}}>{title}</T></TopPill>
-      {headerRight && <><View style={{flex:1}}/>{headerRight}</>}
+    <TopBar onBack={back ? () => navigation.goBack() : undefined} heading={
+      <T w="b" size={18} lines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{flexShrink:1}}>{title}</T>
+    }>
+      {headerRight}
     </TopBar>
   </KeyboardFrame>;
 }
 
-export function Panel({ title, children }) {
+export function Panel({ title = undefined, children }) {
   return <View style={{ padding: 18, gap: 13, backgroundColor: C.card, borderRadius: 22, borderWidth: 1, borderColor: C.line }}>
     {title && <T size={18} w="b">{title}</T>}
     {children}
@@ -86,24 +89,24 @@ export function AccountPlaceholder({ compact = false }) {
         <View style={{flex:1,gap:10}}><Skel w="52%" h={20}/><Skel w="80%" h={13}/></View>
       </View>
     </Panel>
-    {!compact && <Panel>{[60,72,46,55].map(w=><Skel key={w} w={w+'%'} h={14}/>)}</Panel>}
+    {!compact && <Panel>{[60,72,46,55].map(w=><Skel key={w} w={`${w}%`} h={14}/>)}</Panel>}
   </View>;
 }
 
-export function Field({ label, required, multiline, ...rest }) {
+export function Field({ label, required = false, multiline = undefined, ...rest }) {
   return <View style={{ gap: 6 }}><T size={13} w="s">{label}{required ? " *" : ""}</T>
     <Input accessibilityLabel={label} multiline={multiline} style={multiline ? { height: 120, borderRadius: 16, alignItems: 'flex-start', paddingVertical: 12 } : null}
       inputStyle={multiline ? { height: 94, textAlignVertical: 'top' } : null} {...rest} /></View>;
 }
 
-export function Options({ label, required, items, value, onChange }) {
+export function Options({ label, required = false, clearable = false, items, value, onChange }) {
   return <View style={{ gap: 8 }}><T size={13} w="s">{label}{required ? " *" : ""}</T>
-    <View style={{ flexDirection: 'row', gap: 7, flexWrap: 'wrap' }}>
-      {Object.entries(items).map(([v, name]) => <Chip key={v} on={v === value} label={name} onPress={() => onChange(v)} />)}
-    </View></View>;
+    <Choices clearable={clearable} value={value} onChange={onChange}
+      items={Object.entries(items).map(([key, name]) => ({ value: key, label: name }))} />
+  </View>;
 }
 
-export function PlaceOrCategory({ required, category, value, onChange }) {
+export function PlaceOrCategory({ required = false, category = false, value, onChange }) {
   const [open, set] = useState(false);
   const data = useCategories();
   const list = (category ? data.list : data.locs) || [];
@@ -134,7 +137,9 @@ export async function upload(asset) {
     body.append('file', file, file.name || asset.fileName || 'photo.jpg');
   } else {
     const type = asset.mimeType || 'image/jpeg';
-    body.append('file', { uri: asset.uri, type, name: asset.fileName || 'photo.' + type.split('/')[1] });
+    // The native FormData implementation also accepts image picker URIs.
+    const nativeBody = /** @type {FormData & { append(key: string, value: FormDataValue): void }} */ (body);
+    nativeBody.append('file', { uri: asset.uri, type, name: asset.fileName || 'photo.' + type.split('/')[1] });
   }
   const result = await post('/me/upload', body, { timeout: 90000 });
   if (!result?.id) throw new Error(t('Something went wrong. Please try again.'));

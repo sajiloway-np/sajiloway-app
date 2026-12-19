@@ -1,7 +1,10 @@
 // The phone's location (only when the person allows it) and notifications.
 import { Platform, Linking } from 'react-native';
 import * as Location from 'expo-location';
-import * as Notifications from 'expo-notifications';
+import {
+  AndroidImportance, getExpoPushTokenAsync, getPermissionsAsync, requestPermissionsAsync,
+  scheduleNotificationAsync, setNotificationChannelAsync, setNotificationHandler,
+} from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import { get } from './api';
@@ -44,7 +47,7 @@ export async function locationState() {
   try {
     const p = await Location.getForegroundPermissionsAsync();
     return p.status === 'granted' ? 'granted' : p.canAskAgain === false ? 'denied' : 'prompt';
-  } catch (e) {
+  } catch {
     return 'prompt';
   }
 }
@@ -65,7 +68,7 @@ export async function locate(ask = true) {
     const ps = await places();
     const place = nearest(ps, lat, lng, ['a'], 6) || nearest(ps, lat, lng, ['c'], 80);
     return place ? { status: 'on', place } : { status: 'out' };
-  } catch (e) {
+  } catch {
     return { status: 'fail' };
   }
 }
@@ -74,18 +77,18 @@ export async function locate(ask = true) {
 
 // Show notifications also while the app is open.
 try {
-  Notifications.setNotificationHandler({
+  setNotificationHandler({
     handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
   });
-} catch (e) {
+} catch {
   // Not needed: carry on quietly.
 }
 
 export async function notifState() {
   try {
-    const p = await Notifications.getPermissionsAsync();
+    const p = await getPermissionsAsync();
     return p.status === 'granted' ? 'granted' : p.canAskAgain === false ? 'denied' : 'prompt';
-  } catch (e) {
+  } catch {
     return 'prompt';
   }
 }
@@ -94,11 +97,11 @@ export async function notifState() {
 export async function askNotifications() {
   try {
     if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync('default', { name: 'SajiloWay', importance: Notifications.AndroidImportance.HIGH, sound: 'default' });
+      await setNotificationChannelAsync('default', { name: 'SajiloWay', importance: AndroidImportance.HIGH, sound: 'default' });
     }
-    const p = await Notifications.requestPermissionsAsync();
+    const p = await requestPermissionsAsync();
     return p.status === 'granted' ? 'granted' : p.canAskAgain === false ? 'denied' : 'prompt';
-  } catch (e) {
+  } catch {
     return 'prompt';
   }
 }
@@ -113,9 +116,9 @@ export async function pushToken() {
     if ((await notifState()) !== 'granted') return '';
     const projectId = (Constants.expoConfig && Constants.expoConfig.extra && Constants.expoConfig.extra.eas && Constants.expoConfig.extra.eas.projectId) || (Constants.easConfig && Constants.easConfig.projectId);
     if (!projectId) return '';
-    const r = await Notifications.getExpoPushTokenAsync({ projectId });
+    const r = await getExpoPushTokenAsync({ projectId });
     return (r && r.data) || '';
-  } catch (e) {
+  } catch {
     return '';
   }
 }
@@ -123,9 +126,9 @@ export async function pushToken() {
 /** A notification made by the app itself – shows how notifications look (works in Expo Go too). */
 export async function testNotification(title, body, data) {
   try {
-    await Notifications.scheduleNotificationAsync({ content: { title, body, sound: 'default', data: data || {} }, trigger: null });
+    await scheduleNotificationAsync({ content: { title, body, sound: 'default', data: data || {} }, trigger: null });
     return true;
-  } catch (e) {
+  } catch {
     return false;
   }
 }
@@ -133,7 +136,7 @@ export async function testNotification(title, body, data) {
 export function openSettings() {
   try {
     Linking.openSettings();
-  } catch (e) {
+  } catch {
     // Not needed: carry on quietly.
   }
 }

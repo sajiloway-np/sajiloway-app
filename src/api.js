@@ -3,14 +3,15 @@
 // Errors always come back as a friendly message – never technical text.
 import { Platform } from 'react-native';
 import { API, SITE } from './config';
+import { getLang, t } from './i18n';
 
 // The preview link runs on another web address than the website: browsers then only allow the standard
 // "Authorization" header, so the SajiloWay extra headers are left out there (the phone app sends them).
 const CROSS = Platform.OS === 'web' && typeof window !== 'undefined' && window.location && window.location.origin !== SITE;
-import { getLang, t } from './i18n';
 
 const S = { token: '', guest: '', onSignedOut: null };
 
+/** @param {{ token?: string, guest?: string, onSignedOut?: () => void }} [auth] */
 export function setAuth({ token, guest, onSignedOut } = {}) {
   if (token !== undefined) S.token = token || '';
   if (guest !== undefined) S.guest = guest || '';
@@ -38,6 +39,9 @@ function qs(query) {
 /**
  * request('GET', '/listings', { query: { q: 'car' } })
  * request('POST', '/app/signin', { body: {...} })
+ * @param {string} method
+ * @param {string} path
+ * @param {{ query?: Record<string, unknown>, body?: object, timeout?: number, signal?: AbortSignal, fresh?: boolean }} [options]
  */
 export async function request(method, path, { query, body, timeout = 25000, signal, fresh = false } = {}) {
   // Preview link only: its own tag, so the website's cache keeps a separate copy made for the preview
@@ -67,7 +71,7 @@ export async function request(method, path, { query, body, timeout = 25000, sign
       ...(publicFeed ? { credentials: 'omit' } : {}),
       ...(Platform.OS === 'web' && method === 'GET' && (fresh || (session && path.startsWith('/me'))) ? {cache:'no-store'} : {}),
       body: multipart ? body : body !== undefined ? JSON.stringify(body) : undefined, signal: ctl ? ctl.signal : undefined });
-  } catch (e) {
+  } catch {
     if (timer) clearTimeout(timer);
     throw new ApiError(t('No internet connection. Please check it and try again.'), 'offline', 0);
   }
@@ -75,7 +79,7 @@ export async function request(method, path, { query, body, timeout = 25000, sign
   let data = null;
   try {
     data = await res.json();
-  } catch (e) {
+  } catch {
     data = null;
   }
   if (res.ok) return data;

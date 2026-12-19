@@ -8,7 +8,7 @@ import { get } from '../api';
 import { useApp } from '../state';
 import { goTab } from '../nav';
 import { AdCard, CardSkel, Empty, StackBack, T, toast, useBottomGap } from '../ui';
-import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
+import TopBar, { useTopGap } from '../ui/TopBar';
 import { SceneBody } from '../navigator';
 
 export default function Saved({ navigation, route }) {
@@ -19,38 +19,41 @@ export default function Saved({ navigation, route }) {
   const { saved, savedCards, savedError, syncSaved, token, toggleSaved, isSaved, lang } = useApp();
   const top = useTopGap(8);
   const bottom = useBottomGap(10);
-  const [guest, setItems] = useState(null);
-  const [guestError, setErr] = useState('');
-
-  const items = token ? savedCards || (savedError ? [] : null) : guest;
-  const err = token ? savedError : guestError;
-  const sequence = useRef(0);
+  const [guest, setGuest] = useState(null);
+  const ids = token ? '' : saved.join(',');
+  const items = token ? savedCards || (savedError ? [] : null) : ids ? guest?.items : [];
+  const err = token ? savedError : guest?.ids === ids && guest.lang === lang ? guest.error : '';
+  const pending = useRef({ id: 0 });
   const load = useCallback(async (fresh = false) => {
-    const request = ++sequence.current;
-    setErr('');
+    const current = pending.current;
+    const request = ++current.id;
     try {
       if (token) {
         const synced = await syncSaved(null, fresh);
-        if (!synced && fresh) toast(t('Something went wrong. Please try again.'));
-      } else if (saved.length) {
-        const r = await get('/cards', { ids: saved.join(',') }, { fresh });
-        if (request !== sequence.current) return;
+        if (request === current.id && !synced && fresh) toast(t('Something went wrong. Please try again.'));
+      } else if (ids) {
+        const r = await get('/cards', { ids }, { fresh });
+        if (request !== current.id) return;
         if (!Array.isArray(r?.items)) throw new Error(t('Something went wrong. Please try again.'));
-        setItems(r.items);
-      } else setItems([]);
+        setGuest({ ids, lang, items: r.items });
+      }
     } catch (e) {
-      if (request !== sequence.current) return;
+      if (request !== current.id) return;
       if (fresh) toast(e.message);
-      setErr(e.message);
-      setItems((x) => x || []);
+      if (!token) setGuest(previous => ({ ids, lang, items: previous?.items || [], error: e.message }));
     }
-  }, [token, lang, syncSaved, token ? '' : saved.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [token, lang, syncSaved, ids]);
 
   useEffect(() => {
+    const current = pending.current;
     load();
-    return () => { ++sequence.current; };
+    return () => { current.id++; };
   }, [load]);
-  const pull = usePullRefresh(() => load(true), top);
+  const refresh = () => {
+    if (!token && err) setGuest(previous => ({ ...previous, error: '' }));
+    return load(true);
+  };
+  const pull = usePullRefresh(refresh, top);
 
   const list = (items || []).filter((x) => isSaved(x.id));
   const rows = [];
@@ -79,7 +82,7 @@ export default function Saved({ navigation, route }) {
               {Array.from({ length: cols * 2 }).map((_, k) => <CardSkel key={k} width={cardW} />)}
             </View>
           ) : err ? (
-            <Empty icon="globe" title={err} button={t('Try again')} onPress={() => load(true)} />
+            <Empty icon="globe" title={err} button={t('Try again')} onPress={refresh} />
           ) : (
             <Empty icon="heart" title={t('Your saved ads appear here.')} text={t('Tap the heart on any ad to save it.')} button={t('Browse all ads')} onPress={() => goTab('listings', { key: Date.now() })} />
           )
@@ -87,14 +90,12 @@ export default function Saved({ navigation, route }) {
       />
       </SceneBody>
       {pull.indicator}
-      <TopBar>
-        <TopPill style={{ paddingLeft: 16, paddingVertical: 4 }}>
-          <View style={{ flexShrink: 1, alignItems: Platform.OS === 'ios' ? 'center' : 'flex-start' }}>
-            <T w="b" size={17} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.5 }}>{t('Saved ads')}</T>
-            {list.length ? <T size={11.5} color={C.g}>{t('%s ads', list.length)}</T> : null}
-          </View>
-        </TopPill>
-      </TopBar>
+      <TopBar twoLines heading={
+        <View style={{ flexShrink: 1, alignItems: Platform.OS === 'ios' ? 'center' : 'flex-start' }}>
+          <T w="b" size={17} lines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ flexShrink: 1, letterSpacing: getLang() === 'ne' ? 0 : -0.5 }}>{t('Saved ads')}</T>
+          {list.length ? <T size={11.5} color={C.g}>{t('%s ads', list.length)}</T> : null}
+        </View>
+      } />
     </View>
   );
 }

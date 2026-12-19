@@ -1,6 +1,6 @@
 // SajiloWay app – start here.
 // Screens, the floating menu bar, pop-ups, light / dark / auto look, notification taps and re-asking.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useEffectEvent, useState } from 'react';
 import { Animated, Keyboard, Platform, StyleSheet, View } from 'react-native';
 import Pressable from './src/ui/Pressable';
 import { tapHaptic } from './src/haptics';
@@ -109,7 +109,7 @@ function TabBar({ tabs, active, onPress: select }) {
 
 /** One menu icon: the chosen one lifts, its soft highlight and yellow dot fade in. */
 function TabItem({ tab, on, onPress }) {
-  const a = React.useRef(new Animated.Value(on ? 1 : 0)).current;
+  const [a] = useState(() => new Animated.Value(on ? 1 : 0));
   useEffect(() => {
     Animated.timing(a, { toValue: on ? 1 : 0, useNativeDriver: Platform.OS !== 'web', duration: 85 }).start();
   }, [on, a]);
@@ -135,7 +135,7 @@ function Main() {
         const sc = SCREENS[tab.key] || [WebTab, { page: 'post' }];
         return { key: tab.key, component: sc[0], params: sc[1] };
       }),
-    [tabs.map((x) => x.key).join(',')] // eslint-disable-line react-hooks/exhaustive-deps
+    [tabs]
   );
   return <Navigator tabs={list} screens={PAGES} insetTop={insets.top} insetBottom={insets.bottom} renderTabBar={(p) => <TabBar {...p} tabs={tabs} />} />;
 }
@@ -145,11 +145,12 @@ function ReAsk() {
   const app = useApp();
   const { config, onboarded, place, savePlace } = app;
   const [what, setWhat] = useState('');
+  const hasPlace = useEffectEvent(() => !!place);
   useEffect(() => {
     if (!onboarded || !config || Platform.OS === 'web') return;
     const timer = setTimeout(async () => {
       const days = (k) => Math.max(1, (config.reask && config.reask[k]) || 7) * 86400000;
-      if (!place && (await locationState()) === 'prompt') {
+      if (!hasPlace() && (await locationState()) === 'prompt') {
         const at = await store.get('asked_loc', 0);
         if (Date.now() - at > days('location_days')) return setWhat('loc');
       }
@@ -159,7 +160,7 @@ function ReAsk() {
       }
     }, 4000);
     return () => clearTimeout(timer);
-  }, [onboarded, config]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [onboarded, config]);
   const w = (config && config.welcome) || {};
   const close = async () => {
     await store.set(what === 'loc' ? 'asked_loc' : 'asked_push', Date.now());
@@ -186,12 +187,12 @@ function ReAsk() {
 
 /** Tapping a notification opens the right screen (and tells the website it was opened). */
 function useNotificationTaps(ready) {
-  const app = useApp();
+  const { deviceId } = useApp();
   useEffect(() => {
     if (!ready || Platform.OS === 'web') return;
     const handle = (resp) => {
       const d = (resp && resp.notification && resp.notification.request && resp.notification.request.content && resp.notification.request.content.data) || {};
-      if (d.nid) post('/app/notification/open', { nid: d.nid, device_id: app.deviceId() }).catch(() => {});
+      if (d.nid) post('/app/notification/open', { nid: d.nid, device_id: deviceId() }).catch(() => {});
       const go = () => {
         if (!navRef.isReady()) return setTimeout(go, 300);
         if (d.type === 'chat') nav.navigate('tab_chat');
@@ -204,11 +205,11 @@ function useNotificationTaps(ready) {
     try {
       sub = Notifications.addNotificationResponseReceivedListener(handle);
       Notifications.getLastNotificationResponseAsync().then((r) => r && handle(r)).catch(() => {});
-    } catch (e) {
+    } catch {
       // Not needed: carry on quietly.
     }
     return () => sub && sub.remove();
-  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, deviceId]);
 }
 
 function Root() {

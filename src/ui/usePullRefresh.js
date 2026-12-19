@@ -151,7 +151,7 @@ export function usePullRefresh(onRefresh, top = 64, enabled = true) {
   const id = 'sw-pull-' + useId();
   const [refreshing, setRefreshing] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const amount = useRef(new Animated.Value(0)).current;
+  const [amount] = useState(() => new Animated.Value(0));
   const busy = useRef(false);
   const mounted = useRef(false);
   const callback = useRef(onRefresh);

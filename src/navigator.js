@@ -13,7 +13,7 @@ import { bindSwipeBack, iosEdgeGesture } from './swipeBack';
 
 const RouteCtx = createContext(null);
 const SheetCtx = createContext(null);
-const HorizontalCtx = createContext(null);
+const HorizontalCtx = createContext(undefined);
 export const useHorizontalSwipe = () => useContext(HorizontalCtx);
 const ND = Platform.OS !== 'web';
 let CONTROLLER = null;
@@ -41,6 +41,8 @@ export function useSheetScroll(extra) {
   // While the ad is partly open, let the sheet own vertical swipes. Keep
   // the nested photo strip and desktop wheel scrolling available.
   const partial = sh?.half && !sh.isExpanded();
+  /** @type {import('react-native').ViewStyle & { overscrollBehavior: 'none', touchAction?: 'pan-x pinch-zoom' }} */
+  const webStyle = { overscrollBehavior: 'none', touchAction: partial ? 'pan-x pinch-zoom' : undefined };
   return {
     scrollEnabled: ND && partial ? false : undefined,
     scrollEventThrottle: 16,
@@ -48,7 +50,7 @@ export function useSheetScroll(extra) {
       if (sh) sh.track(e.nativeEvent.contentOffset.y);
       if (onScroll) onScroll(e);
     },
-    style: !ND ? { overscrollBehavior: 'none', touchAction: partial ? 'pan-x pinch-zoom' : undefined } : undefined,
+    style: ND ? undefined : webStyle,
   };
 }
 export function useRoute() {
@@ -73,15 +75,18 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
   const swipePage = !modal;
   const pageRef = useRef(null);
   // Shared with nested horizontal scrollers for the lifetime of this card.
-  const horizontalTouch = useMemo(() => ({ current: false }), []);
+  const horizontalTouch = useMemo(() => {
+    const flag = { current: false };
+    return { flag, start: () => { flag.current = true; } };
+  }, []);
   const far = modal ? D.height : D.width;
   const [x] = useState(() => new Animated.Value(route.instant ? 0 : far));
   useEffect(() => {
     if (!route.instant) Animated.timing(x, { toValue: 0, duration: modal ? 165 : 125, useNativeDriver: ND }).start();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [x, route.instant, modal]);
   useEffect(() => {
     if (route.closing) Animated.timing(x, { toValue: far, duration: 120, useNativeDriver: ND }).start(() => onClosed(route.key));
-  }, [route.closing]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [route.closing, route.key, x, far, onClosed]);
   useEffect(() => {
     if (ND || !top || route.closing || !swipePage || !pageRef.current) return;
     return bindSwipeBack(
@@ -95,7 +100,7 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
     const restore = () => Animated.spring(x, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start();
     if (!modal) {
       if (Platform.OS !== 'ios') return {};
-      return PanResponder.create(iosEdgeGesture(far, goBack, dx => x.setValue(dx), restore, horizontalTouch)).panHandlers;
+      return PanResponder.create(iosEdgeGesture(far, goBack, dx => x.setValue(dx), restore, horizontalTouch.flag)).panHandlers;
     }
     // The grab bar keeps its vertical gesture on every platform.
     return PanResponder.create({
@@ -108,10 +113,15 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
       onPanResponderTerminate: restore,
     }).panHandlers;
   }, [modal, far, goBack, x, horizontalTouch]);
+  // Scrolling updates this flag between gesture events, without a render.
+  const scroll = useMemo(() => {
+    const position = { atTop: true };
+    return { isAtTop: () => position.atTop, track: y => { position.atTop = y <= 1; } };
+  }, []);
   const cardPan = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (e, g) => !!modal && atTop.current && g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.3,
+        onMoveShouldSetPanResponderCapture: (e, g) => !!modal && scroll.isAtTop() && g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.3,
         onPanResponderTerminationRequest: () => false,
         onPanResponderMove: (e, g) => x.setValue(Math.max(0, g.dy)),
         onPanResponderRelease: (e, g) => {
@@ -120,14 +130,13 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
         },
         onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start(),
       }),
-    [] // eslint-disable-line react-hooks/exhaustive-deps
+    [modal, scroll, x, D.height, goBack]
   );
   // Half pop-up: the card starts at 25% from the top (3/4 of the screen) and grows to full height when its content is scrolled.
   const fullTop = insetTop + 34;
   const halfTop = Math.max(fullTop, Math.round(D.height * 0.25));
   const [topV] = useState(() => new Animated.Value(half ? halfTop : fullTop));
   const [expanded, setExpanded] = useState(!half);
-  const atTop = useRef(true); // the pop-up's list is scrolled to the very top
   const sheet = useMemo(
     () => ({
       half: !!half,
@@ -143,15 +152,13 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
         return true;
       },
       isExpanded: () => expanded,
-      isAtTop: () => atTop.current,
+      isAtTop: scroll.isAtTop,
       drag: (dy) => x.setValue(Math.max(0, dy)),
       restore: () => Animated.spring(x, { toValue: 0, useNativeDriver: ND, bounciness: 0, speed: 16 }).start(),
       close: goBack,
-      track: (y) => {
-        atTop.current = y <= 1;
-      },
+      track: scroll.track,
     }),
-    [half, fullTop, halfTop, expanded, goBack, topV, x]
+    [half, fullTop, halfTop, expanded, goBack, topV, x, scroll]
   );
   if (modal) {
     const fade = x.interpolate({ inputRange: [0, far], outputRange: [1, 0] });
@@ -180,11 +187,13 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
       </View>
     );
   }
+  /** @type {import('react-native').ViewStyle & { touchAction: 'pan-y pinch-zoom', overscrollBehaviorX: 'contain' }} */
+  const webPageStyle = { touchAction: 'pan-y pinch-zoom', overscrollBehaviorX: 'contain' };
   return (
     <Animated.View ref={pageRef} testID="swipe-page" style={[StyleSheet.absoluteFill, s.card, { backgroundColor: C.bg, transform: [{ translateX: x }] },
-      !ND && {touchAction:'pan-y pinch-zoom', overscrollBehaviorX:'contain'}]}
+      !ND && webPageStyle]}
       {...(top && !route.closing ? pan : {})} pointerEvents={top && !route.closing ? 'auto' : 'none'}>
-      <HorizontalCtx.Provider value={horizontalTouch}>{children}</HorizontalCtx.Provider>
+      <HorizontalCtx.Provider value={horizontalTouch.start}>{children}</HorizontalCtx.Provider>
       {/* Cross-origin iframe input cannot bubble to the app. Leave a thin
           drag area over its left edge, below the header. */}
       {!ND && route.name === 'WebPage' && <View style={[s.edge, { top: insetTop + 64 }]} />}
@@ -199,13 +208,13 @@ const SceneCtx = createContext(null);
  * glimpse of movement; the page's header stays still.
  */
 function TabScene({ active, children }) {
-  const a = useRef(new Animated.Value(1)).current;
+  const [a] = useState(() => new Animated.Value(1));
   useEffect(() => {
     if (active) {
       a.setValue(0);
       Animated.timing(a, { toValue: 1, duration: 60, useNativeDriver: ND }).start();
     }
-  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [active, a]);
   return (
     <View style={[StyleSheet.absoluteFill, { display: active ? 'flex' : 'none' }]}>
       <SceneCtx.Provider value={a}>{children}</SceneCtx.Provider>
@@ -224,6 +233,10 @@ export function SceneBody({ children }) {
   );
 }
 
+function MenuBar({ render, tabs, active, select }) {
+  return render({ tabs, active, onPress: key => select(key) });
+}
+
 /**
  * tabs:    [{ key, component, params }]           – the bottom bar pages (from the dashboard)
  * screens: { Name: { component, params } }         – pages that open on top
@@ -237,26 +250,27 @@ export function Navigator({ tabs, screens, renderTabBar, onReady = undefined, in
   const [stack, setStack] = useState([]);
   const hist = useRef([first]);
   const st = useRef({ active, stack, tabs });
-  React.useLayoutEffect(() => { st.current = { active, stack, tabs }; }, [active, stack, tabs]);
-  LAST_TAB = active;
+  // The dashboard can remove a tab. Pick its replacement before the
+  // next frame, then synchronize Back history and the external navigator.
+  if (tabs[0] && !tabs.some(t => t.key === active)) {
+    const replacement = tabs[0].key;
+    setActive(replacement);
+    setMounted(m => m[replacement] ? m : { ...m, [replacement]: true });
+  }
+  React.useLayoutEffect(() => {
+    st.current = { active, stack, tabs };
+    LAST_TAB = active;
+    if (!tabs.some(t => t.key === hist.current[hist.current.length - 1])) hist.current = [active];
+  }, [active, stack, tabs]);
 
-  // The dashboard can change the bar: if the open tab was removed, go to the first one.
-  useEffect(() => {
-    if (!tabs.some((t) => t.key === active) && tabs[0]) {
-      setActive(tabs[0].key);
-      setMounted((m) => ({ ...m, [tabs[0].key]: true }));
-      hist.current = [tabs[0].key];
-    }
-  }, [tabs]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const open = (key, params) => {
+  const open = useCallback((key, params = undefined) => {
     if (params !== undefined) setTabParams((p) => ({ ...p, [key]: params }));
     setMounted((m) => (m[key] ? m : { ...m, [key]: true }));
     if (st.current.active !== key) {
       hist.current = hist.current.filter((k) => k !== key).concat([key]);
       setActive(key);
     }
-  };
+  }, []);
 
   const closeAll = () => setStack((x) => x.filter((r) => !r.closing).map((r, i, a) => (i === a.length - 1 ? { ...r, closing: true } : null)).filter(Boolean));
 
@@ -312,7 +326,7 @@ export function Navigator({ tabs, screens, renderTabBar, onReady = undefined, in
       },
     };
     return c;
-  }, [screens]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [screens, open]);
 
   useEffect(() => {
     CONTROLLER = ctl;
@@ -320,7 +334,7 @@ export function Navigator({ tabs, screens, renderTabBar, onReady = undefined, in
     return () => {
       if (CONTROLLER === ctl) CONTROLLER = null;
     };
-  }, [ctl]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ctl, onReady]);
 
   // Android dispatches hardware and system gesture back through BackHandler.
   // Leave the final Back to the OS and consume repeats while a page exits.
@@ -351,7 +365,7 @@ export function Navigator({ tabs, screens, renderTabBar, onReady = undefined, in
           ) : null
         )}
       </View>
-      {renderTabBar({ tabs, active, onPress: (key) => open(key) })}
+      <MenuBar render={renderTabBar} tabs={tabs} active={active} select={open} />
       {stack.map((r) => {
         const Comp = screens[r.name].component;
         const route = { key: r.key, name: r.name, params: r.params };
