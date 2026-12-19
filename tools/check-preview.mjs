@@ -799,6 +799,40 @@ try {
   await expectCounts(8,2,1,2000);
   note('PULL Settings counters refreshed before next poll passed');
 } catch(e) {note('SETTINGS COUNTERS CHECK '+String(e).slice(0,260));await capture('settings-counts-error');}
+
+// Diagonal card flicks, vertical Home scroll and reopening a sheet with changed data.
+try {
+  const items=[{id:76,t:'First bike'},{id:77,t:'Second bike'}];
+  let reads=0;
+  await member.route(listingsPath,r=>r.fulfill({json:{items,total:2}}));
+  await member.route(url=>url.pathname==='/wp-json/umc/v1/items/77',r=>
+    r.fulfill({json:{id:77,title:'Bike revision '+(++reads),price:reads===1?null:{value:'Rs 1200'},photos:[],seller:{name:'Test seller'}}}));
+  await member.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('sw_d_')).forEach(k=>localStorage.removeItem(k)));
+  await member.reload();
+  const deck=byId('live-deck'), front=byId('live-front');
+  await front.getByText('First bike',{exact:true}).waitFor();
+  await deck.evaluate(el=>el.scrollIntoView({block:'center'}));
+  const y=(await deck.boundingBox()).y;
+  await drag(touchPull,320,y+200,-180,52);
+  const second=front.getByRole('button',{name:'Second bike',exact:true});
+  await second.waitFor();
+  await capture('live-deck-swipe');
+  if(Math.abs((await deck.boundingBox()).y-y)>2 || reads) throw Error('Swipe moved Home or opened an ad');
+  await drag(touchPull,185,y+260,15,-140);
+  await member.waitForTimeout(300);
+  if((await deck.boundingBox()).y>y-60 || !await second.isVisible()) throw Error('Vertical drag did not scroll Home');
+  for (let revision=1;revision<=2;revision++) {
+    await second.tap();
+    await member.getByText('Bike revision '+revision,{exact:true}).waitFor();
+    await member.waitForTimeout(250);
+    await drag(touchPull,210,370,2,135);
+    await member.waitForTimeout(250);
+    if(reads!==revision || await byId('pull-refresh').count()) throw Error('Pull refreshed the ad sheet');
+    await btn('Close').tap();
+    await member.getByText('Bike revision '+revision,{exact:true}).waitFor({state:'detached'});
+  }
+  note('LIVE DECK horizontal swipe, vertical scroll and fresh ad opens without pull passed');
+} catch(e) {note('LIVE DECK CHECK '+String(e).slice(0,260));await capture('live-deck-error');}
 await sandbox.close();
 
 // A dedicated anonymous session enters the real sign-in form. All API requests

@@ -1,13 +1,12 @@
 // Home: glass header · banner slides · search (rolling words) · live listings · the website's categories ·
 // New on SajiloWay (3×2) · Popular places · Seller of the Week · pull down to refresh.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, FlatList, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { usePullRefresh } from '../ui/usePullRefresh';
 import { C, shadow } from '../theme';
 import { getLang, t } from '../i18n';
-import { get } from '../api';
 import { useData, fetchShared } from '../cache';
 import { useApp } from '../state';
 import { goTab } from '../nav';
@@ -15,14 +14,21 @@ import { useNavigation, SceneBody } from '../navigator';
 import { follow } from '../links';
 import { locate } from '../device';
 import { useCategories } from '../data';
-import { AdCard, AdPhoto, BannerCard, Button, Chip, Glass, GoArrow, Icon, IconButton, LOGO, Section, Skel, T, toast, useBottomGap } from '../ui';
+import { AdCard, AdPhoto, BannerCard, Button, Glass, GoArrow, Icon, Section, Skel, T, toast, useBottomGap } from '../ui';
 import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
 import CategoryTiles from '../ui/CategoryTiles';
 import LiveStack from '../ui/LiveStack';
 import { NotifSheet } from '../ui/forms';
 import VideoSheet from '../ui/VideoSheet';
 
-const ND = Platform.OS !== 'web';
+function LiveCategory({ label, selected, onPress }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected }}
+      style={({ pressed }) => [s0.category, { backgroundColor: selected ? C.y : C.ySoft, opacity: pressed ? 0.8 : 1 }]}>
+      <T w={selected ? 'b' : 'm'} size={13.5} color={selected ? C.yInk : C.k} lines={1} style={{ maxWidth: 200 }}>{label}</T>
+    </Pressable>
+  );
+}
 
 /* ------------------------------------------------------------------ announcement */
 export function Announcement() {
@@ -55,13 +61,13 @@ export function Slides({ placement, width }) {
   const inner = width - 52;
   const step = inner + 8;
   const count = items.length;
-  const move = (k, animated = true) => {
+  const move = useCallback((k, animated = true) => {
     if (!count) return;
     index.current = Math.max(0, Math.min(count - 1, k));
     setI(index.current);
     ref.current?.scrollTo({ x: index.current * step, animated });
     last.current = Date.now();
-  };
+  }, [count, step]);
   useEffect(() => {
     if (count < 2) return;
     move(index.current, false);
@@ -71,7 +77,7 @@ export function Slides({ placement, width }) {
       move((index.current + 1) % count);
     }, 400);
     return () => clearInterval(id);
-  }, [count, step, placement?.interval]);
+  }, [count, move, placement?.interval]);
   const sync = e => {
     last.current = Date.now();
     const next = Math.max(0, Math.min(count - 1, Math.round(e.nativeEvent.contentOffset.x / step)));
@@ -163,13 +169,12 @@ export default function Home({ navigation, active }) {
   const W = Math.min(width, 760);
   const inner = W - 36;
   const app = useApp();
-  const { lang, changeLang, place, savePlace, isSaved, toggleSaved, me, config } = app;
+  const { lang, changeLang, place, savePlace, toggleSaved, me, config } = app;
   const mine = me && me.me ? me.me : null; // the signed-in person (name, photo)
   const cats = useCategories();
   const top = useTopGap(8);
   const bottom = useBottomGap(10);
-  const [seller, setSeller] = useState(null);
-  const [sellerLoading, setSellerLoading] = useState(false);
+  const [fallback, setFallback] = useState(null);
   const [liveCat, setLiveCat] = useState(0);
   const [notifOpen, setNotifOpen] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -196,7 +201,7 @@ export default function Home({ navigation, active }) {
   }, [active, token, notifOpen, playing, locating, loginAfterSkip, setLoginAfterSkip, navigation]);
 
   const banners = B.data || null;
-  const latest = N.data ? N.data.items || [] : N.loading ? null : [];
+  const latest = useMemo(() => N.data ? N.data.items || [] : N.loading ? null : [], [N.data, N.loading]);
   const err = N.error && !N.data ? N.error : '';
 
   // Cities for "Popular places" (the website's popular cities when it sends them).
@@ -208,25 +213,22 @@ export default function Home({ navigation, active }) {
 
 
   // Seller of the Week – from the website when it sends one, otherwise the seller of the newest featured ad.
+  const featuredSeller = config?.home?.seller;
+  const source = !featuredSeller && (featured?.[0] || latest?.[0]);
+  const seller = featuredSeller || (source && fallback?.id === source.id ? fallback.seller : null);
+  const sellerLoading = source && source.id !== fallback?.id;
   useEffect(() => {
-    const home = config && config.home;
-    setSellerLoading(false);
-    if (home && home.seller) return setSeller(home.seller);
-    const first = (FE.data && FE.data.items && FE.data.items[0]) || (latest || [])[0];
-    if (!first) { if (FE.data && N.data) setSeller(null); return; }
+    if (!source) return;
     let gone = false;
-    setSellerLoading(true);
     (async () => {
-      const it = await fetchShared('/items/' + first.id).catch(() => null);
-      const sel = it && it.seller;
-      if (!sel || !sel.id || gone) return;
-      const ads = await fetchShared('/listings', { advertiser: sel.id, per_page: 3, sort: 'new' }).catch(() => null);
-      if (!gone) setSeller({ ...sel, items: (ads && ads.items) || [] });
-    })().finally(() => { if (!gone) setSellerLoading(false); });
-    return () => {
-      gone = true;
-    };
-  }, [FE.data, N.data, config]); // eslint-disable-line react-hooks/exhaustive-deps
+      const it = await fetchShared('/items/' + source.id).catch(() => null);
+      if (gone) return;
+      const sel = it?.seller;
+      const ads = sel?.id && await fetchShared('/listings', { advertiser: sel.id, per_page: 3, sort: 'new' }).catch(() => null);
+      if (!gone) setFallback({ id: source.id, seller: sel?.id ? { ...sel, items: ads?.items || [] } : null });
+    })();
+    return () => { gone = true; };
+  }, [source]);
 
   const load = () => Promise.all([B.reload(true), N.reload(true), FE.reload(true)]);
 
@@ -260,9 +262,17 @@ export default function Home({ navigation, active }) {
   const homeCats = siteCats.length ? siteCats : tops.some((c) => c.home) ? tops.filter((c) => c.home) : tops;
   const video = config && config.home && config.home.video && config.home.video.url ? config.home.video : null;
   const LC = useData('/listings', { cat: liveCat, per_page: 8, sort: 'new' }, { ttl: 60 * 1000, skip: !liveCat });
-  useEffect(()=>{
-    if (app.adsVersion) { N.reload(true); FE.reload(true); if (liveCat) LC.reload(true); }
-  },[app.adsVersion]);
+  const refreshedVersion = useRef(0);
+  const { reload: reloadLatest } = N;
+  const { reload: reloadFeatured } = FE;
+  const { reload: reloadCategory } = LC;
+  useEffect(() => {
+    if (!app.adsVersion || refreshedVersion.current === app.adsVersion) return;
+    refreshedVersion.current = app.adsVersion;
+    reloadLatest(true);
+    reloadFeatured(true);
+    if (liveCat) reloadCategory(true);
+  }, [app.adsVersion, liveCat, reloadLatest, reloadFeatured, reloadCategory]);
   const pull = usePullRefresh(async () => {
     const [[, latestAds], selected] = await Promise.all([
       load(), LC.reload(true), cats.reload(), app.loadConfig(true),
@@ -274,7 +284,6 @@ export default function Home({ navigation, active }) {
   const liveLoading = liveCat ? LC.loading : latest === null;
   const fresh = latest ? (latest.length >= 14 ? latest.slice(8, 14) : latest.slice(0, 6)) : null;
   const miniW = Math.floor((inner - 20) / 3);
-  const name = me && me.me && me.me.name ? me.me.name.split(' ')[0] : '';
   const placeName = place && cats.locById && cats.locById[place.id] ? cats.locById[place.id].name : t('Near me');
 
   return (
@@ -289,13 +298,13 @@ export default function Home({ navigation, active }) {
         {banners && banners.placements ? <Slides placement={banners.placements.home_slides} width={W} /> : B.loading ? <View style={{ marginHorizontal: 18 }}><Skel h={(inner - 16) * 0.5625 + 16} r={28} /></View> : null}
 
         <Section title={t('Live listings')} live action={t('See all')} onAction={() => goTab('listings', { cat: liveCat || '', key: Date.now() })}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18, gap: 8, paddingBottom: 14 }}>
-            <Chip label={t('All')} on={!liveCat} kind="soft" onPress={() => setLiveCat(0)} />
+          <ScrollView horizontal directionalLockEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18, gap: 8, paddingBottom: 14 }}>
+            <LiveCategory label={t('All')} selected={!liveCat} onPress={() => setLiveCat(0)} />
             {tops.slice(0, 8).map((c) => (
-              <Chip key={c.id} label={c.name} on={liveCat === c.id} kind="soft" onPress={() => setLiveCat(c.id)} />
+              <LiveCategory key={c.id} label={c.name} selected={liveCat === c.id} onPress={() => setLiveCat(c.id)} />
             ))}
           </ScrollView>
-          <LiveStack ads={liveAds} loading={liveLoading} width={W} onOpen={open} onSave={save} />
+          <LiveStack ads={liveAds} loading={liveLoading} width={W} onOpen={open} onSave={save} active={active} />
         </Section>
 
         <Section title={t('Explore SajiloWay')} sub={t("Find what you're looking for.")} action={t('See all')} onAction={() => navigation.navigate('Categories')}>
@@ -384,9 +393,9 @@ export default function Home({ navigation, active }) {
                 </View>
               </View>
               <View style={{ flexDirection: 'row', gap: 6, marginTop: 12, flexWrap: 'wrap' }}>
-                {seller.verified ? <View style={[s0.pchip, { backgroundColor: C.ySoft }]}><T w="s" size={12}>{t('Verified seller')}</T></View> : null}
-                {seller.ads ? <View style={[s0.pchip, { backgroundColor: C.soft }]}><T w="s" size={12}>{t('%s active ads', seller.ads)}</T></View> : null}
-                {seller.location ? <View style={[s0.pchip, { backgroundColor: C.soft }]}><T w="s" size={12}>{seller.location}</T></View> : null}
+                {seller.verified ? <View style={s0.pchip}><T w="s" size={12} color={C.yInk}>{t('Verified seller')}</T></View> : null}
+                {seller.ads ? <View style={s0.pchip}><T w="s" size={12} color={C.yInk}>{t('%s active ads', seller.ads)}</T></View> : null}
+                {seller.location ? <View style={s0.pchip}><T w="s" size={12} color={C.yInk}>{seller.location}</T></View> : null}
               </View>
               {seller.items && seller.items.length ? (
                 <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
@@ -465,5 +474,6 @@ const s0 = StyleSheet.create({
   none: { marginHorizontal: 18, borderRadius: 22, borderWidth: 1, padding: 22 },
   sow: { marginHorizontal: 18, borderRadius: 26, borderWidth: 1, padding: 16 },
   av: { width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  pchip: { height: 28, borderRadius: 14, paddingHorizontal: 11, justifyContent: 'center' },
+  category: { height: 38, borderRadius: 19, paddingHorizontal: 16, justifyContent: 'center' },
+  pchip: { height: 28, borderRadius: 14, paddingHorizontal: 11, justifyContent: 'center', backgroundColor: C.y },
 });

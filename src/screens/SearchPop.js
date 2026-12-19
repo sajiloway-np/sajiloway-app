@@ -1,7 +1,6 @@
 // Search pop-up (from the search button in the header): results appear inside the pop-up while you type –
 // matching categories, places and ads. Tap an ad to open it; nothing jumps to another page.
 import { useSheetScroll } from '../navigator';
-import { usePullRefresh } from '../ui/usePullRefresh';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { C, getScheme } from '../theme';
@@ -19,14 +18,15 @@ export default function SearchPop({ navigation }) {
   const { width } = useWindowDimensions();
   const W = Math.min(width, 760);
   const cats = useCategories();
-  const [q, setQ] = useState('');
-  const [cat, setCat] = useState(null);
-  const [ads, setAds] = useState(null);
-  const [busy, setBusy] = useState(false);
+  const [search, setSearch] = useState({ q: '', cat: null });
+  const { q, cat, loc } = search;
+  const setQ = value => setSearch({ q: value, cat });
+  const [result, setResult] = useState(null);
+  const lang = getLang();
+  const ads = result?.search === search && result.lang === lang ? result.items : null;
+  const busy = !ads && (q.trim().length >= 2 || !!cat || !!loc);
   const [recent, setRecent] = useState([]);
   const input = useRef(null);
-  const req = useRef(0);
-  const search = useRef(null);
 
   useEffect(() => {
     store.get('recent_q', []).then(setRecent);
@@ -34,46 +34,20 @@ export default function SearchPop({ navigation }) {
     return () => clearTimeout(id);
   }, []);
 
-  async function load(params, fresh = false) {
-    const id = ++req.current;
-    search.current = params;
-    if (!fresh) setBusy(true);
-    try {
-      const r = await fetchShared('/listings', params, { persist: false, fresh });
-      if (id === req.current) setAds(r.items || []);
-    } catch (e) {
-      if (id !== req.current) return;
-      if (fresh) throw e;
-      setAds([]);
-    } finally {
-      if (id === req.current) setBusy(false);
-    }
-  }
-
-  // Keep the last search, including a selected place, for a deliberate pull.
-  const pull = usePullRefresh(() => Promise.all([
-    cats.reload(),
-    search.current && load(search.current, true),
-  ]), 98);
-
-  // Results while typing (a short pause first, so we don't ask the website on every letter).
+  // Debounce typing, but load a tapped place immediately. Ignore superseded results.
   useEffect(() => {
-    const word = q.trim();
-    const id = ++req.current;
-    if (word.length < 2 && !cat) {
-      search.current = null;
-      setAds(null);
-      setBusy(false);
-      return;
-    }
-    setBusy(true);
-    const params = { q: word, cat: cat ? cat.id : '', per_page: 12, sort: 'new' };
-    search.current = params;
-    const timer = setTimeout(() => {
-      if (req.current === id) load(params);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [q, cat, getLang()]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (search.q.trim().length < 2 && !search.cat && !search.loc) return;
+    const filter = search.loc ? { loc: search.loc } : { q: search.q.trim(), cat: search.cat?.id || '' };
+    let active = true;
+    const timer = setTimeout(async () => {
+      const response = await fetchShared('/listings', { ...filter, per_page: 12, sort: 'new' }, { persist: false, fresh: true }).catch(() => null);
+      if (active) setResult({ search, lang, items: response?.items || [] });
+    }, search.loc ? 0 : 300);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [search, lang]);
 
   const word = q.trim().toLowerCase();
   const catHits = useMemo(() => (word.length < 2 ? [] : (cats.list || []).filter((c) => c.name.toLowerCase().indexOf(word) > -1).slice(0, 6)), [word, cats.list]);
@@ -120,12 +94,12 @@ export default function SearchPop({ navigation }) {
         </View>
         {cat ? (
           <View style={{ flexDirection: 'row', marginTop: 10 }}>
-            <Chip label={cat.name} on onClear onPress={() => setCat(null)} />
+            <Chip label={cat.name} on onClear onPress={() => setSearch({ q, cat: null })} />
           </View>
         ) : null}
       </View>
 
-      <ScrollView {...sheetScroll} {...pull.props} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 20, paddingBottom: 60 }}>
+      <ScrollView {...sheetScroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 20, paddingBottom: 60 }}>
         {!word && !cat ? (
           <>
             {recent.length ? (
@@ -152,7 +126,7 @@ export default function SearchPop({ navigation }) {
             {!!tops.length && <T w="b" size={16} style={{ marginTop: 22, marginBottom: 10 }}>{t('Browse categories')}</T>}
             <View style={s.wrap}>
               {tops.map((c) => (
-                <Chip key={c.id} icon={c.icon} label={c.name} onPress={() => setCat(c)} />
+                <Chip key={c.id} icon={c.icon} label={c.name} onPress={() => setSearch({ q: '', cat: c })} />
               ))}
             </View>
           </>
@@ -163,7 +137,7 @@ export default function SearchPop({ navigation }) {
                 <T w="b" size={15} color={C.g} style={{ marginBottom: 8 }}>{t('Categories')}</T>
                 <View style={s.wrap}>
                   {catHits.map((c) => (
-                    <Chip key={c.id} icon={c.icon || 'grid'} label={c.name} onPress={() => { setCat(c); setQ(''); }} />
+                    <Chip key={c.id} icon={c.icon || 'grid'} label={c.name} onPress={() => setSearch({ q: '', cat: c })} />
                   ))}
                 </View>
               </View>
@@ -173,7 +147,7 @@ export default function SearchPop({ navigation }) {
                 <T w="b" size={15} color={C.g} style={{ marginBottom: 8 }}>{t('Places')}</T>
                 <View style={s.wrap}>
                   {placeHits.map((l) => (
-                    <Chip key={l.id} icon="pin" label={l.name} onPress={() => load({ loc: l.id, per_page: 12, sort: 'new' })} />
+                    <Chip key={l.id} icon="pin" label={l.name} onPress={() => setSearch({ q, cat, loc: l.id })} />
                   ))}
                 </View>
               </View>
@@ -200,7 +174,6 @@ export default function SearchPop({ navigation }) {
           </>
         )}
       </ScrollView>
-      {pull.indicator}
     </View>
   );
 }
