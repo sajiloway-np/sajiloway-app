@@ -1,7 +1,6 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
-import { BlurTargetView, BlurView } from 'expo-blur';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BlurView } from 'expo-blur';
 import { C, getScheme } from '../theme';
 
 // An iOS 26 phone can still run a client built without the glass API.
@@ -40,14 +39,13 @@ export function GlassLayer({ radius, color, dark = false, interactive = false, f
   );
 }
 
+// Share the accessibility preference without adding a native view above the page.
+// The system owns the status area. Glass stays within each control's bounds.
 export function GlassProvider({ children }) {
-  if (Platform.OS === 'android') return <AndroidStatusBlur>{children}</AndroidStatusBlur>;
-  if (Platform.OS === 'ios') return <IOSGlassProvider>{children}</IOSGlassProvider>;
-  return children;
+  if (Platform.OS !== 'ios') return children;
+  return <IOSGlassProvider>{children}</IOSGlassProvider>;
 }
 
-// The page scroll views already run under the status bar. Leave that edge
-// entirely to UIKit, including when it chooses to show no effect.
 function IOSGlassProvider({ children }) {
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
@@ -65,26 +63,6 @@ function IOSGlassProvider({ children }) {
   return <ReduceTransparency.Provider value={reduced}>{children}</ReduceTransparency.Provider>;
 }
 
-function AndroidStatusBlur({ children }) {
-  const { top } = useSafeAreaInsets();
-  const target = useRef(null);
-  const useTarget = Number(Platform.Version) >= 31 && !!BlurTargetView;
-  return (
-    <>
-      {useTarget ? <BlurTargetView ref={target} style={styles.scene}>{children}</BlurTargetView> : children}
-      {top > 0 && (
-        <View pointerEvents="none" accessible={false} style={[styles.status, { height: top }]}>
-          {useTarget && <BlurView style={StyleSheet.absoluteFill} intensity={84} tint={getScheme()}
-            blurTarget={target} blurMethod="dimezisBlurViewSdk31Plus" />}
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: useTarget ? C.glass : C.glassSolid }]} />
-        </View>
-      )}
-    </>
-  );
-}
-
 const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
-  scene: { flex: 1 },
-  status: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' },
 });

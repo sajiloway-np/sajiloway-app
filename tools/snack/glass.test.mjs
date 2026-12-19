@@ -62,36 +62,21 @@ test('iOS leaves the status edge to UIKit without inserting a background or blur
   }
 });
 
-test('Android status blur follows safe insets without intercepting taps', () => {
-  for (const scheme of ['light', 'dark']) for (const top of [0, 20, 44, 59, 62]) {
-    const views = render('android', { version: 35, top, scheme });
-    const status = views.find(v => v.style.height === top);
-    if (top === 0) {
-      assert.equal(status, undefined);
-      assert.equal(views.some(v => v.name === 'Blur'), false);
-      continue;
+test('Android does not add a blur target, a status strip or an opaque fallback over a page', () => {
+  for (const version of [30, 31, 35]) for (const scheme of ['light', 'dark']) {
+    for (const top of [0, 24, 44, 62]) {
+      const views = render('android', { version, scheme, top, control: false });
+      assert.deepEqual(views.map(v => v.name), ['Scene']);
     }
-    assert.equal(status.style.position, 'absolute');
-    assert.equal(status.style.top, 0);
-    assert.equal(status.pointerEvents, 'none');
-    assert.equal(status.accessible, false);
-    assert.ok(views.indexOf(status) > views.findIndex(v => v.name === 'Scene'));
-    assert.equal(views.find(v => v.name === 'Blur').tint, scheme);
   }
 });
 
-test('Android targets the app scene on API 31+, older phones and the web retain their fallbacks', () => {
-  for (const version of [31, 35]) {
-    const views = render('android', { version });
-    const blur = views.find(v => v.name === 'Blur');
-    assert.equal(views[0].name, 'Target');
-    assert.ok(views[0].ref);
-    assert.equal(blur.blurTarget, views[0].ref);
-    assert.equal(blur.blurMethod, 'dimezisBlurViewSdk31Plus');
-    assert.equal(views.some(v => v.name === 'Glass'), false);
+test('Android and web paint only the control with its original color and radius', () => {
+  for (const os of ['android', 'web']) {
+    const views = render(os, { version: 35 });
+    assert.deepEqual(views.map(v => v.name), ['Scene', 'View']);
+    assert.equal(views[1].style.backgroundColor, '#141414');
+    assert.equal(views[1].style.borderRadius, 30);
+    assert.equal(views[1].pointerEvents, 'none');
   }
-  const older = render('android', { version: 30 });
-  assert.equal(older.some(v => ['Blur', 'Target'].includes(v.name)), false);
-  assert.equal(older.at(-1).style.backgroundColor, 'fallback');
-  assert.deepEqual(render('web').map(v => v.name), ['Scene', 'View']);
 });

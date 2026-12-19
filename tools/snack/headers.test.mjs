@@ -18,8 +18,10 @@ const { outputText } = ts.transpileModule(source, { compilerOptions: {
 
 function header(os, route, tap = null) {
   const controls = [];
+  const frames = [];
   const navigation = { goBack() {} };
-  const view = ({ children, accessibilityRole, accessibilityLabel, onPress }) => {
+  const view = ({ children, accessibilityRole, accessibilityLabel, onPress, style }) => {
+    if (style) frames.push(Object.assign({}, ...[style].flat(Infinity)));
     if (accessibilityRole === 'button') controls.push({ label: accessibilityLabel, onPress });
     return accessibilityRole === 'header' ? h('h1', null, children) : children;
   };
@@ -37,12 +39,25 @@ function header(os, route, tap = null) {
   runInNewContext(outputText, { exports, require: id => modules[id] });
   const { default: TopBar, TopBtn, TopPill } = exports;
   return {
-    controls, navigation, TopBtn, TopPill,
+    controls, frames, navigation, TopBtn, TopPill,
     render: (props, ...children) => renderToStaticMarkup(h(TopBar, props, ...children)),
   };
 }
 
 for (const os of ['ios', 'android', 'web']) {
+  test(os + ' keeps the status space and the full-width header row transparent', () => {
+    const { frames, TopBtn, render } = header(os, { name: 'tab_listings' });
+    render({ heading: 'All listings', twoLines: true }, h(TopBtn, { name: 'heart' }));
+    const safeArea = frames.find(frame => frame.top === 0 && frame.left === 0 && frame.right === 0);
+    const row = frames.find(frame => frame.width === '100%' && frame.flexDirection === 'row');
+    assert.equal(safeArea.paddingTop, 59);
+    assert.ok(row);
+    for (const frame of [safeArea, row]) {
+      assert.equal(frame.backgroundColor ?? 'transparent', 'transparent');
+      assert.equal(frame.borderBottomWidth ?? 0, 0);
+    }
+  });
+
   test(os + ' reserves header haptics for language selection', () => {
     let taps = 0;
     const selected = [];
