@@ -1,8 +1,8 @@
-// One ad, as a pop-up that slides up (swipe the bar above it down, or ✕, to close):
+// One ad, as a pop-up that slides up (swipe down from the top of the ad or tap ✕ to close):
 // rounded photo with heart / share, dots, seller, title, price, details, description, seller card,
 // report, recommended ads – and a bar at the bottom: [Call]  ✕  [Chat]. Photos: swipe, or enlarge to full screen.
-import React, { useEffect, useRef, useState } from 'react';
-import { Linking, Modal, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Linking, Modal, PanResponder, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,6 +17,7 @@ import { AdCard, AdPhoto, BannerCard, Button, CardSkel, CloseX, Empty, Glass, Ic
 import ZoomPhotos from '../ui/ZoomPhotos';
 import Sheet from '../ui/Sheet';
 import { useSheet, useSheetScroll } from '../navigator';
+import { shouldGoBack } from '../swipeBack';
 
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“' };
 /** The ad's description (simple HTML from the website) as plain text with line breaks and bullets. */
@@ -54,6 +55,49 @@ function Fold({ title, open, onToggle, children }) {
   );
 }
 
+// The ad itself handles vertical swipes so the photo viewer and report form
+// can keep their own gestures. Decide the direction only once per touch.
+function createAdPan(height) {
+  let sheet;
+  let eligible = false;
+  let initialDy = 0;
+  const { panHandlers } = PanResponder.create({
+    onStartShouldSetPanResponderCapture: (_, g) => {
+      // A scroll that reaches the top must not also dismiss the ad.
+      eligible = sheet?.half && g.numberActiveTouches === 1 && (!sheet.isExpanded() || sheet.isAtTop());
+      return false;
+    },
+    onMoveShouldSetPanResponderCapture: (_, g) => {
+      if (!eligible || Math.max(Math.abs(g.dx), Math.abs(g.dy)) < 8) return false;
+      eligible = g.numberActiveTouches === 1 && Math.abs(g.dy) > Math.abs(g.dx) * 1.3 &&
+        (!sheet.isExpanded() || (sheet.isAtTop() && g.dy > 0));
+      initialDy = g.dy; // PanResponder resets dy on grant.
+      return eligible;
+    },
+    onPanResponderGrant: () => {
+      if (initialDy < 0) sheet.expand();
+      else sheet.drag(initialDy);
+    },
+    onPanResponderStart: (_, g) => {
+      if (g.numberActiveTouches > 1) {
+        eligible = false;
+        sheet.restore();
+      }
+    },
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderMove: (_, g) => {
+      if (eligible && initialDy > 0) sheet.drag(initialDy + g.dy);
+    },
+    onPanResponderRelease: (_, g) => {
+      const dy = initialDy + g.dy;
+      if (eligible && initialDy > 0 && dy > Math.abs(g.dx) && shouldGoBack(dy, g.vy, height)) sheet.close();
+      else sheet.restore();
+    },
+    onPanResponderTerminate: () => sheet.restore(),
+  });
+  return { panHandlers, connect: (controller) => { sheet = controller; } };
+}
+
 export default function Ad({ navigation, route }) {
   const { id, card } = route.params || {};
   // Navigation can reuse a sheet for another listing. Reset all per-ad state with it.
@@ -62,15 +106,19 @@ export default function Ad({ navigation, route }) {
 
 function AdDetails({ navigation, id, card }) {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const W = Math.min(width, 760);
   const { token, isSaved, toggleSaved, config, lang } = useApp();
   const [ad, setAd] = useState(null);
   const [err, setErr] = useState('');
   const [photo, setPhoto] = useState(0);
   const [ratio, setRatio] = useState(0); // width ÷ height of the first photo
-  const sheetCtl = useSheet(); // opens at 3/4 of the screen; grows to full when scrolled up
-  // Scroll up to expand, drag the handle down to close.
+  const sheetCtl = useSheet();
+  // Expanding changes the controller mid-swipe. Keep the same responder
+  // through release so it retains the original gesture direction.
+  const pan = useMemo(() => createAdPan(height), [height]);
+  useLayoutEffect(() => { pan.connect(sheetCtl); }, [pan, sheetCtl]);
+  // Wheel and keyboard scrolling can also expand the ad.
   const sheetScroll = useSheetScroll({ onScroll: (e) => sheetCtl && e.nativeEvent.contentOffset.y > 4 && sheetCtl.expand() });
   const [big, setBig] = useState(-1); // full-screen photo viewer (index) or -1
   const [phone, setPhone] = useState('');
@@ -186,7 +234,7 @@ function AdDetails({ navigation, id, card }) {
 
   if (err) {
     return (
-      <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <View style={{ flex: 1, backgroundColor: C.bg }} {...pan.panHandlers}>
         <ScrollView {...sheetScroll} contentContainerStyle={{ paddingTop: 60 }}>
           <Empty icon="ads" title={err} button={t('Try again')} onPress={() => setRetry(n => n + 1)} />
         </ScrollView>
@@ -204,7 +252,7 @@ function AdDetails({ navigation, id, card }) {
   const off = was && num(was) > num(ad.price.value) ? Math.round((1 - num(ad.price.value) / num(was)) * 100) : 0;
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg }}>
+    <View style={{ flex: 1, backgroundColor: C.bg }} {...(big < 0 && !report ? pan.panHandlers : {})}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         {...sheetScroll}

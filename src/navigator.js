@@ -26,7 +26,7 @@ export function useNavigation() {
   const c = useContext(RouteCtx);
   return c ? c.navigation : CONTROLLER;
 }
-/** Inside a pop-up: { half, expand(), collapse(), close(), track(y) } – a "half" pop-up opens at 3/4 of the screen and grows to full when scrolled. */
+/** Access the popup's position, drag animation and close action. */
 export function useSheet() {
   return useContext(SheetCtx);
 }
@@ -39,13 +39,17 @@ export function useSheet() {
 export function useSheetScroll(extra) {
   const sh = useContext(SheetCtx);
   const onScroll = extra && extra.onScroll;
+  // While the ad is partly open, let the sheet own vertical swipes. Keep
+  // the nested photo strip and desktop wheel scrolling available.
+  const partial = sh?.half && !sh.isExpanded();
   return {
+    scrollEnabled: ND && partial ? false : undefined,
     scrollEventThrottle: 16,
     onScroll: (e) => {
       if (sh) sh.track(e.nativeEvent.contentOffset.y);
       if (onScroll) onScroll(e);
     },
-    style: Platform.OS === 'web' ? { overscrollBehavior: 'none' } : undefined,
+    style: !ND ? { overscrollBehavior: 'none', touchAction: partial ? 'pan-x pinch-zoom' : undefined } : undefined,
   };
 }
 export function useRoute() {
@@ -71,7 +75,7 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
   const pageRef = useRef(null);
   const horizontalTouch = useRef(false);
   const far = modal ? D.height : D.width;
-  const x = useRef(new Animated.Value(route.instant ? 0 : far)).current;
+  const [x] = useState(() => new Animated.Value(route.instant ? 0 : far));
   useEffect(() => {
     if (!route.instant) Animated.timing(x, { toValue: 0, duration: modal ? 165 : 125, useNativeDriver: ND }).start();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -121,30 +125,33 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
   // Half pop-up: the card starts at 25% from the top (3/4 of the screen) and grows to full height when its content is scrolled.
   const fullTop = insetTop + 34;
   const halfTop = Math.max(fullTop, Math.round(D.height * 0.25));
-  const topV = useRef(new Animated.Value(half ? halfTop : fullTop)).current;
-  const expanded = useRef(!half);
+  const [topV] = useState(() => new Animated.Value(half ? halfTop : fullTop));
+  const [expanded, setExpanded] = useState(!half);
   const atTop = useRef(true); // the pop-up's list is scrolled to the very top
   const sheet = useMemo(
     () => ({
       half: !!half,
       expand: () => {
-        if (expanded.current) return;
-        expanded.current = true;
+        if (expanded) return;
+        setExpanded(true);
         Animated.spring(topV, { toValue: fullTop, useNativeDriver: false, speed: 16, bounciness: 0 }).start();
       },
       collapse: () => {
-        if (!half || !expanded.current) return false;
-        expanded.current = false;
+        if (!half || !expanded) return false;
+        setExpanded(false);
         Animated.spring(topV, { toValue: halfTop, useNativeDriver: false, speed: 16, bounciness: 0 }).start();
         return true;
       },
-      isExpanded: () => expanded.current,
+      isExpanded: () => expanded,
+      isAtTop: () => atTop.current,
+      drag: (dy) => x.setValue(Math.max(0, dy)),
+      restore: () => Animated.spring(x, { toValue: 0, useNativeDriver: ND, bounciness: 0, speed: 16 }).start(),
       close: goBack,
       track: (y) => {
         atTop.current = y <= 1;
       },
     }),
-    [half, fullTop, halfTop] // eslint-disable-line react-hooks/exhaustive-deps
+    [half, fullTop, halfTop, expanded, goBack, topV, x]
   );
   if (modal) {
     const fade = x.interpolate({ inputRange: [0, far], outputRange: [1, 0] });

@@ -354,6 +354,13 @@ try {
   await transition(()=>drag(cdp,95,370,190,0),'Next photo',1);
   await drag(cdp,180,240,0,225);
   await btn('Zoom in').waitFor({state:'hidden'});
+  const adTitle=member.getByText('Photo test',{exact:true});
+  await adTitle.waitFor();
+  await drag(cdp,300,365,-220,28);
+  await member.getByText('2 / 2',{exact:true}).last().waitFor();
+  await drag(cdp,185,370,4,135);
+  await adTitle.waitFor({state:'detached'});
+  note('AD horizontal photo swipe and downward dismissal passed');
   note('PHOTO dismissal passed');
 } catch(e) { note('ZOOM CHECK ' + String(e).slice(0,260)); await capture('zoom-error'); }
 
@@ -823,14 +830,26 @@ try {
   if((await deck.boundingBox()).y>y-60 || !await second.isVisible()) throw Error('Vertical drag did not scroll Home');
   for (let revision=1;revision<=2;revision++) {
     await second.tap();
-    await member.getByText('Bike revision '+revision,{exact:true}).waitFor();
+    const title=member.getByText('Bike revision '+revision,{exact:true});
+    await title.waitFor();
     await member.waitForTimeout(250);
-    await drag(touchPull,210,370,2,135);
-    await member.waitForTimeout(250);
+    const start=(await title.boundingBox()).y;
+    if (revision===1) {
+      await drag(touchPull,210,370,2,26);
+      await checkTravel(title,start,0);
+      await drag(touchPull,210,370,2,135,()=>checkTravel(title,start,60),'touchCancel');
+      await checkTravel(title,start,0);
+      await drag(touchPull,210,370,2,135,()=>checkTravel(title,start,60));
+    } else {
+      await drag(touchPull,210,420,3,-120);
+      await member.waitForTimeout(400);
+      if ((await title.boundingBox()).y>start-100) throw Error('Ad did not expand on swipe up');
+      await btn('Close').tap();
+    }
+    await title.waitFor({state:'detached'});
     if(reads!==revision || await byId('pull-refresh').count()) throw Error('Pull refreshed the ad sheet');
-    await btn('Close').tap();
-    await member.getByText('Bike revision '+revision,{exact:true}).waitFor({state:'detached'});
   }
+  note('AD short pull, cancellation, swipe down to close and swipe up to expand passed');
   note('LIVE DECK horizontal swipe, vertical scroll and fresh ad opens without pull passed');
 } catch(e) {note('LIVE DECK CHECK '+String(e).slice(0,260));await capture('live-deck-error');}
 await sandbox.close();
