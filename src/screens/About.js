@@ -194,10 +194,10 @@ const css = `
 `;
 // The category endpoint currently omits descriptions. Match known slugs only.
 const descriptions = {
-  'property-real-estate': ['Find flats, houses, land and commercial space for sale or…', 'बिक्री वा भाडाका लागि फ्ल्याट, घर, जग्गा र व्यावसायिक ठाउँ खोज्नुहोस्।'],
-  'cars-vehicles': ['Browse used cars, jeeps, pickups and motorbikes across Nepal', 'नेपालभरका पुराना कार, जिप, पिकअप र मोटरसाइकल हेर्नुहोस्।'],
+  'property-real-estate': ['Find flats, houses, land and commercial space for sale or…', 'बिक्री वा भाडाका फ्ल्याट, घर, जग्गा र व्यावसायिक ठाउँ खोज्नुहोस्'],
+  'cars-vehicles': ['Browse used cars, jeeps, pickups and motorbikes across Nepal', 'नेपालभरका पुराना कार, जीप, पिकअप र मोटरसाइकल हेर्नुहोस्'],
   'classifieds-buy-sell': ['Electronics, phones, furniture and household goods', 'इलेक्ट्रोनिक्स, फोन, फर्निचर र घरायसी सामान'],
-  services: ['Find trusted local service providers', 'भरपर्दा स्थानीय सेवा प्रदायक खोज्नुहोस्।'],
+  services: ['Find trusted local service providers', 'भरपर्दा स्थानीय सेवा प्रदायक खोज्नुहोस्'],
 };
 const copy =
 [

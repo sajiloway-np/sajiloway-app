@@ -2,15 +2,17 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, View } from 'react-native';
 import Pressable from './Pressable';
 import { Image } from 'expo-image';
-import { getLang } from '../i18n';
+import { getLang, t } from '../i18n';
 
 const clamp = (v, max) => Math.max(-max, Math.min(max, v));
 const distance = ([a,b]) => b ? Math.hypot(a.pageX-b.pageX,a.pageY-b.pageY) : 0;
 const reset = { scale: 1, x: 0, y: 0 };
 
-function PhotoButton({ label, icon = undefined, onPress, side = undefined }) {
+function PhotoButton({ label, icon = undefined, onPress, side = undefined, disabled = false }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+    disabled={disabled} accessibilityState={{ disabled }}
     style={[{ backgroundColor:'#272727', borderRadius:22, width:44, height:44, justifyContent:'center', alignItems:'center' },
+      disabled && { opacity: 0.55 },
       side && { position:'absolute', top:'50%', marginTop:-22, [side]:12 }]}>
     {side ? <View style={{width:11,height:11,borderColor:'#ffdd00',borderRightWidth:2,borderTopWidth:2,marginLeft:side==='left'?4:-4,transform:[{rotate:side==='left'?'-135deg':'45deg'}]}} /> :
       <><View style={{height:2,width:15,backgroundColor:'#ffdd00'}} />{icon==='plus' && <View style={{position:'absolute',width:2,height:15,backgroundColor:'#ffdd00'}} />}</>}
@@ -94,8 +96,10 @@ export default function ZoomPhotos({ photos, index, setIndex, bottom }) {
     const webZoom = { touchAction: 'none', cursor: pos.scale > 1 ? 'grab' : 'zoom-in' };
     Object.assign(viewport, webZoom);
   }
-  return <View style={{ flex: 1 }}>
+  return <View style={{ flex: 1 }} onAccessibilityEscape={() => setIndex(-1)}>
     <View onLayout={e => { frame.current = e.nativeEvent.layout; setWidth(frame.current.width); }}
+      accessible accessibilityRole="image" accessibilityLabel={t('Photo %1$s of %2$s', index + 1, photos.length)}
+      accessibilityValue={{ text: Math.round(pos.scale * 100) + '%' }}
       style={viewport}
       onStartShouldSetResponder={() => true} onResponderGrant={e => start(touches(e))}
       onResponderMove={e => drag(touches(e))} onResponderRelease={end}
@@ -118,8 +122,8 @@ export default function ZoomPhotos({ photos, index, setIndex, bottom }) {
     {index > 0 && <PhotoButton label={ne ? 'अघिल्लो' : 'Previous photo'} onPress={() => slide(-1)} side="left" />}
     {index < photos.length - 1 && <PhotoButton label={ne ? 'अर्को' : 'Next photo'} onPress={() => slide(1)} side="right" />}
     <View style={{ position:'absolute', bottom:bottom + 72, alignSelf:'center', flexDirection:'row', gap:12 }}>
-      <PhotoButton label={ne ? 'सानो' : 'Zoom out'} icon="minus" onPress={() => move(pos.scale - 0.5)} />
-      <PhotoButton label={ne ? 'ठूलो' : 'Zoom in'} icon="plus" onPress={() => move(pos.scale + 0.5)} />
+      <PhotoButton label={ne ? 'सानो' : 'Zoom out'} icon="minus" disabled={pos.scale <= 1} onPress={() => move(pos.scale - 0.5)} />
+      <PhotoButton label={ne ? 'ठूलो' : 'Zoom in'} icon="plus" disabled={pos.scale >= 5} onPress={() => move(pos.scale + 0.5)} />
     </View>
   </View>;
 }

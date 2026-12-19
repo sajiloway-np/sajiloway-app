@@ -43,10 +43,10 @@ export default function SearchPop({ navigation }) {
   // Debounce typing, but load a tapped place immediately. Ignore superseded results.
   useEffect(() => {
     if (search.q.trim().length < 2 && !search.cat && !search.loc) return;
-    const filter = search.loc ? { loc: search.loc } : { q: search.q.trim(), cat: search.cat?.id || '' };
+    const filter = search.loc ? { loc: search.loc } : { q: search.q.trim() };
     let active = true;
     const timer = setTimeout(async () => {
-      const response = await fetchShared('/listings', { ...filter, per_page: 12, sort: 'new' }, { persist: false, fresh: true }).catch(() => null);
+      const response = await fetchShared('/listings', { ...filter, cat: search.cat?.id || '', per_page: 12, sort: 'new' }, { persist: false, fresh: true }).catch(() => null);
       if (active) setResult({ search, lang, items: response?.items || [] });
     }, search.loc ? 0 : 300);
     return () => {

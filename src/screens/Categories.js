@@ -36,14 +36,15 @@ export default function Categories({ navigation }) {
         ) : !tops.length ? (
           <T center color={C.g}>{t('Something went wrong. Please try again.')}</T>
         ) : tops.map((c, i) => {
-          const kids = cats.children(c.id);
+          // The directory includes a third level, e.g. Property → Residential → Apartments.
+          const kids = cats.children(c.id).flatMap(child => [child, ...cats.children(child.id)]);
           return (
             <View key={c.id}>
               <Tile k={CLS[i % 4]} lg={i % 4 < 2} icon={c.icon} name={c.name} desc={c.desc || (c.count ? t('%s ads', c.count) : '')} onPress={() => go(c.id)} width={W} height={130} />
               {kids.length ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
                   {kids.map((k) => (
-                    <Pressable key={k.id} onPress={() => go(k.id)} style={({ pressed }) => [{ borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, paddingHorizontal: 13, paddingVertical: 8 }, pressed && { opacity: 0.6 }]}>
+                    <Pressable key={k.id} accessibilityRole="button" onPress={() => go(k.id)} style={({ pressed }) => [{ maxWidth: '100%', borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, paddingHorizontal: 13, paddingVertical: 8 }, pressed && { opacity: 0.6 }]}>
                       <T w="m" size={13}>{k.name}</T>
                     </Pressable>
                   ))}

@@ -186,7 +186,7 @@ export default function Onboarding() {
   // Step 4: the real login screen, full screen.
   if (i === 3) {
     return (
-      <View style={{ flex: 1, backgroundColor: C.bg }} {...pan}>
+      <View style={{ flex: 1, overflow: 'hidden', backgroundColor: C.bg }} {...pan}>
         {header}
         <KeyboardFrame style={{ flex: 1 }}>
           <Animated.View style={[{ flex: 1 }, move]}>
@@ -203,7 +203,7 @@ export default function Onboarding() {
   const pg = pages[i];
   const proceed = i === 0 ? () => go(1) : i === 1 ? allowLocation : allowNotifications;
   return (
-    <View style={{ flex: 1, backgroundColor: dark ? C.bg : C.y }} {...pan}>
+    <View style={{ flex: 1, overflow: 'hidden', backgroundColor: dark ? C.bg : C.y }} {...pan}>
       {header}
       <Animated.View style={[{ flex: 1 }, move]}>
         <ScrollView {...pull.props} showsVerticalScrollIndicator={false}

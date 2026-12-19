@@ -43,16 +43,23 @@ function Pill({ icon, title, label = undefined, tone = undefined, onPress, disab
 
 function AdId({ id, ne }) {
   const s = styles();
-  const canCopy = Platform.OS === 'web' && typeof navigator !== 'undefined' && !!navigator.clipboard?.writeText;
+  const [manual, setManual] = useState(false);
+  const canCopy = !manual && (Platform.OS !== 'web' || (typeof navigator !== 'undefined' && !!navigator.clipboard?.writeText));
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(String(id));
+      if (Platform.OS === 'web') await navigator.clipboard.writeText(String(id));
+      else if (!await require('expo-clipboard').setStringAsync(String(id))) throw new Error('Copy failed');
       toast((ne ? 'कपी भयो' : 'Copied') + ' · ID ' + id);
-    } catch { toast(ne ? 'आईडी कपी हुन सकेन।' : 'Could not copy the ad ID.'); }
+    } catch {
+      // Leave the ID selectable if the system clipboard is unavailable.
+      setManual(true);
+      toast(ne ? 'आईडी कपी हुन सकेन।' : 'Could not copy the ad ID.');
+    }
   };
   return <Pressable accessibilityRole={canCopy ? 'button' : 'text'} disabled={!canCopy} onPress={copy}
     accessibilityLabel={canCopy ? (ne ? 'आईडी कपी गर्नुहोस् ' : 'Copy ad ID ') + id : undefined}
-    style={state => [s.tag, s.id, 'hovered' in state && state.hovered && canCopy && s.yellow]}>
+    style={state => [s.tag, s.id, 'hovered' in state && state.hovered && canCopy && s.yellow,
+      state.pressed && { opacity: 0.85 }]}>
     <T size={11.5} w="s" selectable={!canCopy} color={C.scheme === 'dark' ? C.k : '#4a4636'}>ID {id}</T>
   </Pressable>;
 }

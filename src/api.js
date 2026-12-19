@@ -96,3 +96,4 @@ export const get = (path, query, opts) => request('GET', path, Object.assign({ q
 export const post = (path, body, opts) => request('POST', path, Object.assign({ body: body || {} }, opts));
 export const del = (path, opts) => request('DELETE', path, opts);
 export const currentSession = token => !!token && token === S.token;
+export const hasSession = () => !!S.token;

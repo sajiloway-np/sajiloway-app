@@ -9,6 +9,7 @@ import { C, getScheme } from '../theme';
 import { Glass, Icon, T } from './index';
 import { useNavigation, useRoute } from '../navigator';
 import { getLang, t } from '../i18n';
+import { needsHeaderBack, titleMargins } from './headerLayout';
 
 export const BAR_H = 64; // header height below the phone's status bar
 
@@ -22,13 +23,13 @@ function tint() {
 }
 
 /** The glass pill that wraps a page heading, or the name and photo on the home page. */
-export function TopPill({ children, style = undefined, onPress = undefined, label = undefined }) {
+export function TopPill({ children, style = undefined, onPress = undefined, label = undefined, heading = false }) {
   const inner = (
     <Glass intensity={40} style={[s.pill, tint(), style]}>
       {children}
     </Glass>
   );
-  if (!onPress) return <View style={{ flexShrink: 1 }}>{inner}</View>;
+  if (!onPress) return <View accessible={heading || undefined} accessibilityRole={heading ? 'header' : undefined} style={{ flexShrink: 1 }}>{inner}</View>;
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [{ flexShrink: 1, borderRadius: 24 }, pressed && { opacity: 0.85 }]}>
       {inner}
@@ -55,15 +56,14 @@ function IOSHeader({ back, children, heading, twoLines }) {
   const [available, setAvailable] = useState(0);
   // Center when possible. Narrow phones keep room for the label even
   // when there are two buttons on the right (e.g. My ads).
-  const minimum = getLang() === 'ne' ? 128 : 96;
-  const balance = Math.min(Math.abs(left - right), Math.max(0, available - minimum));
+  const margins = titleMargins(left, right, available, getLang());
   const colors = tint();
   return <>
     <View pointerEvents="box-none" style={s.buttons} onLayout={e => setLeft(e.nativeEvent.layout.width)}>
       {back}
     </View>
     <View pointerEvents="box-none" style={s.slot} onLayout={e => setAvailable(e.nativeEvent.layout.width)}>
-      <View pointerEvents="box-none" style={[s.center, left < right ? { marginLeft: balance } : { marginRight: balance }]}>
+      <View pointerEvents="box-none" style={[s.center, margins]}>
         {/* The text sizes the pill. Native blur stays behind it as a separate layer. */}
         <View accessible accessibilityRole="header" style={[s.pill, s.heading, s.iosTitle, twoLines && s.twoLines, { borderColor: colors.borderColor }]}>
           <Glass pointerEvents="none" intensity={40} style={[StyleSheet.absoluteFill, { backgroundColor: colors.backgroundColor }]} />
@@ -82,9 +82,7 @@ export default function TopBar({ children = undefined, heading = undefined, twoL
   const route = useRoute();
   const navigation = useNavigation();
   const side = Math.max(insets.left, insets.right);
-  // Stacked menu pages need their own fixed Back button on mobile.
-  const stacked = Platform.OS !== 'web' && (route?.params?.stacked || route?.name === 'Saved');
-  const goBack = onBack || (stacked ? navigation?.goBack : undefined);
+  const goBack = onBack || (needsHeaderBack(Platform.OS, route) ? navigation?.goBack : undefined);
   const back = goBack && <TopBtn name="back" label={t('Back')} onPress={goBack} />;
   return (
     <View pointerEvents="box-none" style={[{ position: 'absolute', left: side, right: side, top: 0, paddingTop: insets.top }, style]}>
@@ -94,7 +92,7 @@ export default function TopBar({ children = undefined, heading = undefined, twoL
         ) : (
           <>
             {back}
-            {heading && <TopPill style={[s.heading, twoLines && s.twoLines]}>{heading}</TopPill>}
+            {heading && <TopPill heading style={[s.heading, twoLines && s.twoLines]}>{heading}</TopPill>}
             {heading && children && <View style={{ flex: 1 }} />}
             {children}
           </>

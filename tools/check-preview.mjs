@@ -7,16 +7,19 @@ import { Buffer } from 'node:buffer';
 const out = 'dist/check';
 fs.mkdirSync(out, { recursive: true });
 const log = [];
+let failures = 0;
 const t0 = Date.now();
 const note = (m) => log.push(`${((Date.now() - t0) / 1000).toFixed(1)}s  ${m}`);
 
+// Run all journeys for a useful report, then block deployment on failures.
+const failed = message => { failures++; note(message); };
 const browser = await chromium.launch();
 const ctx = await browser.newContext({
   viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
   userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
 });
 const page = await ctx.newPage();
-page.on('pageerror', (e) => note('PAGE ERROR: ' + String(e).slice(0, 300)));
+page.on('pageerror', (e) => failed('PAGE ERROR: ' + String(e).slice(0, 300)));
 page.on('console', (m) => m.type() === 'error' && note('console error: ' + m.text().slice(0, 300)));
 page.on('requestfailed', (r) => note('FAILED: ' + r.url().slice(0, 120) + ' ' + (r.failure() && r.failure().errorText)));
 page.on('response', (r) => {
@@ -69,14 +72,16 @@ try {
   await last.evaluate(el=>el.scrollIntoView({block:'center'}));
   await page.waitForTimeout(400);
   await shot('last-listing',100);
-  note('LIST RENDERED '+await cards.count()+' last visible '+await last.evaluate(el=>{
+  const visible = await last.evaluate(el=>{
     const b=el.getBoundingClientRect();
     return el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
-  }));
+  });
+  note('LIST RENDERED '+await cards.count()+' last visible '+visible);
+  if (!visible) throw Error('Last ad obscured by another element');
   await last.click({timeout:3000});
   await shot('5-tap', 5000);
 } catch (e) {
-  note('CHECK STOPPED: ' + String(e).slice(0, 300));
+  failed('CHECK STOPPED: ' + String(e).slice(0, 300));
 }
 // Exercise each public screen without sending any enquiries to the live site.
 try {
@@ -102,6 +107,7 @@ try {
       await page.locator('.sw-info[lang=' + lang + '] h1').first().waitFor();
       const overflow = await root.evaluate(el => el.scrollWidth - el.clientWidth);
       note(key + ' ' + lang + ' overflow=' + overflow + ' heading=' + await root.locator('h1').first().innerText());
+      check(overflow <= 1, key + ' content overflow in ' + lang);
       check(await switcher.isVisible(), 'missing language control');
       await switcher.click();
     }
@@ -148,7 +154,7 @@ try {
   }
   check(requests === 2, 'unexpected mock submission count');
 } catch (e) {
-  note('INFO CHECK STOPPED: ' + String(e).slice(0, 450));
+  failed('INFO CHECK STOPPED: ' + String(e).slice(0, 450));
   await shot('info-error', 100);
 }
 
@@ -156,7 +162,7 @@ try {
 const sandbox = await browser.newContext({ viewport:{ width:390,height:844 }, isMobile:true, hasTouch:true });
 const member = await sandbox.newPage();
 member.setDefaultTimeout(4500);
-member.on('pageerror', e => note('MEMBER ERROR ' + String(e).slice(0,200)));
+member.on('pageerror', e => failed('MEMBER ERROR ' + String(e).slice(0,200)));
 const fixture = { me: { id: 42, name: 'Preview member', email: 'member@example.invalid', loc:20,phone:'9800000000', initials:'PM' }, counts:{}, recent:[], chats:[] };
 let submitted, uploaded = false, fullMember=false, favouriteIds=[];
 member.on('console',m=>{if(fullMember && ['warning','error'].includes(m.type()))note('FRAME '+m.text().slice(0,180));});
@@ -229,7 +235,9 @@ try {
   await swipe('touchEnd');
   await member.waitForTimeout(500);
   await capture('member-swipe');
-  note('MANUAL SWIPE ' + ((await btn('2 / 2').boundingBox()).width > (await btn('1 / 2').boundingBox()).width));
+  const slid = (await btn('2 / 2').boundingBox()).width > (await btn('1 / 2').boundingBox()).width;
+  note('MANUAL SWIPE ' + slid);
+  if (!slid) throw Error('Banner swipe did not select slide two');
   await member.getByText('Test slide two').click();
   await member.locator('.sadv').first().waitFor();
   note('BANNER ROUTE passed');
@@ -237,7 +245,7 @@ try {
   await swipeBack(client);
   await member.locator('.sadv').waitFor({state:'detached'});
   note('MID SCREEN SWIPE passed');
-} catch(e) { note('BANNER CHECK '+String(e).slice(0,250)); }
+} catch(e) { failed('BANNER CHECK '+String(e).slice(0,250)); }
 try {
   await member.reload();
   await tab('Settings');
@@ -315,7 +323,7 @@ try {
   await member.getByText('Mock success').waitFor();
   if (!uploaded || submitted?.status !== 'pending' || submitted?.images?.[0] !== 55 || submitted?.fields?.category !== 33) throw Error('Wrong submission');
   note('MEMBER PROFILE AND MOCK AD passed');
-} catch(e) { note('MEMBER CHECK '+String(e).slice(0,310)); await capture('member-error'); }
+} catch(e) { failed('MEMBER CHECK '+String(e).slice(0,310)); await capture('member-error'); }
 try {
   await member.reload();
   await tab('Settings');
@@ -376,7 +384,7 @@ try {
   await btn('Zoom in').waitFor({state:'hidden'});
   await adTitle.waitFor();
   note('PHOTO dismissal passed');
-} catch(e) { note('ZOOM CHECK ' + String(e).slice(0,260)); await capture('zoom-error'); }
+} catch(e) { failed('ZOOM CHECK ' + String(e).slice(0,260)); await capture('zoom-error'); }
 
 try {
   fullMember=true;
@@ -400,7 +408,7 @@ try {
   await member.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await member.getByText('Saved fixture 78').first().waitFor();
   note('SAVED external replacement passed');
-} catch(e){ note('ACCOUNT CHECK '+String(e).slice(0,300)); await capture('account-error'); }
+} catch(e){ failed('ACCOUNT CHECK '+String(e).slice(0,300)); await capture('account-error'); }
 try {
   await page.reload();
   await page.getByRole('tab',{name:'Settings'}).click();
@@ -448,7 +456,7 @@ try {
   await page.setViewportSize({width:430,height:932});
   await page.waitForTimeout(300);
   await authPosition('login-page','resized');
-} catch(e) {note('AUTH CHECK '+String(e).slice(0,240));}
+} catch(e) {failed('AUTH CHECK '+String(e).slice(0,240));}
 try {
   await member.reload();
   await tab('Settings');
@@ -474,7 +482,7 @@ try {
   await btn('Next').click();
   await member.waitForFunction(()=>[...document.querySelectorAll('input')].some(el=>el.value==='Original title'));
   note('PASSWORD validation, swipe and MY ADS passed');
-} catch(e) {note('OWNER CHECK '+String(e).slice(0,260));await capture('owner-error');}
+} catch(e) {failed('OWNER CHECK '+String(e).slice(0,260));await capture('owner-error');}
 // Exercise scrollable pages after they have actually slid in. A successful
 // swipe removes the pushed screen, leaving the existing Settings tab selected.
 const topPage = p=>p.getByTestId('swipe-page').last();
@@ -512,7 +520,7 @@ try {
     await backToTab(member,'Settings');
     note('SWIPE touch '+label+' passed');
   }
-} catch(e){note('SWIPE touch CHECK '+String(e).slice(0,260));await capture('touch-swipe-error');}
+} catch(e){failed('SWIPE touch CHECK '+String(e).slice(0,260));await capture('touch-swipe-error');}
 // Gate a mock read until the placeholder is visible, independent of network timing.
 async function checkLoading(path, start, skeleton, ready, snapshot) {
   let resume;
@@ -567,7 +575,7 @@ try {
   await checkLoading('me/ads',()=>strip.getByText('Live',{exact:true}).click(),skeleton,liveAd);
   if(await topPage(member).getByText('Expired test',{exact:true}).count()) throw Error('Wrong filtered ad list');
   note('MY ADS filtered skeleton passed');
-} catch(e) {note('MY ADS CHECK '+String(e).slice(0,260));await capture('status-error');}
+} catch(e) {failed('MY ADS CHECK '+String(e).slice(0,260));await capture('status-error');}
 
 // A pull must cause a new read before the periodic account timer fires. Use
 // visible text for the touch target, avoiding the inputs and horizontal chips.
@@ -628,7 +636,7 @@ try {
   await byId('my-ads-post').click();
   await byId('posting-steps').last().waitFor();
   note('MY ADS compact actions, metadata and header post passed');
-} catch(e) {note('COMPACT CARD CHECK '+String(e).slice(0,300));await capture('compact-error');}
+} catch(e) {failed('COMPACT CARD CHECK '+String(e).slice(0,300));await capture('compact-error');}
 const ownerList=url=>url.pathname==='/wp-json/umc/v1/me/ads';
 try {
   // Page two holds both an in-range and an older ad under a category absent
@@ -696,7 +704,7 @@ try {
   await byId('filter-clear').click();
   await byId('owner-ad-501').waitFor();
   note('PULL My ads refreshed and retained filters passed');
-} catch(e) {note('OWNER FILTER CHECK '+String(e).slice(0,300));await capture('filter-error');}
+} catch(e) {failed('OWNER FILTER CHECK '+String(e).slice(0,300));await capture('filter-error');}
 finally {await member.unroute(ownerList);}
 const helpPath=url=>url.pathname==='/wp-json/umc/v1/me/help';
 let releaseSend;
@@ -746,7 +754,7 @@ try {
     throw Error('Support request data, reset or submission count incorrect');
   await capture('support-result');
   note('SUPPORT topic, validation, mock send and history passed');
-} catch(e) {note('SUPPORT CHECK '+String(e).slice(0,300));await capture('support-error');}
+} catch(e) {failed('SUPPORT CHECK '+String(e).slice(0,300));await capture('support-error');}
 finally {releaseSend();await member.unroute(helpPath);}
 try {
   await member.reload();
@@ -761,7 +769,7 @@ try {
   await member.getByText('Saved fixture 78',{exact:true}).first().waitFor();
   if(await member.getByTestId('swipe-page').count()) throw Error('Refreshing opened a saved ad');
   note('PULL Saved replaced ads without opening a card passed');
-} catch(e){note('HOME SAVED PULL CHECK '+String(e).slice(0,300));await capture('home-saved-error');}
+} catch(e){failed('HOME SAVED PULL CHECK '+String(e).slice(0,300));await capture('home-saved-error');}
 const listingsPath=url=>url.pathname==='/wp-json/umc/v1/listings';
 try {
   let items=[];
@@ -773,7 +781,7 @@ try {
   await pullFor(member.getByText('Page 1 of 1',{exact:true}).last(),'listings');
   await byId('listing-row').getByText(items[0].t,{exact:true}).waitFor();
   note('PULL All listings fresh data passed');
-} catch(e) {note('LISTINGS PULL CHECK '+String(e).slice(0,300));await capture('listings-pull-error');}
+} catch(e) {failed('LISTINGS PULL CHECK '+String(e).slice(0,300));await capture('listings-pull-error');}
 finally {await member.unroute(listingsPath);}
 try {
   await checkLoading('me',async()=>{
@@ -781,7 +789,7 @@ try {
     await tab('Post');
   },member.getByTestId('account-skeleton').last(),member.getByTestId('posting-steps'),'cold-account-loading');
   note('ACCOUNT cold start skeleton passed');
-} catch(e) {note('COLD ACCOUNT CHECK '+String(e).slice(0,260));await capture('cold-account-error');}
+} catch(e) {failed('COLD ACCOUNT CHECK '+String(e).slice(0,260));await capture('cold-account-error');}
 // The Settings counters use all ads (including pending), saved IDs and unread
 // messages. Change the mock website data while the same card stays on screen.
 try {
@@ -819,7 +827,7 @@ try {
   await pullFor(member.getByTestId('account-card').getByText('Preview member',{exact:true}),'me');
   await expectCounts(8,2,1,2000);
   note('PULL Settings counters refreshed before next poll passed');
-} catch(e) {note('SETTINGS COUNTERS CHECK '+String(e).slice(0,260));await capture('settings-counts-error');}
+} catch(e) {failed('SETTINGS COUNTERS CHECK '+String(e).slice(0,260));await capture('settings-counts-error');}
 
 // Diagonal card flicks, vertical Home scroll and reopening a sheet with changed data.
 try {
@@ -865,13 +873,14 @@ try {
   }
   note('AD short pull, cancellation, swipe down to close and swipe up to expand passed');
   note('LIVE DECK horizontal swipe, vertical scroll and fresh ad opens without pull passed');
-} catch(e) {note('LIVE DECK CHECK '+String(e).slice(0,260));await capture('live-deck-error');}
+} catch(e) {failed('LIVE DECK CHECK '+String(e).slice(0,260));await capture('live-deck-error');}
 await sandbox.close();
 
 // A dedicated anonymous session enters the real sign-in form. All API requests
 // here are mocked locally, including the mock session and device registration.
 const mobilePreview={viewport:{width:390,height:844},isMobile:true,hasTouch:true};
 const welcome=await browser.newPage({...mobilePreview,colorScheme:'dark'});
+welcome.on('pageerror',e=>failed('WELCOME ERROR '+String(e).slice(0,150)));
 welcome.setDefaultTimeout(4000);
 try {
   await welcome.route('**/*',mockApi);
@@ -923,14 +932,15 @@ try {
     await button(ne).waitFor();
     if(step===0) await button('छोड्नुहोस्').waitFor();
     const direction=step%2===0 ? -1 : 1;
-    const start=await thumb.boundingBox();
+    // Measure against the track, independent of page and viewport motion.
+    const start=await thumb.evaluate(el=>el.getBoundingClientRect().x-el.parentElement.getBoundingClientRect().x);
     // Sample through the click, allowing two frames at the final position.
     const [travel]=await Promise.all([
       thumb.evaluate((el,{start,direction})=>new Promise(resolve=>{
         const frames=[],deadline=performance.now()+1600;
         let settled=0;
         const sample=()=>{
-          const distance=direction*(el.getBoundingClientRect().x-start.x);
+          const distance=direction*(el.getBoundingClientRect().x-el.parentElement.getBoundingClientRect().x-start);
           frames.push(distance);
           settled=Math.abs(distance-36)<0.5 ? settled+1 : 0;
           if(settled>=2 || performance.now()>deadline) resolve(frames);
@@ -980,12 +990,13 @@ try {
   if(chosen!=='rgb(24, 24, 23)') throw Error('Saved dark mode not selected in Settings after restart: '+chosen);
   note('WELCOME guest entry and saved dark appearance after restart passed');
 } catch(e) {
-  note('WELCOME CHECK '+String(e).slice(0,260));
+  failed('WELCOME CHECK '+String(e).slice(0,260));
   await welcome.screenshot({path:out+'/welcome-error.png'});
 } finally { await welcome.close(); }
 
 // Only the first step's Skip should schedule a one-off login prompt on Home.
 const skipped=await browser.newPage({...mobilePreview,colorScheme:'light'});
+skipped.on('pageerror',e=>failed('SKIP ERROR '+String(e).slice(0,150)));
 skipped.setDefaultTimeout(5000);
 try {
   await skipped.route('**/*',mockApi);
@@ -1013,13 +1024,13 @@ try {
   if(await popup.count()) throw Error('Skipped login opened twice');
   note('WELCOME Skip reached Home, login popup after '+elapsed+'ms, dismissed once and stayed closed');
 } catch(e){
-  note('WELCOME SKIP CHECK '+String(e).slice(0,300));
+  failed('WELCOME SKIP CHECK '+String(e).slice(0,300));
   await skipped.screenshot({path:out+'/skip-error.png'});
 } finally { await skipped.close(); }
 
 const transition=await browser.newPage({...mobilePreview,colorScheme:'light'});
 transition.setDefaultTimeout(5000);
-transition.on('pageerror',e=>note('SESSION ERROR '+String(e).slice(0,160)));
+transition.on('pageerror',e=>failed('SESSION ERROR '+String(e).slice(0,160)));
 try {
   let signed=false, accountRead=false, credentialedFeed=false;
   const calls=[];
@@ -1107,14 +1118,14 @@ try {
   if(credentialedFeed) throw Error('Account token attached to public listings');
   note('SESSION public listings, signed-in search and location selection passed');
 } catch(e) {
-  note('SESSION LISTINGS CHECK '+String(e).slice(0,340));
+  failed('SESSION LISTINGS CHECK '+String(e).slice(0,340));
   await transition.screenshot({path:out+'/signed-listings-error.png'});
 } finally { await transition.close(); }
 
 // A normal desktop pointer must work without touch emulation.
 const desktop=await browser.newPage({viewport:{width:1080,height:810},hasTouch:false,isMobile:false});
 desktop.setDefaultTimeout(3500);
-desktop.on('pageerror',e=>note('SWIPE desktop ERROR '+String(e).slice(0,150)));
+desktop.on('pageerror',e=>failed('SWIPE desktop ERROR '+String(e).slice(0,150)));
 await desktop.route('**/*',mockApi);
 await desktop.addInitScript(()=>localStorage.setItem('sw_onboarded','true'));
 try {
@@ -1187,10 +1198,111 @@ try {
   await checkTravel(accountHeading,heading.y,0);
   note('PULL desktop mouse, page movement, return and indicator passed');
 } catch(e){
-  note('SWIPE desktop CHECK '+String(e).slice(0,260));
+  failed('SWIPE desktop CHECK '+String(e).slice(0,260));
   await desktop.screenshot({path:out+'/desktop-swipe-error.png'});
 } finally { await desktop.close(); }
+
+// Compare the same controls in a compact viewport with fixture data. Nothing
+// in this journey submits to an account or contacts a real video provider.
+const parity = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+parity.setDefaultTimeout(5500);
+parity.on('pageerror', error => failed('CONTROL ERROR ' + error.message));
+try {
+  const tutorials = { en: 'https://player.mux.com/fixtureEN', ne: 'https://player.mux.com/fixtureNE' };
+  await parity.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.hostname === 'player.mux.com') return route.fulfill({ contentType: 'text/html', body: 'Video' });
+    if (url.pathname.endsWith('/app/config')) {
+      const src = tutorials[url.searchParams.get('umc_l')] || tutorials.en;
+      return route.fulfill({ json: { home: { video: { url: src, embed: src } } } });
+    }
+    return mockApi(route);
+  });
+  await parity.addInitScript(data => {
+    if (window !== window.top) return;
+    localStorage.setItem('sw_onboarded', 'true');
+    localStorage.setItem('sws_token', 'mock-only');
+    localStorage.setItem('sw_me', JSON.stringify(data));
+    localStorage.setItem('sw_lang', '"en"');
+  }, fixture);
+  await parity.goto('http://localhost:8000/sajiloway-app/');
+  const action = name => parity.getByRole('button', { name, exact: true }).last();
+  const openTab = name => parity.getByRole('tab', { name, exact: true }).click();
+  const heading = async name => {
+    const el = parity.getByRole('heading').getByText(name, { exact: true }).last();
+    await el.waitFor();
+    await parity.waitForTimeout(250);
+    if (!await el.evaluate(node => {
+      const box = node.getBoundingClientRect();
+      return box.width > 25 && box.height > 8 && box.left >= 0 && box.right <= innerWidth + 1 &&
+        box.top >= 0 && box.bottom < 100 && node.scrollWidth <= node.clientWidth + 1;
+    })) throw Error('Missing, clipped or misplaced header ' + name);
+  };
+  const play = async (label, lang) => {
+    await action(label).click();
+    const video = parity.locator('iframe[src="' + tutorials[lang] + '"]');
+    await video.waitFor();
+    await action(lang === 'ne' ? 'बन्द गर्नुहोस्' : 'Close').click();
+    await video.waitFor({ state: 'detached' });
+    await parity.waitForTimeout(300);
+  };
+  await play('How SajiloWay works', 'en');
+  await action('नेपाली').click();
+  await play('SajiloWay कसरी चल्छ', 'ne');
+  await action('English').click();
+  await openTab('All listings');
+  await heading('All listings');
+  if (!await parity.getByRole('tablist').evaluate(node => {
+    const box = node.getBoundingClientRect();
+    return box.left >= 0 && box.right <= 321 && document.documentElement.scrollWidth <= 321;
+  })) throw Error('Tab bar overflows the compact viewport');
+  await play('Play tutorial', 'en');
+  await action('Filters').click();
+  for (const label of ['Any', 'New', 'Used', 'Featured only', 'Clear all', 'Show results']) await action(label).waitFor();
+  await parity.waitForTimeout(350);
+  for (const label of ['Clear all', 'Show results']) {
+    const hit = await action(label).boundingBox();
+    if (!hit || hit.height < 40 || hit.y + hit.height > 569) throw Error('Filter button outside safe bounds ' + label);
+    if (!await parity.getByText(label, { exact: true }).last().evaluate(node => {
+      const box = node.getBoundingClientRect();
+      return box.left >= 0 && box.right <= 321 && box.bottom <= 569 && node.scrollWidth <= node.clientWidth + 1;
+    })) throw Error('Clipped filter action ' + label);
+  }
+  await action('Used').click();
+  await action('Featured only').click();
+  await action('Show results').click();
+  await action('Filters · 2').click();
+  await action('Clear all').click();
+  await action('Show results').click();
+  await action('Filters').waitFor();
+  await action('Newest').click();
+  for (const label of ['Newest', 'Price: Low to High', 'Price: High to Low', 'Name: A to Z', 'Name: Z to A']) {
+    await parity.getByText(label, { exact: true }).last().waitFor();
+  }
+  await parity.getByText('Name: Z to A', { exact: true }).last().click();
+  await action('Name: Z to A').waitFor();
+  await openTab('Saved');
+  await heading('Saved ads');
+  await openTab('Settings');
+  await heading('Settings');
+  for (const name of ['Language', 'Appearance', 'Haptics', 'Notifications', 'Privacy policy', 'Terms of service',
+    'About us', 'Contact us', 'FAQ', 'Advertise', 'Devices signed in', 'Profile', 'Messages', 'Sign out']) {
+    await parity.getByText(name, { exact: true }).last().waitFor();
+  }
+  await parity.getByText('My ads', { exact: true }).last().click();
+  await heading('My ads');
+  await parity.getByTestId('my-ads-filters').click();
+  await action('Custom range').click();
+  await action('Close').click();
+  note('Compact headings, language, both video entry points, filters, five sorts and Settings options passed');
+} catch (error) {
+  failed('CONTROL CHECK ' + String(error).slice(0, 350));
+  await parity.screenshot({ path: out + '/controls-error.png' });
+} finally {
+  await parity.close();
+}
 
 await browser.close();
 fs.writeFileSync(`${out}/report.txt`, log.join('\n') + '\n');
 console.log(log.join('\n'));
+if (failures) throw Error(failures + ' browser checks failed. See report.txt for details.');

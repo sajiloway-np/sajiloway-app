@@ -1,9 +1,15 @@
+import { createContext } from 'react';
 import { Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
 export const HAPTIC_LEVELS = ['subtle', 'default', 'strong'];
 
-// Preview and tab presses use the same feedback. Android's system effects
+// A dedicated context lets every control use the saved strength without
+// subscribing each button to unrelated account, feed and inbox changes.
+/** @type {import('react').Context<(() => void) | null>} */
+export const TapFeedback = createContext(null);
+
+// Preview and committed taps use the same feedback. Android's system effects
 // respect device settings and may vary by phone.
 export async function tapHaptic(enabled, level) {
   if (!enabled) return;

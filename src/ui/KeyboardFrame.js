@@ -5,7 +5,11 @@ import { KeyboardAvoidingView, Platform, View } from 'react-native';
 
 export default function KeyboardFrame({ offset = 0, ...props }) {
   if (Platform.OS === 'ios') {
-    return <KeyboardAvoidingView {...props} behavior="padding" keyboardVerticalOffset={offset} />;
+    // RN writes its own paddingBottom, even with the keyboard hidden. Keep
+    // the caller's safe padding and absolute controls inside the resized area.
+    return <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={offset}>
+      <View {...props} />
+    </KeyboardAvoidingView>;
   }
   return <View {...props} />;
 }

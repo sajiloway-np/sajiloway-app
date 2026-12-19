@@ -12,7 +12,7 @@ import { T } from '../ui';
 import ChoiceSheet from '../ui/ChoiceSheet';
 import KeyboardFrame from '../ui/KeyboardFrame';
 import { showIOSChoices } from '../ui/systemDialogs';
-import { usePage, words } from './infoLogic';
+import { dialogTitle, usePage, words } from './infoLogic';
 import { blocks, field, gray, ink, light, textStyle, yellow } from './infoNativeStyles';
 import InfoPlacement, { svgUri } from './InfoPlacement';
 import { PageHero, PageLabel } from './InfoHero';
@@ -165,7 +165,7 @@ export default function InfoContent(props) {
     // Child typography follows the closest styled section across plain divs.
     const scope = classes.find(c => c !== 'ip-w' && c !== 'hp-w' && c !== 'ip-end-b') || parent;
     const render = (kid, i) => draw(kid, i, scope, picture);
-    const id = is('hp-faq') ? 'faq' : is('ip-ok') ? 'sent' : a.id;
+    const id = is('hp-faq') ? 'faq' : is('ip-ok') ? 'sent' : is('ip-form') ? 'ip-form' : a.id;
     const target = id ? anchor(id) : {};
     if (a.id?.startsWith('place-')) picture = a.id.slice(6);
     if (tag === 'svg') {
@@ -175,7 +175,8 @@ export default function InfoContent(props) {
         style={picture || a.viewbox?.includes('240 150') ? { width: '100%', aspectRatio: 1.6 } : { width: size, height: size }} />;
     }
     if (is('sadv-md')) {
-      return s.modal === a.id ? <Dialog key={key} onClose={s.close} label={s.preview?.title}>{children.map(render)}</Dialog> : null;
+      if (s.modal !== a.id) return null;
+      return <Dialog key={key} onClose={s.close} label={dialogTitle(node, s.preview, s.success)}>{children.map(render)}</Dialog>;
     }
     if (a.name === 'website' || is('ip-hp') || is('tag') || is('hp-pl')) return null;
     if (is('hp-none') && shown) return null;
@@ -185,7 +186,7 @@ export default function InfoContent(props) {
       return <View key={key} {...target} accessibilityLiveRegion="polite" style={[center, { paddingVertical: 32, paddingHorizontal: 18, gap: 12 }]}
         onLayout={is('ip-ok') ? () => jump('sent') : undefined}>
         <View style={[center, { width: 64, height: 64, borderRadius: 32, backgroundColor: yellow }]}><T size={28} color={ink}>✓</T></View>
-        <T w="b" size={22} color={ink}>{words(children.find(n => ['b','h3'].includes(n[0])) || '')}</T>
+        <T accessibilityRole="header" w="b" size={22} color={ink}>{words(children.find(n => ['b','h3'].includes(n[0])) || '')}</T>
         <T center color={gray}>{is('ok') ? s.success : words(children.find(n => n[0] === 'p') || '')}</T>
       </View>;
     }
@@ -268,13 +269,13 @@ export default function InfoContent(props) {
       return <Pressable key={key} style={style} accessibilityRole={tag === 'a' ? 'link' : 'button'} accessibilityState={{ selected }}
         onPress={() => {
           if (a.href) return visit(a.href);
-          s.update('type', a['data-topic']); jump('ip-cf');
+          s.update('type', a['data-topic']); jump('ip-form');
         }}>{inner}</Pressable>;
     }
     if (tag === 'a' || tag === 'button') {
       const submit = is('ip-send') || is('send');
       const action = () => {
-        if (submit) { Keyboard.dismiss(); return s.send(form.topic); }
+        if (submit) { Keyboard.dismiss(); return s.send(form.topic, form.labels); }
         if ('data-close' in a) return s.close();
         if ('data-ask-from-pv' in a) return s.ask(s.preview.title);
         if ('data-ask' in a) return s.ask(a['data-ask']);
@@ -324,7 +325,10 @@ export default function InfoContent(props) {
     const styles = classes.map(c => blocks[c]).filter(Boolean);
     if (parent === 'ip-toc' && tag === 'nav') styles.push({ borderWidth: 1, borderColor: '#ecebe6', borderRadius: 20, overflow: 'hidden' });
     if (parent === 'ip-toc' && tag === 'ol') styles.push({ padding: 8, gap: 4, flexDirection: 'row', flexWrap: 'wrap' });
-    if (tag === 'form') styles.push(page === 'contact' ? { padding: 18, paddingVertical: 22, gap: 16 } : { gap: 12 });
+    if (tag === 'form') {
+      form.labels = a;
+      styles.push(page === 'contact' ? { padding: 18, paddingVertical: 22, gap: 16 } : { gap: 12 });
+    }
     if (is('box')) styles.push({ padding: 22 });
     const ordered = is('hp-main') ? [...children].reverse() : children;
     return <View key={key} {...target} style={styles}>{ordered.map(render)}</View>;

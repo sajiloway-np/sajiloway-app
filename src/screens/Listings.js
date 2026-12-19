@@ -27,12 +27,19 @@ const SORTS = [
   ['new', 'Newest'],
   ['plh', 'Price: Low to High'],
   ['phl', 'Price: High to Low'],
+  ['az', 'Name: A to Z'],
+  ['za', 'Name: Z to A'],
 ];
 const PER = 20;
 /** @type {('grid' | 'list')[]} */
 const LOOKS = ['grid', 'list'];
 /** @type {{q: string, cat: string | number, loc: string | number, sort: string, pmin: string, pmax: string, cond: string, feat: '' | 1, advertiser: string | number}} */
 const EMPTY = { q: '', cat: '', loc: '', sort: 'new', pmin: '', pmax: '', cond: '', feat: '', advertiser: '' };
+
+// Site links use slugs. The API accepts either form, while the pickers use IDs.
+function selection(list, value) {
+  return value ? list?.find(item => item.slug === value || String(item.id) === String(value)) : null;
+}
 
 // Browser FlatList spacers can cover an entire appended page. Keep fetched rows
 // mounted on web, bounding each additional render with the Load more button.
@@ -86,8 +93,14 @@ export default function Listings({ navigation, route }) {
   // Apply incoming filters before issuing a request so a deep link never loads the old query first.
   if (!lastRoute || lastRoute.key !== p.key || lastRoute.focus !== p.focus) {
     setLastRoute({ key: p.key, focus: p.focus });
-    if (p.cat !== undefined || p.loc !== undefined || p.feat !== undefined || p.q !== undefined || p.advertiser !== undefined || p.key) {
-      setF({ ...EMPTY, cat: p.cat || '', loc: p.loc || '', feat: p.feat ? 1 : '', q: p.q || '', advertiser: p.advertiser || '' });
+    if (p.key || Object.keys(EMPTY).some(key => p[key] !== undefined)) {
+      setF({
+        cat: p.cat || '', loc: p.loc || '', q: p.q || '', advertiser: p.advertiser || '',
+        feat: p.feat && p.feat !== '0' ? 1 : '',
+        pmin: String(p.pmin ?? ''), pmax: String(p.pmax ?? ''),
+        cond: ['New', 'Used'].find(value => value.toLowerCase() === String(p.cond).toLowerCase()) || '',
+        sort: SORTS.some(([key]) => key === p.sort) ? p.sort : EMPTY.sort,
+      });
       setAdvName(p.advName || '');
       setQ(p.q || '');
     }
@@ -218,8 +231,10 @@ export default function Listings({ navigation, route }) {
     } else toast(t('Something went wrong. Please try again.'));
   };
 
-  const catName = f.cat && cats.byId && cats.byId[f.cat] ? cats.byId[f.cat].name : '';
-  const locName = f.loc && cats.locById && cats.locById[f.loc] ? cats.locById[f.loc].name : t('All Nepal');
+  const catName = selection(cats.list, f.cat)?.name;
+  const draftCat = selection(cats.list, draft.cat);
+  const location = selection(cats.locs, f.loc);
+  const locName = location?.name || t('All Nepal');
   const sortName = t((SORTS.find((x) => x[0] === f.sort) || SORTS[0])[1]);
   const nFilters = (f.pmin ? 1 : 0) + (f.pmax ? 1 : 0) + (f.cond ? 1 : 0) + (f.feat ? 1 : 0) + (f.cat ? 1 : 0);
   const locs = cats.locs || [];
@@ -242,7 +257,10 @@ export default function Listings({ navigation, route }) {
     toast(on === null ? t('Something went wrong. Please try again.') : on ? t('Saved to your favourites') : t('Removed from saved'));
   };
 
-  const tutorial = config && (getLang() === 'ne' && config.tutorial_ne ? config.tutorial_ne : config.tutorial);
+  // Newer website settings send the localized tutorial with the Home page.
+  const tutorialLink = (lang === 'ne' && config?.tutorial_ne) || config?.tutorial;
+  const tutorial = tutorialLink ? { url: tutorialLink } : config?.home?.video;
+  const tutorialUrl = tutorial?.embed || tutorial?.url;
 
   const head = (
     <View style={{ paddingHorizontal: 18 }}>
@@ -252,14 +270,14 @@ export default function Listings({ navigation, route }) {
         <View style={s.glow} />
         <View style={s.rings} />
         <T w="b" size={25} color="#fff" style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.5 }}>{t('Post your ad now')}</T>
-        <T size={13.5} color="rgba(255,255,255,.75)" lines={2} style={{ marginTop: 6, maxWidth: '92%' }}>
+        <T size={13.5} color="rgba(255,255,255,.75)" style={{ marginTop: 6, maxWidth: '92%' }}>
           {t("Do you have any extra products lying around your home that you're not using? Why not sell them to make some extra cash?")}
         </T>
-        <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 16 }}>
           <Button small icon="plus" title={t('Post a free ad')} onPress={() => goTab('post')} full={false} />
-          {tutorial ? <Button small kind="link" icon="play" title={t('Play tutorial')} color="#fff" onPress={() => {
-            if (Platform.OS !== 'web' && tutorialSource(tutorial)) setSheet('tutorial');
-            else openWeb(tutorial);
+          {tutorialUrl ? <Button small kind="link" icon="play" title={t('Play tutorial')} color="#fff" onPress={() => {
+            if (tutorialSource(tutorialUrl)) setSheet('tutorial');
+            else openWeb(tutorialUrl);
           }} full={false} style={s.ghost} /> : null}
         </View>
       </View>
@@ -354,7 +372,7 @@ export default function Listings({ navigation, route }) {
       ) : (
         <View style={{ height: 14 }} />
       )}
-      {banner && res && res.items.length ? <BannerCard item={banner} ratio={16 / 10} style={{ marginBottom: 14 }} onPress={() => follow(navigation, banner.link, banner.app)} /> : null}
+      {banner && res && res.items.length ? <BannerCard item={banner} ratio={16 / 10} contentWidth={W - 36} style={{ marginBottom: 14 }} onPress={() => follow(navigation, banner.link, banner.app)} /> : null}
     </View>
   );
 
@@ -416,7 +434,7 @@ export default function Listings({ navigation, route }) {
         <TopBtn name="heart" onPress={() => goTab('saved')} label={t('Saved ads')} />
       </TopBar>
 
-      {tutorial && <VideoSheet open={sheet === 'tutorial'} video={{ url: tutorial }} onClose={() => setSheet('')} />}
+      {tutorialUrl && <VideoSheet open={sheet === 'tutorial'} video={tutorial} onClose={() => setSheet('')} />}
       <TreePicker
         open={sheet === 'cat'}
         onClose={() => switchFilterSheet('filters')}
@@ -427,7 +445,7 @@ export default function Listings({ navigation, route }) {
         childrenOf={(id) => (cats.children ? cats.children(id) : [])}
         searchable={cats.list || []}
         placeholder={t('Search categories…')}
-        value={draft.cat}
+        value={draftCat?.id || draft.cat}
         onPick={(c) => { setDraft((d) => ({ ...d, cat: c ? c.id : '' })); switchFilterSheet('filters'); }}
       />
       <TreePicker
@@ -439,7 +457,7 @@ export default function Listings({ navigation, route }) {
         childrenOf={(id) => (cats.locChildren ? cats.locChildren(id) : [])}
         searchable={regions.length ? locs.filter(l => +l.parent) : locs}
         placeholder={t('Search places…')}
-        value={f.loc}
+        value={location?.id || f.loc}
         onPick={(l) => { selectPlace(l ? l.id : ''); setSheet(''); }}
       />
       <ChoiceSheet open={sheet === 'sort'} onClose={() => setSheet('')} title={t('Sort')}>
@@ -462,7 +480,7 @@ export default function Listings({ navigation, route }) {
         <T w="s" style={s.lbl}>{t('Category')}</T>
         <Pressable onPress={() => switchFilterSheet('cat')} style={[s.pick, { backgroundColor: C.card, borderColor: C.line2 }]} accessibilityRole="button">
           <Icon name="grid" size={18} />
-          <T w="m" style={{ flex: 1 }} lines={1}>{draft.cat && cats.byId && cats.byId[draft.cat] ? cats.byId[draft.cat].name : t('All categories')}</T>
+          <T w="m" style={{ flex: 1 }} lines={1}>{draftCat?.name || t('All categories')}</T>
           <Icon name="next" size={17} color={C.g} />
         </Pressable>
         <T w="s" style={s.lbl}>{t('Price (Rs)')}</T>
@@ -499,7 +517,7 @@ const s = StyleSheet.create({
   pressed: { opacity: 0.76 },
   stats: { marginTop: 12, flexDirection: 'row', borderRadius: 20, borderWidth: 1 },
   stat: { flex: 1, paddingVertical: 10, paddingHorizontal: 16 },
-  controls: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
+  controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 14 },
   toggle: { flexDirection: 'row', borderWidth: 1, borderRadius: 999, padding: 3, gap: 2 },
   tgl: { width: 38, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, borderBottomWidth: 1 },

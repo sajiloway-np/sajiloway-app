@@ -248,8 +248,10 @@ export default function Home({ navigation, active }) {
       savePlace(r.place);
       goTab('listings', { loc: r.place.id, key: Date.now() });
     } else if (r.status === 'denied') toast(t('Location is turned off for this app. You can allow it later in your phone settings.'));
-    else if (r.status === 'out') toast(t('You seem to be outside Nepal, so we will show ads from all over Nepal.'));
-    else toast(t('Something went wrong. Please try again.'));
+    else if (r.status === 'out') {
+      goTab('listings', { key: Date.now() });
+      toast(t('You seem to be outside Nepal, so we will show ads from all over Nepal.'));
+    } else toast(t('Something went wrong. Please try again.'));
   };
 
   const save = async (id) => {
@@ -267,7 +269,7 @@ export default function Home({ navigation, active }) {
   // The website's "Show on homepage" categories (sent by the website since 1.9.58); otherwise the first main categories.
   const siteCats = config && config.home && Array.isArray(config.home.cats) ? config.home.cats : [];
   const homeCats = siteCats.length ? siteCats : tops.some((c) => c.home) ? tops.filter((c) => c.home) : tops;
-  const video = config && config.home && config.home.video && config.home.video.url ? config.home.video : null;
+  const video = config?.home?.video;
   const LC = useData('/listings', { cat: liveCat, per_page: 8, sort: 'new' }, { ttl: 60 * 1000, skip: !liveCat });
   const refreshedVersion = useRef(0);
   const { reload: reloadLatest } = N;
@@ -307,7 +309,7 @@ export default function Home({ navigation, active }) {
         <Section title={t('Live listings')} live action={t('See all')} onAction={() => goTab('listings', { cat: liveCat || '', key: Date.now() })}>
           <ScrollView horizontal directionalLockEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18, gap: 8, paddingBottom: 14 }}>
             <LiveCategory label={t('All')} selected={!liveCat} onPress={() => setLiveCat(0)} />
-            {tops.slice(0, 8).map((c) => (
+            {tops.map((c) => (
               <LiveCategory key={c.id} label={c.name} selected={liveCat === c.id} onPress={() => setLiveCat(c.id)} />
             ))}
           </ScrollView>
@@ -326,7 +328,7 @@ export default function Home({ navigation, active }) {
           </View>
         </Section>
 
-        {video ? (
+        {video?.url || video?.embed ? (
           <View style={{ paddingHorizontal: 18, marginTop: 26 }}>
             <Pressable onPress={() => setPlaying(true)} style={({ pressed }) => [s0.video, shadow(), pressed && { transform: [{ scale: 0.985 }] }]} accessibilityRole="button" accessibilityLabel={t('How SajiloWay works')}>
               <View style={s0.videoRing} />

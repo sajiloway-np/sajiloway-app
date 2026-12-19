@@ -25,7 +25,7 @@ function createScrollTracker() {
   };
 }
 
-export default function Sheet({ open, onClose, onBack = onClose, onDismiss = undefined, title, children, left = null, right = null, scroll = true, tall = false }) {
+export default function Sheet({ open, onClose, onBack = onClose, onDismiss = undefined, title, children, left = null, right = null, scroll = true, scrollKey = undefined, tall = false }) {
   const insets = useSafeAreaInsets();
   const { height: H } = useWindowDimensions();
   const [shown, setShown] = useState(open);
@@ -34,18 +34,19 @@ export default function Sheet({ open, onClose, onBack = onClose, onDismiss = und
   const [tracker] = useState(createScrollTracker);
   // Mount on open, but keep the sheet visible until its exit animation finishes.
   if (open && !shown) setShown(true);
+  // Each picker level mounts a new scroll view at the top without replaying the sheet animation.
+  useEffect(() => {
+    if (open) tracker.reset();
+  }, [open, scrollKey, tracker]);
   useEffect(() => {
     if (!shown) return;
-    if (open) {
-      drag.setValue(0);
-      tracker.reset();
-    }
+    if (open) drag.setValue(0);
     const animation = Animated.timing(a, { toValue: open ? 1 : 0, duration: open ? 240 : 190, useNativeDriver: ND });
     animation.start(({ finished }) => {
       if (finished && !open) setShown(false);
     });
     return () => animation.stop();
-  }, [open, shown, a, drag, tracker]);
+  }, [open, shown, a, drag]);
   // Like iPhone sheets: once the list is at the top, dragging down anywhere moves the pop-up and closes it.
   const cardPan = useMemo(
     () =>
@@ -100,12 +101,13 @@ export default function Sheet({ open, onClose, onBack = onClose, onDismiss = und
         >
           <View {...pan.panHandlers} style={{ paddingTop: 20, paddingBottom: 6 }}>
             {title ? (
-              <T w="b" size={19} accessibilityRole="header" center={Platform.OS !== 'android'} lines={1} style={{ paddingHorizontal: 24 }}>
+              <T w="b" size={19} accessibilityRole="header" center={Platform.OS !== 'android'} style={{ paddingHorizontal: 24 }}>
                 {title}
               </T>
             ) : null}
           </View>
           <Body
+            key={scrollKey}
             style={{ ...(tall && { flex: 1 }), ...(scroll && Platform.OS === 'web' && webScroll) }}
             {...(scroll ? { scrollEventThrottle: 16, onScroll: tracker.onScroll } : {})}
             contentContainerStyle={scroll ? { paddingHorizontal: 20, paddingBottom: 16 } : undefined} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>

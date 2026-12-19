@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { usePage } from './infoLogic';
+import { dialogTitle, usePage } from './infoLogic';
 import styles from './infoStyles';
 
 const h = React.createElement;
@@ -140,12 +140,14 @@ export default function InfoContent(props) {
       if (state.query.length && shown <= 3) p.open = true;
     }
     if (cls.includes('hp-none')) p.hidden = shown !== 0;
+    if (cls.includes('ip-form')) p.id = 'ip-form';
     if (tag === 'form') {
+      p.noValidate = true;
       p.hidden = !!state.success;
       p.onSubmit = e => {
         e.preventDefault();
         const select = e.currentTarget.querySelector('select[name=type]');
-        state.send(select instanceof HTMLSelectElement ? select.selectedOptions[0]?.textContent : undefined);
+        state.send(select instanceof HTMLSelectElement ? select.selectedOptions[0]?.textContent : undefined, a);
       };
     }
     if (['input','textarea','select'].includes(tag)) {
@@ -164,7 +166,7 @@ export default function InfoContent(props) {
     if (cls.includes('hp-find-b')) p.onClick = () => root.current.querySelector('.hp-faq')?.scrollIntoView({ block: 'start' });
     if ('data-topic' in a) {
       if (a['data-topic'] === state.values.type) p.className += ' on';
-      p.onClick = () => { state.update('type', a['data-topic']); jump('ip-cf'); };
+      p.onClick = () => { state.update('type', a['data-topic']); jump('ip-form'); };
     }
     if ('data-ask' in a || 'data-pv' in a) p.onClick = e => {
       last.current = e.currentTarget;
@@ -179,6 +181,10 @@ export default function InfoContent(props) {
       p.ref = dialogRef;
       p.role = 'dialog';
       p['aria-modal'] = true;
+      if (a.id === 'sadv-ask' && state.success) {
+        delete p['aria-labelledby'];
+        p['aria-label'] = dialogTitle(node, state.preview, state.success);
+      }
       p.style = { top:0, height:'100dvh', overscrollBehavior:'contain', touchAction:'pan-y' };
       p.onClick = e => { if (e.target === e.currentTarget) state.close(); };
       p.onKeyDown = e => {

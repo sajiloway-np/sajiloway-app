@@ -2,7 +2,7 @@ import { usePullRefresh } from '../ui/usePullRefresh';
 import { useSheetScroll } from '../navigator';
 import KeyboardFrame from '../ui/KeyboardFrame';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Animated, Easing, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import Pressable from '../ui/Pressable';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,13 +15,23 @@ import { SignInForm } from '../ui/forms';
 import { GOOGLE_G } from '../ui/googleMark';
 
 
-/** Sign in with Google (works in the real app once Google is connected on the website). */
-export function GoogleButton({ style }) {
-  const { config } = useApp();
-  const on = !!(config && config.google && config.google.enabled);
+// The website's Google setting does not supply a native sign-in flow.
+export function GoogleButton({ style, onEmail }) {
+  const offerEmail = () => {
+    const message = t('Google sign-in is unavailable. You can log in with email.');
+    if (Platform.OS === 'web') {
+      toast(message);
+      onEmail();
+      return;
+    }
+    Alert.alert(t('Continue with Google'), message, [
+      { text: t('Cancel'), style: 'cancel' },
+      { text: t('Log in with email'), onPress: onEmail },
+    ]);
+  };
   return (
     <Pressable
-      onPress={() => toast(on ? t('Google sign-in opens in the real app.') : t('Google sign-in is being set up – use email for now.'))}
+      onPress={offerEmail}
       accessibilityRole="button"
       accessibilityLabel={t('Continue with Google')}
       style={({ pressed }) => [s.google, { backgroundColor: C.card, borderColor: C.line2 }, pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] }, style]}
@@ -67,7 +77,7 @@ export function LoginBody({ mode, setMode, onDone, onGoHome = undefined, active 
           ) : (
             <>
               <Button kind="dk" icon="user" title={t('Log in')} onPress={() => setMode('in')} />
-              <GoogleButton style={{ marginTop: 10 }} />
+              <GoogleButton style={{ marginTop: 10 }} onEmail={() => setMode('in')} />
               <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 18 }}>
                 <T size={14} color={C.g}>{t('New to SajiloWay?')}</T>
                 <Pressable onPress={() => setMode('up')} hitSlop={8} accessibilityRole="button">

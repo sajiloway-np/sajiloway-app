@@ -8,15 +8,27 @@ import { C } from '../theme';
 import { t } from '../i18n';
 import { currentSession, get, post, del } from '../api';
 import { useApp, useAccountBadges } from '../state';
-import { Button, Chip, Skel, T, toast } from '../ui';
+import { Button, Choices, Skel, T, toast } from '../ui';
 import { Field, MemberPage, Panel, PlaceOrCategory, photos, upload } from '../ui/Member';
 import { useNativeConfirmation } from '../ui/systemDialogs';
 
 export default function Account({ navigation, route, active }) {
-  const { me, token,lang } = useApp();
-  const { section } = route.params;
+  const { me, token, lang } = useApp();
+  const ne = lang === 'ne';
+  const titles = {
+    overview: ne ? 'मेरो खाता' : 'My account',
+    profile: t('Profile'),
+    ads: t('My ads'),
+    devices: t('Devices signed in'),
+    chat: t('Messages'),
+    password: ne ? 'पासवर्ड बदल्नुहोस्' : 'Change password',
+    comments: ne ? 'टिप्पणी' : 'Comments',
+    help: ne ? 'सहायता अनुरोध' : 'Support requests',
+  };
+  const requested = route.params?.section;
+  const section = Object.keys(titles).includes(requested) ? requested : 'overview';
+  const title = titles[section];
   useAccountBadges(active && section === 'overview');
-  const title = section==='password' ? (lang==='ne'?'पासवर्ड बदल्नुहोस्':'Change password') : section==='comments' ? (lang==='ne'?'टिप्पणी':'Comments') : section==='help' ? (lang==='ne'?'सहायता अनुरोध':'Support requests') : section === 'overview' ? (lang==='ne'?'मेरो खाता':'My account') : t(({ profile: 'Profile', ads: 'My ads', devices: 'Devices signed in', chat: 'Messages' })[section]);
   if (token && me?.me) {
     if (section==='ads') return <MyAds key={me.me.id} navigation={navigation}/>;
     if (!['overview','password','profile'].includes(section))
@@ -53,6 +65,7 @@ function Overview({navigation}) {
     </View>
     <Panel>
       {links.map(([key,label,count])=><Pressable key={key} accessibilityRole="button" accessibilityLabel={label}
+        accessibilityValue={count === undefined ? undefined : { text: String(count ?? '–') }}
         onPress={()=>key==='saved'?goTab('saved'):open(key)}
         style={{flexDirection:'row',alignItems:'center',minHeight:43,gap:12,borderBottomColor:C.line,borderBottomWidth:key==='help'?0:1}}>
         <T w="s" style={{flex:1}}>{label}</T>
@@ -104,7 +117,7 @@ function Profile({ person, navigation }) {
         try { const [a] = await photos(); if (a) choose(a); } catch (e) { fail(e.message); }
       }} />
     </View>
-        {field('email',ne?'इमेल':'Email',{autoCapitalize:'none',keyboardType:'email-address'})}
+    {field('email',ne?'इमेल':'Email',{autoCapitalize:'none',keyboardType:'email-address'})}
     {data.email!==person.email && field('current',ne?'हालको पासवर्ड':'Current password',{secureTextEntry:true})}
     {field('name', ne ? 'पूरा नाम' : 'Full name')}
     {field('phone', ne ? 'फोन' : 'Phone', { keyboardType: 'phone-pad' })}
@@ -187,10 +200,8 @@ function SupportForm({onSent}) {
   }
   return <Panel title={ne?'सहायता लिनुहोस्':'Ask for help'}>
     <T w="s" size={13}>{ne?'विषय':'Topic'}</T>
-    <View style={{gap:7,flexDirection:'row',flexWrap:'wrap'}}>
-      {topics.map(([key,label])=><Chip choice key={key} label={label} on={topic===key}
-        onPress={()=>{if(!busy)choose(key);}}/>)}
-    </View>
+    <Choices value={topic} onChange={key => { if (!busy) choose(key); }}
+      items={topics.map(([value, label]) => ({ value, label }))} />
     <Field required testID="support-message" multiline editable={!busy} maxLength={3000}
       label={ne?'सन्देश':'Message'} value={message} onChangeText={v=>{type(v);fail('');}}/>
     <View style={{flexDirection:'row',justifyContent:'space-between',gap:8}}>
@@ -317,7 +328,7 @@ function Records({ navigation, params, title }) {
         </> : section==='help' ? <><T>{r.msg}</T><T size={12} color={C.g}>{r.sl} · {r.when}</T></> : section === 'devices' ? <>
           <T w="b">{r.name}{r.me ? (ne ? ' · यो उपकरण' : ' · This device') : ''}</T><T color={C.g}>{[r.place,r.since].filter(Boolean).join(' · ')}</T>
           {!r.me && action(t('Sign out'),'/me/devices/'+r.id,true)}
-        </> : section === 'chat' ? <Pressable onPress={() => navigation.push('Account', { section, thread: r.id, title: r.other?.name })}>
+        </> : section === 'chat' ? <Pressable accessibilityRole="button" onPress={() => navigation.push('Account', { section, thread: r.id, title: r.other?.name })}>
           <T w="b">{r.other?.name} {r.unread ? '(' + r.unread + ')' : ''}</T><T lines={2}>{r.last}</T><T color={C.g} size={12}>{r.when}</T>
         </Pressable> : null}
       </Panel>)}

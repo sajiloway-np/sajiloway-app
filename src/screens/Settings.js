@@ -2,13 +2,14 @@
 // · Help & support (contact, FAQ, advertise) · sign out. Website pages open inside the app.
 import React, { useEffect, useState } from 'react';
 import { Alert, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Pressable from '../ui/Pressable';
 import { Image } from 'expo-image';
 import Constants from 'expo-constants';
 import { C, getScheme } from '../theme';
 import { getLang, t } from '../i18n';
 import { useApp, useAccountBadges } from '../state';
-import { HAPTIC_LEVELS } from '../haptics';
+import { HAPTIC_LEVELS, TapFeedback } from '../haptics';
 import { APP_VERSION } from '../config';
 import { LOGO } from '../logoData';
 import { Button, Icon, Segmented, StackBack, T, useBottomGap } from '../ui';
@@ -37,7 +38,7 @@ function Row({ icon, label, sub = undefined, onPress, right = undefined, danger 
 function Group({ title = undefined, children }) {
   return (
     <View style={{ marginTop: 22 }}>
-      {title ? <T w="s" size={13} color={C.g} style={{ marginLeft: 6, marginBottom: 8 }}>{title}</T> : null}
+      {title ? <T accessibilityRole="header" w="s" size={13} color={C.g} style={{ marginLeft: 6, marginBottom: 8 }}>{title}</T> : null}
       <View style={[s.group, { backgroundColor: C.card, borderColor: C.line }]}>{children}</View>
     </View>
   );
@@ -74,6 +75,7 @@ export default function Settings({ navigation, route, active }) {
   const { token, me, lang, changeLang, signOut, themeMode, setThemeMode } = app;
   const top = useTopGap(8);
   const bottom = useBottomGap(10);
+  const inset = useSafeAreaInsets();
   const p = route.params || {};
   const [notifOpen, setNotifOpen] = useState(p.open === 'notif');
   const [lastKey, setLastKey] = useState(p.key);
@@ -83,6 +85,11 @@ export default function Settings({ navigation, route, active }) {
     if (p.open === 'notif') setNotifOpen(true);
   }
   const m = me && me.me;
+  const stats = [
+    ['ads', t('My ads')],
+    ['saved', t('Saved ads')],
+    ['unread', t('New messages')],
+  ];
   useAccountBadges(active);
   const pull = usePullRefresh(() => token ? Promise.all([app.refreshAccount(), app.loadConfig(true)]) : app.loadConfig(true), top, active);
 
@@ -108,10 +115,12 @@ export default function Settings({ navigation, route, active }) {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <SceneBody>
-      <ScrollView {...pull.props} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: top, paddingBottom: bottom, paddingHorizontal: 18, width: '100%', maxWidth: 640, alignSelf: 'center' }}>
+      <ScrollView {...pull.props} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: top, paddingBottom: bottom, paddingHorizontal: Math.max(18, inset.left, inset.right), width: '100%', maxWidth: 640, alignSelf: 'center' }}>
         <StackBack route={route} navigation={navigation} />
         {token && !m ? <AccountPlaceholder compact /> : token ? (
-          <Pressable testID="account-card" accessibilityRole="button" accessibilityLabel={t('Your account')} onPress={account('overview')} style={[s.profile, { backgroundColor: C.y }]}>
+          <Pressable testID="account-card" accessibilityRole="button" accessibilityLabel={t('Your account')}
+            accessibilityValue={{ text: [m.name, ...stats.map(([key, label]) => label + ' ' + (app.totals[key] ?? '–'))].join(', ') }}
+            onPress={account('overview')} style={[s.profile, { backgroundColor: C.y }]}>
             <View style={s.ring} />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
               <View style={s.av}>
@@ -123,14 +132,10 @@ export default function Settings({ navigation, route, active }) {
               </View>
             </View>
             <View style={s.stats}>
-              {[
-                ['ads', t('My ads')],
-                ['saved', t('Saved ads')],
-                ['unread', t('New messages')],
-              ].map(([key, l], k) => (
-                <View key={k} style={[s.stat, { backgroundColor: 'rgba(255,255,255,.55)' }]}>
+              {stats.map(([key, l]) => (
+                <View key={key} style={[s.stat, { backgroundColor: 'rgba(255,255,255,.55)' }]}>
                   <T testID={'account-count-' + key} w="b" size={19} color="#141414">{String(app.totals[key] ?? '–')}</T>
-                  <T size={11.5} color="rgba(20,20,20,.7)" center lines={1}>{l}</T>
+                  <T size={11.5} color="rgba(20,20,20,.7)" center lines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{l}</T>
                 </View>
               ))}
             </View>
@@ -181,7 +186,8 @@ export default function Settings({ navigation, route, active }) {
               ]}
             />
           </View>
-          <HapticSettings />
+          {/* Toggling off stays silent. A level change previews its new strength once. */}
+          <TapFeedback.Provider value={null}><HapticSettings /></TapFeedback.Provider>
           <Row icon="bell"  label={t('Notifications')} onPress={() => setNotifOpen(true)} last />
         </Group>
 

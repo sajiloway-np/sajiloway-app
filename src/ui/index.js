@@ -96,7 +96,11 @@ export const Button = memo(/** @param {ButtonProps} props */ function Button({ t
       onPress={onPress}
       style={({ pressed }) => [
         st0.btn,
-        { backgroundColor: bg, height: small ? 40 : 52, paddingHorizontal: small ? 16 : 22, alignSelf: full ? 'stretch' : 'flex-start' },
+        {
+          backgroundColor: bg, height: small ? 40 : 52,
+          paddingHorizontal: small ? (full ? 8 : 16) : 22,
+          alignSelf: full ? 'stretch' : 'flex-start',
+        },
         kind === 'o' && { borderWidth: 1.5, borderColor: C.line2 },
         (disabled || busy) && { opacity: 0.55 },
         pressed && { transform: [{ scale: 0.97 }], opacity: 0.92 },
@@ -106,7 +110,8 @@ export const Button = memo(/** @param {ButtonProps} props */ function Button({ t
       {({ pressed }) => (
         <>
           {icon ? <Icon name={icon} size={small ? 17 : 19} color={fg} width={1.9} /> : null}
-          <T w="s" size={small ? 14 : 15.5} color={fg} lines={1} style={{ flexShrink: 1 }}>
+          <T w="s" size={small ? 14 : 15.5} color={fg} lines={1}
+            adjustsFontSizeToFit={ND} minimumFontScale={0.78} style={{ flexShrink: 1 }}>
             {title}
           </T>
           {iconRight ? <GoArrow pressed={pressed} name={iconRight} size={small ? 16 : 18} color={fg} /> : null}
@@ -179,9 +184,9 @@ export function Segmented({ items, value, onChange, style = undefined }) {
       {items.map((it) => {
         const on = it.value === value;
         return (
-          <Pressable key={it.value} onPress={() => onChange(it.value)} accessibilityRole="radio" accessibilityState={{ checked: on }} style={[st0.center, { flex: 1, flexDirection: 'row', gap: 6, minHeight: 38, borderRadius: R.pill, paddingHorizontal: ND ? 4 : 10 }, on && [{ backgroundColor: C.card }, shadow()]]}>
-            {it.icon ? <Icon name={it.icon} size={16} color={on ? C.k : C.g} width={1.9} /> : null}
-            <T w={on ? 's' : 'm'} size={13} color={on ? C.k : C.g} center lines={ND ? undefined : 1} style={ND && { flexShrink: 1 }}>
+          <Pressable key={it.value} onPress={() => onChange(it.value)} accessibilityRole="radio" accessibilityState={{ checked: on }} style={[st0.center, { flex: 1, flexDirection: 'row', gap: 6, minHeight: 38, borderRadius: R.pill, paddingHorizontal: ND ? 4 : 10 }, on && [{ backgroundColor: ND ? C.y : C.card }, shadow()]]}>
+            {it.icon ? <Icon name={it.icon} size={16} color={on ? (ND ? C.yInk : C.k) : C.g} width={1.9} /> : null}
+            <T w={on ? 's' : 'm'} size={13} color={on ? (ND ? C.yInk : C.k) : C.g} center lines={ND ? undefined : 1} style={ND && { flexShrink: 1 }}>
               {it.label}
             </T>
           </Pressable>
@@ -492,7 +497,7 @@ export const AdCard = memo(/** @param {AdCardProps} props */ function AdCard({ a
 });
 
 /** Banner / advertise card (home slides, listings and ad banners from the dashboard). */
-export function BannerCard({ item, onPress, ratio = 16 / 9, style = undefined }) {
+export function BannerCard({ item, onPress, ratio = 16 / 9, contentWidth = undefined, style = undefined }) {
   if (!item) return null;
   const tap = item.link || item.app ? onPress : undefined;
   if (item.type === 'banner' && item.img) {
@@ -513,10 +518,14 @@ export function BannerCard({ item, onPress, ratio = 16 / 9, style = undefined })
       </Pressable>
     );
   }
+  // A carousel has a fixed frame. Inline text banners can grow if their
+  // translated copy and optional points need more space than that frame.
+  const frame = contentWidth ? { minHeight: contentWidth / ratio } : { aspectRatio: ratio };
+  const points = Array.isArray(item.points) ? item.points.filter(Boolean) : [];
   // Same looks as the website's slides: yellow, dark, light, image.
   const look = { yellow: [C.y, '#141414', 'rgba(20,20,20,.68)'], dark: ['#0a0a0a', '#fff', 'rgba(255,255,255,.72)'], light: ['#fff3a6', '#141414', 'rgba(20,20,20,.65)'], image: ['#0a0a0a', '#fff', 'rgba(255,255,255,.8)'] }[item.style] || [C.y, '#141414', 'rgba(20,20,20,.68)'];
   return (
-    <Pressable onPress={tap} style={[{ aspectRatio: ratio, borderRadius: 20, overflow: 'hidden', backgroundColor: look[0], padding: 18, justifyContent: 'flex-end' }, style]} accessibilityRole={tap ? 'link' : 'text'}>
+    <Pressable onPress={tap} style={[frame, { borderRadius: 20, overflow: 'hidden', backgroundColor: look[0], padding: 18, justifyContent: 'flex-end' }, style]} accessibilityRole={tap ? 'link' : 'text'}>
       {({ pressed }) => (
         <>
       <View style={[st0.rings, { borderColor: item.style === 'dark' || item.style === 'image' ? 'rgba(255,221,0,.12)' : 'rgba(0,0,0,.05)' }]} />
@@ -531,13 +540,23 @@ export function BannerCard({ item, onPress, ratio = 16 / 9, style = undefined })
           {item.eyebrow}
         </T>
       ) : null}
-      <T w="b" size={21} color={look[1]} lines={3} style={{ maxWidth: '80%', letterSpacing: getLang() === 'ne' ? 0 : -0.4 }}>
+      <T w="b" size={21} color={look[1]} lines={contentWidth ? undefined : 3} style={{ maxWidth: '80%', letterSpacing: getLang() === 'ne' ? 0 : -0.4 }}>
         {item.title}
       </T>
-      {item.text ? <T size={13} color={look[2]} lines={2} style={{ marginTop: 4, maxWidth: '80%' }}>{item.text}</T> : null}
+      {item.text ? <T size={13} color={look[2]} lines={contentWidth ? undefined : 2} style={{ marginTop: 4, maxWidth: '80%' }}>{item.text}</T> : null}
+      {contentWidth && points.length > 0 ? (
+        <View style={{ marginTop: 10, gap: 5 }}>
+          {points.map((point, i) => (
+            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Icon name="check" size={14} color={look[1]} />
+              <T w="m" size={13} color={look[1]} style={{ flex: 1 }}>{point}</T>
+            </View>
+          ))}
+        </View>
+      ) : null}
       {item.button && tap ? (
         <View style={[st0.bannerBtn, { backgroundColor: item.style === 'yellow' ? '#141414' : C.y }]}>
-          <T w="s" size={13} color={item.style === 'yellow' ? '#fff' : '#141414'} lines={1}>{item.button}</T>
+          <T w="s" size={13} color={item.style === 'yellow' ? '#fff' : '#141414'} lines={1} adjustsFontSizeToFit minimumFontScale={0.78}>{item.button}</T>
         </View>
       ) : tap ? (
         <View style={[st0.center, st0.go, { backgroundColor: '#fff' }]}><GoArrow pressed={pressed} size={18} color="#141414" /></View>
@@ -579,7 +598,7 @@ export function ToastHost() {
 
 /** Back button shown when a menu-bar page is opened as a normal page. */
 export function StackBack({ route, navigation, style = undefined }) {
-  if (ND || !route || !route.params || !route.params.stacked || !navigation.canGoBack()) return null;
+  if (ND || !route?.params?.stacked) return null;
   return <IconButton name="back" onPress={() => navigation.goBack()} label={t('Back')} style={[{ marginBottom: 10 }, style]} />;
 }
 

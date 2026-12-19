@@ -27,7 +27,10 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       snapshot: ${{ steps.publish.outputs.id }}
-    timeout-minutes: 4
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,8 +42,27 @@ jobs:
       - name: Check the native preview
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          node --test tools/snack/*.test.mjs
+          npm run check
+          npx expo export --platform ios --platform android --output-dir "$RUNNER_TEMP/phone-build"
           node tools/snack/prepare.mjs
+      # The Pages workflow also exercises the live website, both languages
+      # and fixture-only account actions. Never reuse results for another SHA.
+      - name: Require the checked web preview for this commit
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          while true; do
+            state=$(gh run list -R "$GITHUB_REPOSITORY" --workflow preview.yml --branch main \
+              --commit "$GITHUB_SHA" --limit 1 --json status,conclusion \
+              --jq '.[0] | if .status == "completed" then .conclusion else "pending" end')
+            case "$state" in
+              success) break ;;
+              pending) sleep 15 ;;
+              *) echo "Web preview did not pass ($state). Keeping the last working phone preview."; exit 1 ;;
+            esac
+          done
       - name: Publish and verify the Expo snapshot
         id: publish
         env:

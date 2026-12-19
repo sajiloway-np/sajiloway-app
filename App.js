@@ -3,7 +3,7 @@
 import React, { useEffect, useEffectEvent, useState } from 'react';
 import { Animated, Keyboard, Platform, StyleSheet, View } from 'react-native';
 import Pressable from './src/ui/Pressable';
-import { tapHaptic } from './src/haptics';
+import { TapFeedback, tapHaptic } from './src/haptics';
 import PostAd from './src/screens/PostAd';
 import Account from './src/screens/Account';
 import { StatusBar } from 'expo-status-bar';
@@ -72,7 +72,8 @@ Object.keys(SCREENS).forEach((k) => {
 function TabBar({ tabs, active, onPress: select }) {
   const { haptics, hapticLevel, refreshMe, syncSaved } = useApp();
   const onPress = key => {
-    tapHaptic(haptics, hapticLevel);
+    // Native tabs already use the shared Pressable. Keep web feedback here.
+    if (Platform.OS === 'web') tapHaptic(haptics, hapticLevel);
     select(key);
     if (key === 'saved' || key === 'settings') syncSaved();
     if (key === 'settings' || key === 'post') refreshMe();
@@ -216,21 +217,24 @@ function Root() {
   const app = useApp();
   const insets = useSafeAreaInsets();
   useNotificationTaps(app.ready && app.onboarded);
+  const feedback = React.useCallback(() => tapHaptic(true, app.hapticLevel), [app.hapticLevel]);
   if (!app.ready) return <View style={{ flex:1, backgroundColor:C.bg, paddingTop:Math.max(32, insets.top) }}><Loading /></View>;
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <StatusBar style={app.scheme === 'dark' ? 'light' : 'dark'} />
-      {app.onboarded ? (
-        <>
-          <Main />
-          <ReAsk />
-        </>
-      ) : (
-        <Onboarding />
-      )}
-      <PageHost />
-      <ToastHost />
-    </View>
+    <TapFeedback.Provider value={app.haptics && Platform.OS !== 'web' ? feedback : null}>
+      <View style={{ flex: 1, backgroundColor: C.bg }}>
+        <StatusBar style={app.scheme === 'dark' ? 'light' : 'dark'} />
+        {app.onboarded ? (
+          <>
+            <Main />
+            <ReAsk />
+          </>
+        ) : (
+          <Onboarding />
+        )}
+        <PageHost />
+        <ToastHost />
+      </View>
+    </TapFeedback.Provider>
   );
 }
 
@@ -251,9 +255,9 @@ export default function App() {
 
 const s = StyleSheet.create({
   wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 10, alignItems: 'center' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  pill: { flexDirection: 'row', height: 60, borderRadius: 30, paddingHorizontal: 8, alignItems: 'center' },
-  item: { width: 56, borderRadius: 30, height: 60, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, maxWidth: '100%', paddingHorizontal: 4 },
+  pill: { flexDirection: 'row', flexShrink: 1, height: 60, borderRadius: 30, paddingHorizontal: 8, alignItems: 'center' },
+  item: { width: 56, flexShrink: 1, borderRadius: 30, height: 60, alignItems: 'center', justifyContent: 'center' },
   ic: { width: 44, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 4, height: 4, borderRadius: 2, marginTop: 3 },
   plus: { width: 66, height: 66, borderRadius: 33, backgroundColor: '#ffdd00', alignItems: 'center', justifyContent: 'center', borderWidth: 4 },

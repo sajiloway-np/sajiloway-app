@@ -139,14 +139,19 @@ function FilterSheet({open,close,filters,apply,source,retry,ne}) {
     right={action('filter-apply',ne?'लागू गर्नुहोस्':'Apply',()=>apply(draft),invalid||!source.rows,true)}>
     <View style={{gap:12,paddingTop:10}}>
       <T w="s">{ne?'पोस्ट गरेको मिति':'Date posted'}</T>
-      <View style={{flexDirection:'row',gap:7,flexWrap:'wrap'}}>
-        {[[0,ne?'सबै मिति':'All dates'],[1,ne?'आज':'Today'],[7,ne?'पछिल्लो ७ दिन':'Last 7 days'],[30,ne?'पछिल्लो ३० दिन':'Last 30 days']].map(([days,label])=>
-          <Chip choice key={days} label={label} on={!custom && draft.days===days} onPress={()=>{showCustom(false);set({...draft,days,from:'',to:''});}}/>)}
-        <Chip choice label={ne?'मिति छान्नुहोस्':'Custom range'} on={custom} onPress={()=>{showCustom(true);set({...draft,days:0});}}/>
-      </View>
+      <Choices value={custom ? 'custom' : draft.days} items={[
+        {value:0,label:ne?'सबै मिति':'All dates'},
+        {value:1,label:ne?'आज':'Today'},
+        {value:7,label:ne?'पछिल्लो ७ दिन':'Last 7 days'},
+        {value:30,label:ne?'पछिल्लो ३० दिन':'Last 30 days'},
+        {value:'custom',label:ne?'मिति छान्नुहोस्':'Custom range'},
+      ]} onChange={days=>{
+        showCustom(days==='custom');
+        set(days==='custom' ? {...draft,days:0} : {...draft,days,from:'',to:''});
+      }}/>
       {custom && <>
         <DateField fields={['from','to'].map((key,i)=>({
-          label:i?(ne?'सम्म':'To'):(ne?'देखि':'From'), accessibilityLabel:i?'To':'From',
+          label:i?(ne?'सम्म':'To'):(ne?'देखि':'From'),
           value:draft[key], onChangeText:v=>set(old=>({...old,[key]:v})),
         }))}/>
         {!!invalid && <T color={C.red} size={13}>{ne?'मान्य मिति राख्नुहोस्।':'Enter valid dates in order using YYYY-MM-DD.'}</T>}

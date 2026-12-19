@@ -2,9 +2,10 @@
 // so the selected values, fonts, icons and callbacks match the other screens.
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from '../theme';
 import Sheet from './Sheet';
-import { T } from './index';
+import { CloseX, T } from './index';
 
 // Only Android can mount the Compose host. Some preview runtimes cannot
 // resolve Expo UI subpaths, in which case the same choices use our RN modal.
@@ -28,6 +29,7 @@ export default function ChoiceSheet({ open, title, children, onClose }) {
 function MaterialChoices({ open, title, children, onClose }) {
   const { Host, ModalBottomSheet, RNHostView } = material;
   const { height } = useWindowDimensions();
+  const { top, bottom } = useSafeAreaInsets();
   const ref = useRef(null);
   const hiding = useRef(null);
   const [mounted, setMounted] = useState(open);
@@ -58,9 +60,11 @@ function MaterialChoices({ open, title, children, onClose }) {
     <ModalBottomSheet ref={ref} containerColor={C.card} contentColor={C.k} scrimColor={C.shade}
       skipPartiallyExpanded onDismissRequest={() => { onClose(); setMounted(false); }}>
       <RNHostView matchContents={{ vertical: true }}>
-        <View style={{ width: '100%', paddingHorizontal: 20, paddingBottom: 16 }}>
+        {/* Compose supplies the safe insets and drag handle. Let only the options scroll on short screens. */}
+        <View style={{ width: '100%', maxHeight: height - top - bottom - 48, paddingHorizontal: 20, paddingBottom: 16 }}>
           <T w="b" size={19} accessibilityRole="header" style={{ marginBottom: 10 }}>{title}</T>
           <ScrollView nestedScrollEnabled style={{ maxHeight: height * 0.65 }}>{children}</ScrollView>
+          <CloseX onPress={onClose} size={52} style={{ alignSelf: 'center', marginTop: 10 }} />
         </View>
       </RNHostView>
     </ModalBottomSheet>

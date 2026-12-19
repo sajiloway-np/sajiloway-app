@@ -292,12 +292,12 @@ function AdDetails({ navigation, id, card }) {
             <View style={st.photoBottom} pointerEvents="box-none">
               {photos.length > 1 ? (
                 <Glass style={st.count} intensity={40}>
-                  <T w="s" size={12} color="#141414">{photo + 1} / {photos.length}</T>
+                  <T w="s" size={12} color={C.k}>{photo + 1} / {photos.length}</T>
                 </Glass>
               ) : <View />}
               <Pressable style={{ borderRadius: 20 }} onPress={() => setBig(photo)} hitSlop={6} accessibilityRole="button" accessibilityLabel={t('View full screen')}>
                 <Glass style={st.enlarge} intensity={40}>
-                  <Icon name="expand" size={18} color="#141414" width={2} />
+                  <Icon name="expand" size={18} color={C.k} width={2} />
                 </Glass>
               </Pressable>
             </View>
@@ -387,8 +387,8 @@ function AdDetails({ navigation, id, card }) {
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
                 {tiles.map((x, k) => (
                   <View key={k} style={[st.tile, { width: (W - 40 - 10) / 2, backgroundColor: C.card, borderColor: C.line }]}>
-                    <T size={11.5} color={C.g2} lines={1}>{x.label}</T>
-                    <T w="s" size={14.5} lines={2} style={{ marginTop: 2 }}>{x.value || x.phone}</T>
+                    <T size={11.5} color={C.g2}>{x.label}</T>
+                    <T w="s" size={14.5} style={{ marginTop: 2 }}>{x.value || x.phone}</T>
                   </View>
                 ))}
               </View>
@@ -434,7 +434,7 @@ function AdDetails({ navigation, id, card }) {
             </View>
           ) : null}
 
-          {banner ? <BannerCard item={banner} ratio={16 / 10} style={{ marginTop: 18 }} onPress={() => follow(navigation, banner.link, banner.app)} /> : null}
+          {banner ? <BannerCard item={banner} ratio={16 / 10} contentWidth={W - 40} style={{ marginTop: 18 }} onPress={() => follow(navigation, banner.link, banner.app)} /> : null}
         </View>
 
         {similar.length || fetchingSimilar ? (

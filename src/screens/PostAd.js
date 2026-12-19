@@ -312,7 +312,9 @@ function Editor({ user, navigation, id, back, onRetryCategories }) {
       <T size={13} color={C.g}>{l('Tap a photo to make it the cover. Photos upload when you save or submit.', 'मुख्य फोटो छान्न थिच्नुहोस्। सुरक्षित वा पेश गर्दा फोटो अपलोड हुन्छ।')}</T>
       <View style={{ flexDirection:'row', gap: 8, flexWrap:'wrap' }}>{images.map((a,i) =>
         <View key={a.id || a.uri || i}>
-          <Pressable style={{borderRadius:15}} onPress={() => pictures([a,...images.filter(x => x !== a)])}>
+          <Pressable accessibilityRole="button" accessibilityState={{ selected: i === 0 }}
+            accessibilityLabel={l('Use photo '+(i+1)+' as cover', 'फोटो '+(i+1)+' लाई मुख्य फोटो बनाउनुहोस्')}
+            style={{borderRadius:15}} onPress={() => pictures([a,...images.filter(x => x !== a)])}>
             <Image source={{ uri: a.url || a.uri }} contentFit="cover" style={{ width: 82, height: 82, borderRadius: 15, borderWidth: i ? 0 : 3, borderColor:C.y }} />
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={l('Remove photo','फोटो हटाउनुहोस्')} onPress={() => pictures(images.filter((_,j) => j !== i))}

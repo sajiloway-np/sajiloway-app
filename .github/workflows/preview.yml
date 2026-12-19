@@ -26,9 +26,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run check
       - run: npx expo export --platform web --output-dir dist
       - name: Prepare bilingual app pages
-        continue-on-error: true
         run: python3 tools/app_pages.py dist/info
       # Single-page app: any address opens the app.
       - run: cp dist/index.html dist/404.html && touch dist/.nojekyll
@@ -52,7 +52,7 @@ jobs:
           path: dist
 
   deploy:
-    needs: build
+    needs: [build, browser-check]
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -61,7 +61,7 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v4
 
-  # Test the exact Pages build in parallel with deployment.
+  # Check the exact artifact before making it available to either preview.
   browser-check:
     needs: build
     runs-on: ubuntu-latest
@@ -83,7 +83,6 @@ jobs:
         run: mkdir -p dist && tar -xf pages-artifact/artifact.tar -C dist
       # Open the finished app like an iPhone against the live website; screenshots + report in dist/check/.
       - name: App check (live website)
-        continue-on-error: true
         run: |
           npm install --prefix "$RUNNER_TEMP/browser" --no-save playwright@1
           ln -s "$RUNNER_TEMP/browser/node_modules" node_modules
@@ -94,6 +93,7 @@ jobs:
           node tools/check-preview.mjs
       # Keep the check's screenshots in the project (branch "preview-check"), so they can be looked at.
       - name: Save check screenshots
+        if: always() && hashFiles('dist/check/report.txt') != ''
         continue-on-error: true
         run: |
           cd dist/check

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Keyboard, Platform, View } from 'react-native';
+import { Appearance, Keyboard, Platform, View } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { getLang, t } from '../i18n';
 import { C, getScheme, R } from '../theme';
@@ -42,7 +42,8 @@ export default function DateField({ fields, mode = 'date' }) {
     if (Platform.OS === 'android') {
       DateTimePickerAndroid.open({
         mode: pickerMode, value,
-        positiveButton: { label: t('Done'), textColor: C.y },
+        // Android uses the device theme for this dialog, even with an app-only theme override.
+        positiveButton: { label: t('Done'), textColor: Appearance.getColorScheme() === 'dark' ? C.y : C.yInk },
         negativeButton: { label: t('Cancel') },
         neutralButton: field.value ? { label: clear } : undefined,
         onValueChange: (_, date) => field.onChangeText(format(date, pickerMode)),

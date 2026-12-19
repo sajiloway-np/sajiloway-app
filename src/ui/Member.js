@@ -1,6 +1,6 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import React, { useState } from 'react';
-import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Keyboard, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import Pressable from './Pressable';
 import * as Picker from 'expo-image-picker';
 import { C } from '../theme';
@@ -15,7 +15,7 @@ import TreePicker from './TreePicker';
 import KeyboardFrame from './KeyboardFrame';
 
 const layout = StyleSheet.create({
-  column: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: 18 },
+  column: { width: '100%', maxWidth: 640, alignSelf: 'center' },
   overlay: { position: 'absolute' },
   progress: { paddingLeft: 6, paddingRight: 6, paddingVertical: 8, borderRadius: 28 },
 });
@@ -27,20 +27,33 @@ export function MemberPage({
   const top = useTopGap(10);
   const bottom = useBottomGap(24);
   const inset = useSafeAreaInsets();
+  const column = [layout.column, { paddingHorizontal: Math.max(18, inset.left, inset.right) }];
   const { token, lang, refreshAccount } = useApp();
   // Keep the form scrollable underneath both overlays. Measure the actual
   // heights so larger text, translations and errors never cover the last field.
   const [stepHeight, setStepHeight] = useState(74);
   const [controlHeight, setControlHeight] = useState(40);
+  // The floating tab bar is hidden or covered while typing. Keep Previous
+  // and Next above the keyboard without reserving the tab bar a second time.
+  const [typing, setTyping] = useState(false);
+  // Saving a draft can remove the controls before the keyboard finishes closing.
+  const watchKeyboard = !!controls || typing;
+  useEffect(() => {
+    if (!watchKeyboard || Platform.OS === 'web') return;
+    const ios = Platform.OS === 'ios';
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setTyping(true));
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setTyping(false));
+    return () => { show.remove(); hide.remove(); };
+  }, [watchKeyboard]);
   const stepTop = top - 6;
-  const controlBottom = Math.max(inset.bottom, 12) + (back ? 4 : 80);
+  const controlBottom = typing ? 8 : Math.max(inset.bottom, 12) + (back ? 4 : 80);
   const paddingTop = steps ? stepTop + stepHeight + 12 : top;
   const pull = usePullRefresh(onRefresh || refreshAccount, paddingTop);
   const paddingBottom = controls ? controlBottom + controlHeight + 18 : bottom;
   return <KeyboardFrame style={{ flex: 1, backgroundColor: C.bg }}>
     <ScrollView {...pull.props} ref={scroll} keyboardShouldPersistTaps="handled"
       testID={steps ? 'posting-scroll' : undefined}
-      contentContainerStyle={[layout.column, { paddingTop, paddingBottom, gap: 16 }]}>
+      contentContainerStyle={[column, { paddingTop, paddingBottom, gap: 16 }]}>
       {token ? children || <AccountPlaceholder /> : <Panel>
         <T size={24} w="b">{title}</T>
         <T color={C.g}>{lang === 'ne' ? 'आफ्नो सजिलोवे खाताबाट जारी राख्नुहोस्।' : 'Continue with your SajiloWay account.'}</T>
@@ -50,13 +63,13 @@ export function MemberPage({
     </ScrollView>
     {pull.indicator}
     {steps && (
-      <View pointerEvents="box-none" style={[layout.column, layout.overlay, { top: stepTop }]}
+      <View pointerEvents="box-none" style={[column, layout.overlay, { top: stepTop }]}
         onLayout={e => setStepHeight(e.nativeEvent.layout.height)}>
         <TopPill style={layout.progress}>{steps}</TopPill>
       </View>
     )}
     {controls && (
-      <View pointerEvents="box-none" style={[layout.column, layout.overlay, { bottom: controlBottom }]}
+      <View pointerEvents="box-none" style={[column, layout.overlay, { bottom: controlBottom }]}
         onLayout={e => setControlHeight(e.nativeEvent.layout.height)}>
         {controls}
       </View>
@@ -71,7 +84,7 @@ export function MemberPage({
 
 export function Panel({ title = undefined, children }) {
   return <View style={{ padding: 18, gap: 13, backgroundColor: C.card, borderRadius: 22, borderWidth: 1, borderColor: C.line }}>
-    {title && <T size={18} w="b">{title}</T>}
+    {title && <T accessibilityRole="header" size={18} w="b">{title}</T>}
     {children}
   </View>;
 }
@@ -116,6 +129,7 @@ export function PlaceOrCategory({ required = false, category = false, value, onC
   return <View style={{ gap: 6 }}>
     <T w="s" size={13}>{title}{required ? " *" : ""}</T>
     <Pressable onPress={() => set(true)} accessibilityRole="button" accessibilityLabel={title}
+      accessibilityValue={{ text: current?.name || all }} accessibilityState={{ expanded: open }}
       style={{ backgroundColor: C.soft, borderRadius: 14, flexDirection: 'row', alignItems: 'center', padding: 14 }}>
       <T style={{ flex: 1 }}>{current?.name || all}</T><T w="b">›</T>
     </Pressable>
