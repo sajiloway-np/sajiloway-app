@@ -40,14 +40,17 @@ export function GlassLayer({ radius, color, dark = false, interactive = false, f
   );
 }
 
-// Insets make space for the clock and indicators, but do not obscure text
-// scrolling beneath them. Place one non-interactive layer after all screens.
-export function StatusBlur({ children }) {
-  const { top } = useSafeAreaInsets();
-  const target = useRef(null);
+export function GlassProvider({ children }) {
+  if (Platform.OS === 'android') return <AndroidStatusBlur>{children}</AndroidStatusBlur>;
+  if (Platform.OS === 'ios') return <IOSGlassProvider>{children}</IOSGlassProvider>;
+  return children;
+}
+
+// The page scroll views already run under the status bar. Leave that edge
+// entirely to UIKit, including when it chooses to show no effect.
+function IOSGlassProvider({ children }) {
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
-    if (Platform.OS !== 'ios') return;
     let current = true;
     const sub = AccessibilityInfo.addEventListener('reduceTransparencyChanged', enabled => {
       current = false;
@@ -59,21 +62,24 @@ export function StatusBlur({ children }) {
     return () => { current = false; sub.remove(); };
   }, []);
 
-  if (Platform.OS === 'web') return children;
-  const android = Platform.OS === 'android';
-  const useTarget = android && Number(Platform.Version) >= 31 && !!BlurTargetView;
-  const blur = !reduced && (!android || useTarget);
+  return <ReduceTransparency.Provider value={reduced}>{children}</ReduceTransparency.Provider>;
+}
+
+function AndroidStatusBlur({ children }) {
+  const { top } = useSafeAreaInsets();
+  const target = useRef(null);
+  const useTarget = Number(Platform.Version) >= 31 && !!BlurTargetView;
   return (
-    <ReduceTransparency.Provider value={reduced}>
+    <>
       {useTarget ? <BlurTargetView ref={target} style={styles.scene}>{children}</BlurTargetView> : children}
       {top > 0 && (
         <View pointerEvents="none" accessible={false} style={[styles.status, { height: top }]}>
-          {blur && <BlurView style={StyleSheet.absoluteFill} intensity={84} tint={getScheme()}
-            {...(useTarget ? { blurTarget: target, blurMethod: 'dimezisBlurViewSdk31Plus' } : {})} />}
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: reduced ? C.bg : blur ? C.glass : C.glassSolid }]} />
+          {useTarget && <BlurView style={StyleSheet.absoluteFill} intensity={84} tint={getScheme()}
+            blurTarget={target} blurMethod="dimezisBlurViewSdk31Plus" />}
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: useTarget ? C.glass : C.glassSolid }]} />
         </View>
       )}
-    </ReduceTransparency.Provider>
+    </>
   );
 }
 

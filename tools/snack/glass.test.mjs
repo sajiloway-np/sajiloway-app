@@ -4,7 +4,7 @@ import React, { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadModule } from './render-module.mjs';
 
-function render(os, { version = 26, api = true, compiled = true, reduced = false, top = 59, scheme = 'light', accent = false } = {}) {
+function render(os, { version = 26, api = true, compiled = true, reduced = false, top = 59, scheme = 'light', accent = false, control = true } = {}) {
   const seen = [];
   const host = name => props => {
     const style = Object.assign({}, ...[props.style].flat(3));
@@ -24,9 +24,9 @@ function render(os, { version = 26, api = true, compiled = true, reduced = false
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top }) },
     '../theme': { getScheme: () => scheme, C: { y: '#ffdd00', bg: '#f6f5f1', glass: 'translucent', glassSolid: 'fallback' } },
   };
-  const { GlassLayer, StatusBlur } = loadModule('src/ui/GlassLayer.js', modules);
-  const html = renderToStaticMarkup(h(StatusBlur, null, h(host('Scene'), null,
-    h(GlassLayer, { color: accent ? '#ffdd00' : '#141414', radius: 30, dark: !accent, interactive: true }), 'All listings')));
+  const { GlassLayer, GlassProvider } = loadModule('src/ui/GlassLayer.js', modules);
+  const html = renderToStaticMarkup(h(GlassProvider, null, h(host('Scene'), null,
+    control && h(GlassLayer, { color: accent ? '#ffdd00' : '#141414', radius: 30, dark: !accent, interactive: true }), 'All listings')));
   assert.equal(html, 'All listings');
   return seen;
 }
@@ -44,18 +44,27 @@ test('iOS glass respects runtime, compiler, palette, corner radius and Reduce Tr
   assert.match(plus.tintColor, /^#ffdd00/);
   for (const flags of [{ api: false }, { compiled: false }]) {
     const older = render('ios', flags);
-    assert.equal(older.filter(v => v.name === 'Blur').length, 2);
+    assert.deepEqual(older.map(v => v.name), ['Scene', 'Blur', 'View']);
     assert.equal(older.some(v => v.name === 'Glass'), false);
   }
   const reduced = render('ios', { reduced: true });
   assert.equal(reduced.some(v => ['Glass', 'Blur'].includes(v.name)), false);
-  assert.equal(reduced.at(-1).style.backgroundColor, '#f6f5f1');
+  assert.deepEqual(reduced.map(v => v.name), ['Scene', 'View']);
   assert.equal(reduced[1].style.backgroundColor, '#141414');
 });
 
-test('status blur follows safe insets, after the scrollable content, without intercepting taps', () => {
+test('iOS leaves the status edge to UIKit without inserting a background or blur over the page', () => {
   for (const scheme of ['light', 'dark']) for (const top of [0, 20, 44, 59, 62]) {
-    const views = render('ios', { top, scheme });
+    for (const settings of [{}, { reduced: true }, { version: 18, api: false }]) {
+      const views = render('ios', { ...settings, top, scheme, control: false });
+      assert.deepEqual(views.map(v => v.name), ['Scene']);
+    }
+  }
+});
+
+test('Android status blur follows safe insets without intercepting taps', () => {
+  for (const scheme of ['light', 'dark']) for (const top of [0, 20, 44, 59, 62]) {
+    const views = render('android', { version: 35, top, scheme });
     const status = views.find(v => v.style.height === top);
     if (top === 0) {
       assert.equal(status, undefined);

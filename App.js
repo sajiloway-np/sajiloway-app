@@ -4,7 +4,7 @@ import React, { useEffect, useEffectEvent, useState } from 'react';
 import { Animated, Keyboard, Platform, StyleSheet, View } from 'react-native';
 import Pressable from './src/ui/Pressable';
 import { TapFeedback, tapHaptic } from './src/haptics';
-import { GlassLayer, StatusBlur } from './src/ui/GlassLayer';
+import { GlassLayer, GlassProvider } from './src/ui/GlassLayer';
 import ListingMap from './src/screens/ListingMap';
 import PostAd from './src/screens/PostAd';
 import Account from './src/screens/Account';
@@ -233,7 +233,7 @@ function Root() {
     <TapFeedback.Provider value={app.haptics && Platform.OS !== 'web' ? feedback : null}>
       <View style={{ flex: 1, backgroundColor: C.bg }}>
         <StatusBar style={app.scheme === 'dark' ? 'light' : 'dark'} />
-        <StatusBlur>
+        <GlassProvider>
           {app.onboarded ? (
             <>
               <Main />
@@ -242,7 +242,7 @@ function Root() {
           ) : (
             <Onboarding />
           )}
-        </StatusBlur>
+        </GlassProvider>
         <PageHost />
         <ToastHost />
       </View>
