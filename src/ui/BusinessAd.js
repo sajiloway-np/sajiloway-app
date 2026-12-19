@@ -90,7 +90,7 @@ function Carousel({ placement, width, ratio, active, onOpen, home }) {
           style={{ borderRadius: 20, ...(Platform.OS === 'web' && webSlides) }}
         >
           {items.map((it, k) => (
-            <BannerCard key={k} item={it} ratio={ratio} home={home} onPress={() => onOpen(it)}
+            <BannerCard key={k} item={it} ratio={ratio} home={home} contentWidth={home ? width : undefined} onPress={() => onOpen(it)}
               style={{ width, flexShrink: 0, ...(Platform.OS === 'web' && webSlide) }} />
           ))}
         </ScrollView>
@@ -119,7 +119,7 @@ export default function BusinessAd({ name, placement, active, width, onOpen = un
       : name === 'listings_banner' ? s.list : s.inline}>
       {placement.items.length > 1
         ? <Carousel placement={placement} width={width} ratio={ratio} active={active} onOpen={open} home={home} />
-        : <BannerCard item={item} ratio={ratio} contentWidth={home ? undefined : width} home={home} onPress={() => open(item)} />}
+        : <BannerCard item={item} ratio={ratio} contentWidth={width} home={home} onPress={() => open(item)} />}
     </View>
   );
 }

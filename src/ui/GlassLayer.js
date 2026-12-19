@@ -43,17 +43,19 @@ export function ScrollEdge({ height, bottom = false, lightSurface = false }) {
   const bg = lightSurface ? '#ffffff' : C.bg;
   const start = { x: 0.5, y: bottom ? 1 : 0 };
   const end = { x: 0.5, y: bottom ? 0 : 1 };
-  // Android relies on the gradient for contrast over photos, without
-  // introducing a blur target or changing the system bar background.
+  // Without native material the clock sits over moving text. Keep more
+  // contrast through the middle of the top inset than below the menu.
   const material = !reduced && edge;
+  const tint = reduced ? ['ff', 'fa', 'dd', '89']
+    : material ? ['66', '4d', '2b', '10']
+    : bottom ? ['cc', 'b8', '88', '40']
+    : ['d0', 'ce', 'c6', '70'];
   return (
     <View style={[styles.edge, bottom ? { bottom: 0, height } : { top: 0, height }]}
       pointerEvents="none" accessible={false} accessibilityElementsHidden>
       {material && <EdgeMaterial scheme={scheme} start={start} end={end} />}
       <LinearGradient style={StyleSheet.absoluteFill} start={start} end={end}
-        colors={material
-          ? [bg + 'bb', bg + '91', bg + '55', bg + '22', bg + '00']
-          : [bg + 'ff', bg + 'fa', bg + 'dd', bg + '89', bg + '00']} />
+        colors={[bg + tint[0], bg + tint[1], bg + tint[2], bg + tint[3], bg + '00']} />
     </View>
   );
 }

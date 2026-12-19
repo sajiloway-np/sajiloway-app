@@ -504,11 +504,17 @@ export const AdCard = memo(/** @param {AdCardProps} props */ function AdCard({ a
 export function BannerCard({ item, onPress, ratio = 16 / 9, contentWidth = undefined, style = undefined, home = false }) {
   if (!item) return null;
   const tap = (item.link && item.link !== '#') || item.app ? onPress : undefined;
+  // On a 320px phone the 268px Home slide has only 151px for a full
+  // three-line Nepali title and eyebrow. Save vertical space without
+  // resizing the type. Let longer copy grow all narrow slides together.
+  const narrowHome = home && contentWidth > 0 && contentWidth < 288;
+  const inline = !home && !!contentWidth;
+  const frame = narrowHome ? { minHeight: contentWidth / ratio } : { aspectRatio: ratio };
   if (item.type === 'banner' && item.img) {
     const caption = item.showText && (item.title || item.text);
     const learnMore = !home && ratio > 1 && tap && caption;
     return (
-      <Pressable onPress={tap} style={[{ aspectRatio: ratio, borderRadius: 20, overflow: 'hidden', backgroundColor: C.soft }, style]}
+      <Pressable onPress={tap} style={[frame, { borderRadius: 20, overflow: 'hidden', backgroundColor: C.soft }, style]}
         accessibilityRole={tap ? 'link' : 'image'} accessibilityLabel={[t('Sponsored'), item.title || item.advertiser, item.showText && item.text].filter(Boolean).join(', ')}>
         {({ pressed }) => (
           <>
@@ -527,14 +533,13 @@ export function BannerCard({ item, onPress, ratio = 16 / 9, contentWidth = undef
       </Pressable>
     );
   }
-  // A carousel has a fixed frame. Inline text banners can grow if their
-  // translated copy and optional points need more space than that frame.
-  const frame = contentWidth ? { minHeight: contentWidth / ratio } : { aspectRatio: ratio };
+  const textFrame = inline ? { minHeight: contentWidth / ratio } : frame;
   const points = Array.isArray(item.points) ? item.points.filter(Boolean) : [];
   // Same looks as the website's slides: yellow, dark, light, image.
   const look = { yellow: [C.y, '#141414', 'rgba(20,20,20,.68)'], dark: ['#0a0a0a', '#fff', 'rgba(255,255,255,.72)'], light: ['#fff3a6', '#141414', 'rgba(20,20,20,.65)'], image: ['#0a0a0a', '#fff', 'rgba(255,255,255,.8)'] }[item.style] || [C.y, '#141414', 'rgba(20,20,20,.68)'];
   return (
-    <Pressable onPress={tap} style={[frame, { borderRadius: 20, overflow: 'hidden', backgroundColor: look[0], padding: 18, justifyContent: 'flex-end' }, style]} accessibilityRole={tap ? 'link' : 'text'}>
+    <Pressable onPress={tap} style={[textFrame, { borderRadius: 20, overflow: 'hidden', backgroundColor: look[0],
+      paddingHorizontal: 18, paddingVertical: narrowHome ? 12 : 18, justifyContent: 'flex-end' }, style]} accessibilityRole={tap ? 'link' : 'text'}>
       {({ pressed }) => (
         <>
       <View style={[st0.rings, { borderColor: item.style === 'dark' || item.style === 'image' ? 'rgba(255,221,0,.12)' : 'rgba(0,0,0,.05)' }]} />
@@ -549,11 +554,11 @@ export function BannerCard({ item, onPress, ratio = 16 / 9, contentWidth = undef
           {item.eyebrow}
         </T>
       ) : null}
-      <T w="b" size={21} color={look[1]} lines={contentWidth ? undefined : 3} style={{ maxWidth: '80%', letterSpacing: getLang() === 'ne' ? 0 : -0.4 }}>
+      <T w="b" size={21} color={look[1]} lines={inline ? undefined : 3} style={{ maxWidth: '80%', letterSpacing: getLang() === 'ne' ? 0 : -0.4 }}>
         {item.title}
       </T>
-      {item.text ? <T size={13} color={look[2]} lines={contentWidth ? undefined : 2} style={{ marginTop: 4, maxWidth: '80%' }}>{item.text}</T> : null}
-      {contentWidth && points.length > 0 ? (
+      {item.text ? <T size={13} color={look[2]} lines={inline ? undefined : 2} style={{ marginTop: 4, maxWidth: '80%' }}>{item.text}</T> : null}
+      {inline && points.length > 0 ? (
         <View style={{ marginTop: 10, gap: 5 }}>
           {points.map((point, i) => (
             <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>

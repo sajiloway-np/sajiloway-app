@@ -61,6 +61,32 @@ test('rotation preserves the dashboard limits, default, and manual-only mode', (
   assert.equal(rotationMs(undefined), 0);
 });
 
+test('a three-line Nepali Home slide keeps its complete eyebrow on narrow phones', () => {
+  const { BannerCard } = loadModule('src/ui/index.js', {
+    react: React, 'react-native': { Platform: { OS: 'ios' }, Animated: { Value: class {} },
+      View: 'div', Text: 'span', StyleSheet: { create: styles => styles } },
+    '../theme': { C: {}, R: {}, themed: fn => fn }, '../i18n': { getLang: () => 'ne' },
+    '../fonts': { useFontsReady: () => false }, './Pressable': 'button', 'expo-image': {},
+    'expo-blur': {}, 'react-native-safe-area-context': {}, './Icon': {}, './NativeSegments': {},
+    './useSegmentSwipe': {}, '../haptics': {}, './GlassLayer': {}, '../logoData': {},
+  });
+  const item = { type: 'advertise', eyebrow: 'SajiloWay मा बेच्नुहोस्', title: 'बेच्ने केही छ? किन्नेहरूसम्म पुर्‍याउनुहोस्।' };
+  const slide = contentWidth => BannerCard({ item, contentWidth, home: true });
+  const style = node => Object.assign({}, ...node.props.style);
+  for (const width of [268, 278]) {
+    const card = slide(width);
+    const parts = card.props.children({ pressed: false }).props.children.filter(node => node?.props?.size);
+    const [eyebrow, title] = parts.map(node => style(node.type(node.props)));
+    const needed = eyebrow.lineHeight + eyebrow.marginBottom + title.lineHeight * 3 + style(card).paddingVertical * 2;
+    assert.equal(style(card).minHeight, width / (16 / 9));
+    assert.ok(needed <= style(card).minHeight, 'full caption and title should fit at ' + width);
+  }
+  for (const width of [288, 338]) {
+    assert.equal(style(slide(width)).aspectRatio, 16 / 9);
+    assert.equal(style(slide(width)).paddingVertical, 18);
+  }
+});
+
 for (const OS of ['ios', 'android', 'web']) {
   test(OS + ' renders all mobile slots, never tracks a render as a click and opens a single original URL per press', async () => {
     const clicks = [], cards = [], dots = [];
@@ -89,6 +115,7 @@ for (const OS of ['ios', 'android', 'web']) {
       assert.equal(cards.at(-1).ratio, ratio);
     }
     assert.equal(render('home_slides', [paid, fallback]), 'SponsorAdvertise');
+    assert.deepEqual(cards.slice(-2).map(card => card.contentWidth), [335, 335]);
     assert.deepEqual(dots.map(dot => dot.accessibilityLabel), ['1 / 2', '2 / 2']);
     assert.deepEqual(clicks, []);
     await cards.at(-2).onPress();

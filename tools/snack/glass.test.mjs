@@ -124,6 +124,25 @@ test('iOS masks the native material and fades its matching tint inward at both e
   }
 });
 
+test('both edges are translucent in either theme unless Reduce Transparency is enabled', () => {
+  for (const bottom of [false, true]) for (const scheme of ['light', 'dark']) {
+    const opacity = (os, options = {}) => {
+      const views = render(os, { ...options, scheme, edge: { bottom } });
+      return views.find(v => v.name === 'Tint').colors.map(color => parseInt(color.slice(7), 16));
+    };
+    const material = opacity('ios');
+    const fallback = opacity('android');
+    const reduced = opacity('ios', { reduced: true });
+    assert.deepEqual(opacity('ios', { swift: false }), fallback);
+    assert.equal(reduced[0], 255);
+    assert.ok(material[0] <= 128 && fallback[0] <= 210);
+    if (!bottom) assert.ok(fallback[2] >= 190, 'protect status icons over scrolling text');
+    for (const [i, alpha] of material.slice(0, -1).entries()) {
+      assert.ok(alpha > 0 && alpha < fallback[i] && fallback[i] < reduced[i]);
+    }
+  }
+});
+
 test('the white information pages keep a light edge in dark mode', () => {
   const views = render('ios', { scheme: 'dark', edge: { lightSurface: true } });
   assert.equal(views.find(v => v.name === 'Host').colorScheme, 'light');

@@ -19,6 +19,20 @@ const ctx = await browser.newContext({
   userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
 });
 const page = await ctx.newPage();
+// Live campaigns can cover the page on either tab. Wait for the real
+// close control or auto-dismissal without clicking the ad or skipping its timer.
+const liveAd = page.getByText(/^(Advertisement|विज्ञापन)$/).last();
+const dismissCampaign = async () => {
+  if (!await liveAd.isVisible()) return;
+  const close = liveAd.locator('..').getByRole('button', { name: /^(Close|बन्द गर्नुहोस्)$/ });
+  await Promise.race([
+    close.waitFor({ state: 'visible', timeout: 35000 }),
+    liveAd.waitFor({ state: 'hidden', timeout: 35000 }),
+  ]);
+  if (await close.isVisible()) await close.click({ timeout: 3000 });
+  await liveAd.waitFor({ state: 'hidden', timeout: 3000 });
+  note('Live roadblock dismissed');
+};
 page.on('pageerror', (e) => failed('PAGE ERROR: ' + String(e).slice(0, 300)));
 page.on('console', (m) => m.type() === 'error' && note('console error: ' + m.text().slice(0, 300)));
 page.on('requestfailed', (r) => note('FAILED: ' + r.url().slice(0, 120) + ' ' + (r.failure() && r.failure().errorText)));
@@ -45,6 +59,7 @@ try {
   note('home opened');
   await shot('2-home-3s', 3000);
   await shot('3-home-10s', 7000);
+  await dismissCampaign();
   const live = page.getByText('Live listings',{exact:true}).first();
   if(await live.count()){
     await live.evaluate(el=>el.scrollIntoView({block:'start'}));
@@ -53,6 +68,7 @@ try {
   const tabs = page.getByRole('tab');
   await tabs.nth(1).click();
   await shot('4-listings', 6000);
+  await dismissCampaign();
   const counter=page.getByText(/^Showing 1/).first();
   if(await counter.count()){
     for(let i=0;i<3;i++){
@@ -71,6 +87,7 @@ try {
   const last=cards.last();
   await last.evaluate(el=>el.scrollIntoView({block:'center'}));
   await page.waitForTimeout(400);
+  await dismissCampaign();
   await shot('last-listing',100);
   const visible = await last.evaluate(el=>{
     const b=el.getBoundingClientRect();
