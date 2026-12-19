@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#f6f5f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="icon" href="./icon-192.png">
+  <title>SajiloWay Preview</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f6f5f1; --card:#fff; --ink:#141414; --muted:#66645d }
+    @media (prefers-color-scheme:dark) {
+      :root { --bg:#101010; --card:#1d1d1d; --ink:#fff; --muted:#bcbab3 }
+    }
+    body { margin:0; min-height:100vh; min-height:100svh; display:grid; place-items:center;
+      background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,sans-serif; text-align:center }
+    main { width:min(86vw,23rem); box-sizing:border-box; margin:1.5rem auto; padding:2rem 1.25rem 1rem;
+      border-radius:28px; background:var(--card); box-shadow:0 12px 48px #0000000c }
+    img { display:block; margin:auto; border-radius:19px }
+    h1 { margin:1.1rem 0 .4rem; font-size:clamp(21px,6vw,26px); letter-spacing:-.04em }
+    p { color:var(--muted); font-size:14px; margin:0 0 1.5rem; font-variant-numeric:tabular-nums }
+    a,button { box-sizing:border-box; padding:12px 6px; display:inline-block; color:inherit;
+      font:600 14px/1.5 system-ui,sans-serif; text-decoration:none; background:none; border:0; cursor:pointer }
+    #open { width:100%; background:#ffdd00; color:#141414; border-radius:30px; padding:14px; font-size:16px }
+    button { color:var(--muted) }
+    button:disabled { cursor:wait }
+    a:hover,button:enabled:hover { text-decoration:underline }
+    [hidden] { display:none }
+  </style>
+</head>
+<body>
+  <main>
+    <img alt="" src="./icon-192.png" width="76" height="76">
+    <h1>SajiloWay Preview</h1>
+    <p id="status" role="status">Checking for updates…</p>
+    <noscript>Enable JavaScript to open the latest preview.</noscript>
+    <a id="open" hidden>Open in Expo Go</a>
+    <a id="editor" hidden>Open in Snack</a>
+    <button type="button" id="retry" disabled>Check again</button>
+  </main>
+  <script>
+    const statusLine = document.getElementById('status');
+    const openApp = /** @type {HTMLAnchorElement} */(document.getElementById('open'));
+    const editor = /** @type {HTMLAnchorElement} */(document.getElementById('editor'));
+    const retry = /** @type {HTMLButtonElement} */(document.getElementById('retry'));
+    const source = 'https://raw.githubusercontent.com/sajiloway-np/sajiloway-app/snack-preview/latest.json';
+    const runtime = 'exp://u.expo.dev/933fd9c0-1666-11e7-afca-d980795c5824?runtime-version=exposdk%3A58.0.0&channel-name=production&snack=';
+    let active;
+
+    async function refresh() {
+      active?.abort();
+      const request = active = new AbortController();
+      const timeout = setTimeout(() => request.abort(), 10000);
+      openApp.hidden = editor.hidden = retry.disabled = true;
+      openApp.removeAttribute('href');
+      editor.removeAttribute('href');
+      statusLine.textContent = 'Checking for updates…';
+      try {
+        const response = await fetch(source + '?check=' + Math.floor(Date.now() / 15000), {
+          cache: 'no-store', redirect: 'error', signal: request.signal
+        });
+        if (!response.ok) throw Error();
+        const { project, sdk, run, sha, id } = await response.json();
+        if (active !== request) return;
+        if (project !== 'SajiloWay-Preview' || sdk !== '58.0.0' ||
+            !Number.isSafeInteger(run) || run <= 0 ||
+            typeof sha !== 'string' || !/^[0-9a-f]{40}$/.test(sha) ||
+            typeof id !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{3,100}$/.test(id)) throw Error();
+        openApp.href = runtime + id;
+        editor.href = 'https://snack.expo.dev/' + id;
+        openApp.hidden = editor.hidden = false;
+        statusLine.textContent = 'Revision ' + run + ' · ' + sha.slice(0, 7);
+        retry.textContent = 'Check again';
+      } catch {
+        if (active !== request) return;
+        statusLine.textContent = 'Couldn’t load the latest preview.';
+        retry.textContent = 'Try again';
+      } finally {
+        clearTimeout(timeout);
+        if (active === request) retry.disabled = false;
+      }
+    }
+    retry.addEventListener('click', refresh);
+    window.addEventListener('pageshow', refresh);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') refresh();
+    });
+  </script>
+</body>
+</html>

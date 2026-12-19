@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - public/iphone.html
       - App.js
       - src/**
       - package.json
@@ -24,6 +25,8 @@ jobs:
   preview:
     if: github.repository == 'sajiloway-np/sajiloway-app' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      snapshot: ${{ steps.publish.outputs.id }}
     timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
@@ -38,8 +41,45 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           node --test tools/snack/*.test.mjs
           node tools/snack/prepare.mjs
-      - name: Publish to the saved iPhone preview
+      - name: Publish and verify the Expo snapshot
+        id: publish
         env:
-          SAJILOWAY_SNACK_TOKEN: ${{ secrets.SAJILOWAY_SNACK_TOKEN }}
           GH_TOKEN: ${{ github.token }}
         run: node tools/snack/publish.mjs
+
+  link:
+    if: needs.preview.outputs.snapshot != ''
+    needs: preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Point the iPhone link at the verified revision
+        env:
+          SNAPSHOT: ${{ needs.preview.outputs.snapshot }}
+        run: |
+          set -euo pipefail
+          [[ "$SNAPSHOT" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{3,100}$ ]]
+          if [[ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]]; then
+            echo "A newer push already exists."
+            exit 0
+          fi
+          if git ls-remote --exit-code origin refs/heads/snack-preview >/dev/null; then
+            git fetch --depth=1 origin refs/heads/snack-preview
+            git switch -c snack-preview FETCH_HEAD
+            if [[ "$(jq -r '.run' latest.json)" -gt "$GITHUB_RUN_NUMBER" ]]; then
+              echo "A newer preview has already been published."
+              exit 0
+            fi
+          else
+            git switch --orphan snack-preview
+          fi
+          jq -n --arg sha "$GITHUB_SHA" --arg id "$SNAPSHOT" --argjson run "$GITHUB_RUN_NUMBER" \
+            '{project:"SajiloWay-Preview",sdk:"58.0.0",sha:$sha,id:$id,run:$run}' > latest.json
+          git add -- latest.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Verified iPhone preview for ${GITHUB_SHA::7}"
+          git push origin HEAD:refs/heads/snack-preview
+          echo "[Open the verified iPhone preview](https://sajiloway-np.github.io/sajiloway-app/iphone.html) · revision $GITHUB_RUN_NUMBER" >> "$GITHUB_STEP_SUMMARY"

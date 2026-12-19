@@ -1,4 +1,4 @@
-// Use only Node built-ins in the step with credentials. Keep the existing Snack's
+// Keep the original SDK 58 preview untouched. Reuse its
 // tested package resolutions, including the Snackager handles for native modules.
 // Payload matches expo/snack packages/snack-sdk/src/Session.ts saveAsync().
 import { strict as assert } from 'node:assert';
@@ -83,61 +83,38 @@ export async function publish(env, prepared, pkg, request = json) {
   assert.equal(env.GITHUB_REF, 'refs/heads/main');
   const sha = env.GITHUB_SHA;
   assert.ok(sha && env.GITHUB_RUN_NUMBER);
-  const token = env.SAJILOWAY_SNACK_TOKEN?.trim();
-  const getSnack = () => request(endpoint, {headers: {'Snack-Api-Version': '3.0.0', 'Cache-Control': 'no-cache'}});
-  const saved = await getSnack();
+  const saved = await request(endpoint, { headers: { 'Snack-Api-Version': '3.0.0', 'Cache-Control': 'no-cache' } });
   const body = buildPayload(saved, prepared, pkg, sha, env.GITHUB_RUN_NUMBER);
-  console.log('Verified saved SajiloWay-Preview and matching SDK 58 dependencies.');
-  if (!token) {
-    console.log('::notice::Dry run only. Set SAJILOWAY_SNACK_TOKEN, then run this workflow on main.');
-    return 'dry-run';
-  }
-  const identity = await request(api + '/graphql', {
-    token, body: { query: 'query PreviewOwner { meActor { ... on UserActor { username } } }' },
-  });
-  assert.ok(identity.data?.meActor?.username === 'sajiloway', 'Use a token for the sajiloway Expo account.');
   const head = await request('https://api.github.com/repos/' + repo + '/commits/main', { token: env.GH_TOKEN });
-  if (head.sha !== sha) {
-    console.log('Superseded by a newer push. Nothing sent.');
-    return 'superseded';
-  }
+  if (head.sha !== sha) return null;
+
+  // Publish the already public app as a standalone Snack revision. Do not send
+  // any personal credentials to Expo or modify the user's named saved Snack.
   const result = await request(api + '/v2/snack/save', {
-    token, body, headers: { 'Snack-Api-Version': '3.0.0' },
+    body, headers: { 'Snack-Api-Version': '3.0.0' },
   });
-  // Expo's save response has optional identity fields. Independently check
-  // the owner's named resource and every uploaded file before reporting success.
-  if (result.accountSnackId != null) {
-    assert.equal(result.accountSnackId, target, 'Unexpected saved preview identity.');
-  }
-  const named = result.id?.toLowerCase() === slug;
-  const snapshot = typeof result.id === 'string' && /^[@a-zA-Z0-9_/-]+$/.test(result.id)
-    && (!result.id.startsWith('@') || result.id.startsWith('@snack/'));
-  console.log('Expo save response:', named ? 'named preview' : snapshot ? 'snapshot only' : 'unrecognized',
-    'account ID returned:', !!result.accountSnackId);
-  if (!named && !snapshot && result.id) throw Error('Unexpected preview name.');
+  const id = result.hashId ?? result.id?.replace(/^@snack\//, '');
+  assert.ok(typeof id === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{3,100}$/.test(id), 'Invalid Expo snapshot ID.');
   for (let n = 0; n < 5; ++n) {
     if (n) await new Promise(resolve => setTimeout(resolve, 2000));
-    const remote = await getSnack();
-    if (remote.accountSnackId === target && !remote.isDraft && remote.manifest.name === name
+    const remote = await request(api + '/v2/snack/' + id, {
+      headers: { 'Snack-Api-Version': '3.0.0', 'Cache-Control': 'no-cache' },
+    });
+    if (!remote.isDraft && remote.manifest.name === name && remote.manifest.sdkVersion === version
       && remote.manifest.description === body.manifest.description
-      && Object.entries(body.code).every(([file, value]) => remote.code[file]?.contents === value.contents)) {
-      console.log('Verified https://snack.expo.dev/' + slug + ' at ' + sha);
-      return 'published';
+      && Object.keys(remote.code).length === Object.keys(body.code).length
+      && Object.entries(body.code).every(([file, value]) => remote.code[file]?.contents === value.contents)
+      && Object.entries(body.dependencies).every(([dep, value]) => remote.dependencies?.[dep]?.version === value.version)) {
+      console.log('Verified all files and dependencies at https://snack.expo.dev/' + id + ' for ' + sha);
+      return id;
     }
   }
-  if (snapshot) throw Error('Expo saved a snapshot but left the named preview unchanged.');
-  throw Error('Expo accepted the save but the new revision could not be verified.');
+  throw Error('Expo snapshot did not match the app. Keep the last verified preview.');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  assert.ok(process.env.RUNNER_TEMP);
-  const status = await publish(process.env, read(join(process.env.RUNNER_TEMP, 'snack.json')), read('package.json'));
-  const summaries = {
-    'dry-run': 'Checks passed. No update was published. Add the SAJILOWAY_SNACK_TOKEN Actions secret and run this workflow again on main.',
-    superseded: 'A newer commit is already on main. This run did not publish.',
-    published: 'Verified the new version of [SajiloWay-Preview](https://snack.expo.dev/@sajiloway/sajiloway-preview).',
-  };
-  if (process.env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, summaries[status] + '\n');
-  }
+  assert.ok(process.env.RUNNER_TEMP && process.env.GITHUB_OUTPUT);
+  const id = await publish(process.env, read(join(process.env.RUNNER_TEMP, 'snack.json')), read('package.json'));
+  if (id) appendFileSync(process.env.GITHUB_OUTPUT, 'id=' + id + '\n');
+  else console.log('A newer push already exists. Skipping this one.');
 }

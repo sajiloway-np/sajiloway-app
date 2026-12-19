@@ -7,12 +7,12 @@ import { setImmediate } from 'node:timers/promises';
 // Exercise the injected hook itself, with independent state and a manual clock per test.
 const source = readFileSync(new URL('./refresh.js', import.meta.url), 'utf8')
   .replace(/^import .*;$/gm, '').replace('export function', 'function').replace('__PREVIEW_RUN__', '10');
-const description = run => `GitHub main ${'a'.repeat(40)} preview ${run}`;
+
 
 async function start(tab = 'home', pages = 0, mounted = {}, run = 10) {
   const state = {
     requests: [], opened: [], alerts: [], editing: false, tag: 'a',
-    data: { accountSnackId: '273f0bf3-68ed-4e14-9758-5c5682600530', manifest: { description: description(run) } },
+    data: { project: 'SajiloWay-Preview', sdk: '58.0.0', sha: 'a'.repeat(40), id: 'my_Snack-123', run },
   };
   const timers = new Set();
   const AppState = {
@@ -26,18 +26,17 @@ async function start(tab = 'home', pages = 0, mounted = {}, run = 10) {
     useEffect: effect => { state.cleanup = effect(); },
     Platform: { OS: 'ios' }, AppState, Keyboard: { isVisible: () => state.editing },
     Alert: { alert: (_, __, buttons) => state.alerts.push(buttons) },
-    AsyncStorage: { getItem: async () => state.last, setItem: async (_, value) => { state.last = value; } },
     Linking: { openURL: async url => state.opened.push(url) },
     setTimeout: fn => { timers.add(fn); return fn; }, clearTimeout: fn => timers.delete(fn),
     AbortController,
     fetch: async (_, { method = 'GET' }) => {
-      state.requests.push(method);
+      state.requests.push([_, method]);
       return { ok: true, headers: { get: () => state.tag }, json: async () => state.data };
     },
   });
   state.tick = async (tag, run = 11) => {
     state.tag = tag;
-    state.data.manifest.description = description(run);
+    state.data.run = run;
     for (const fn of [...timers]) { timers.delete(fn); await fn(); }
   };
   hook(tab, pages, mounted);
@@ -50,11 +49,12 @@ test('detect a preview already published before the first poll', async () => {
   assert.equal(s.opened.length, 1);
 });
 
-test('unchanged preview uses HEAD only, a newer preview opens the correct saved Snack once', async () => {
+test('unchanged preview only checks the marker, a newer version opens the right snapshot once', async () => {
   const s = await start();
   s.requests.length = 0;
   await s.tick('a', 10);
-  assert.deepEqual(s.requests, ['HEAD']);
+  assert.equal(s.requests.length, 1);
+  assert.ok(s.requests[0][0].startsWith('https://raw.githubusercontent.com/sajiloway-np/sajiloway-app/snack-preview/latest.json?check='));
   assert.deepEqual(s.opened, []);
   await s.tick('b');
   await s.tick('c');
@@ -62,8 +62,7 @@ test('unchanged preview uses HEAD only, a newer preview opens the correct saved 
   const url = new URL(s.opened[0]);
   assert.equal(url.protocol, 'exp:');
   assert.equal(url.host, 'u.expo.dev');
-  assert.equal(url.searchParams.get('snack'), '@sajiloway/sajiloway-preview');
-  assert.equal(s.last, '11');
+  assert.equal(url.searchParams.get('snack'), 'my_Snack-123');
 });
 
 test('editing, a stacked screen and the background do not interrupt the user', async () => {
@@ -99,8 +98,11 @@ test('ignore same or older runs, malformed metadata and a mismatched Snack', asy
   await s.tick('b', 10);
   await s.tick('c', 9);
   await s.tick('d', '11 unexpected');
-  s.data.accountSnackId = 'other';
+  s.data.project = 'other';
   await s.tick('e');
   assert.deepEqual(s.opened, []);
-  assert.equal(s.last, undefined);
+  s.data.project = 'SajiloWay-Preview';
+  s.data.id = 'any&snack-channel=untrusted';
+  await s.tick('f');
+  assert.deepEqual(s.opened, []);
 });
