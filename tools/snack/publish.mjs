@@ -101,18 +101,31 @@ export async function publish(env, prepared, pkg, request = json) {
     console.log('Superseded by a newer push. Nothing sent.');
     return 'superseded';
   }
-  const result = await request(api + '/v2/snack/save', { token, body });
-  assert.equal(result.accountSnackId, target, 'Unexpected saved preview identity.');
-  assert.equal(result.id?.toLowerCase(), slug);
+  const result = await request(api + '/v2/snack/save', {
+    token, body, headers: { 'Snack-Api-Version': '3.0.0' },
+  });
+  // Expo's save response has optional identity fields. Independently check
+  // the owner's named resource and every uploaded file before reporting success.
+  if (result.accountSnackId != null) {
+    assert.equal(result.accountSnackId, target, 'Unexpected saved preview identity.');
+  }
+  const named = result.id?.toLowerCase() === slug;
+  const snapshot = typeof result.id === 'string' && /^[@a-zA-Z0-9_/-]+$/.test(result.id)
+    && (!result.id.startsWith('@') || result.id.startsWith('@snack/'));
+  console.log('Expo save response:', named ? 'named preview' : snapshot ? 'snapshot only' : 'unrecognized',
+    'account ID returned:', !!result.accountSnackId);
+  if (!named && !snapshot && result.id) throw Error('Unexpected preview name.');
   for (let n = 0; n < 5; ++n) {
     if (n) await new Promise(resolve => setTimeout(resolve, 2000));
     const remote = await getSnack();
-    if (remote.accountSnackId === target && remote.manifest.description === body.manifest.description
+    if (remote.accountSnackId === target && !remote.isDraft && remote.manifest.name === name
+      && remote.manifest.description === body.manifest.description
       && Object.entries(body.code).every(([file, value]) => remote.code[file]?.contents === value.contents)) {
       console.log('Verified https://snack.expo.dev/' + slug + ' at ' + sha);
       return 'published';
     }
   }
+  if (snapshot) throw Error('Expo saved a snapshot but left the named preview unchanged.');
   throw Error('Expo accepted the save but the new revision could not be verified.');
 }
 

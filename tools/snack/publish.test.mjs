@@ -17,7 +17,7 @@ const snack = {
   dependencies: { 'expo-font': { version: '~58.0.12' } },
 };
 
-function fixture({ remote = snack, username = 'sajiloway', head = env.GITHUB_SHA } = {}) {
+function fixture({ resultId = snack.accountSnackId, remote = snack, username = 'sajiloway', head = env.GITHUB_SHA } = {}) {
   let saves = 0;
   const request = async (url, options) => {
     if (url === 'https://api.expo.dev/graphql') {
@@ -35,7 +35,8 @@ function fixture({ remote = snack, username = 'sajiloway', head = env.GITHUB_SHA
       assert.ok(!JSON.stringify(options.body).includes(env.SAJILOWAY_SNACK_TOKEN));
       remote = { ...remote, ...options.body };
       saves++;
-      return { id: '@sajiloway/sajiloway-preview', accountSnackId: snack.accountSnackId };
+      assert.equal(options.headers['Snack-Api-Version'], '3.0.0');
+      return { id: '@sajiloway/sajiloway-preview', accountSnackId: resultId || undefined };
     }
     assert.equal(url, 'https://api.expo.dev/v2/snack/@sajiloway/sajiloway-preview');
     assert.equal(options.token, undefined);
@@ -67,4 +68,11 @@ test('no token, other user, other Snack, changed package, draft, stale run and b
     await assert.rejects(publish({ ...env, GITHUB_REF: x.branch || env.GITHUB_REF }, prepared, pkg, item.request));
     assert.equal(item.count(), 0);
   }
+});
+
+test('verify the saved contents when save omits the ID, reject contradictory identity', async () => {
+  const f = fixture({ resultId: '' });
+  assert.equal(await publish(env, prepared, pkg, f.request), 'published');
+  const wrong = fixture({ resultId: 'other' });
+  await assert.rejects(publish(env, prepared, pkg, wrong.request), /Unexpected saved preview identity/);
 });
