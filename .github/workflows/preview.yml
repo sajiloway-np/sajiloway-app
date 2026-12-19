@@ -75,6 +75,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - uses: actions/download-artifact@v4
         with:
           name: github-pages
@@ -84,8 +85,7 @@ jobs:
       # Open the finished app like an iPhone against the live website; screenshots + report in dist/check/.
       - name: App check (live website)
         run: |
-          npm install --prefix "$RUNNER_TEMP/browser" --no-save playwright@1
-          ln -s "$RUNNER_TEMP/browser/node_modules" node_modules
+          npm ci --ignore-scripts --no-audit --no-fund
           ./node_modules/.bin/playwright install --with-deps chromium
           mkdir -p /tmp/site && cp -r dist /tmp/site/sajiloway-app
           (cd /tmp/site && python3 -m http.server 8000 >/dev/null 2>&1 &)

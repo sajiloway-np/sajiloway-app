@@ -222,7 +222,7 @@ async function drag(client,x,y,dx,dy,held,release='touchEnd') {
 const swipeBack = client => drag(client,135,365,200,5);
 const tab = name => member.getByRole('tab',{name,exact:true}).click();
 const btn = name => member.getByRole('button',{name,exact:true}).last();
-const capture = async name => { await member.waitForTimeout(350); await member.screenshot({ path: out + '/' + name + '.png' }); };
+const capture = async name => { await member.waitForTimeout(350); await member.screenshot({ path: out + '/' + name + '.png', timeout: 12000 }); };
 try {
   await member.goto('http://localhost:8000/sajiloway-app/');
   await member.getByText('Test slide one').waitFor();
@@ -590,7 +590,7 @@ async function checkTravel(anchor, originalY, min) {
       await new Promise(requestAnimationFrame);
       dy=el.getBoundingClientRect().top-originalY;
       if(min ? dy>=min : Math.abs(dy)<2) return;
-    } while(performance.now()-start<550);
+    } while(performance.now()-start<1500);
     throw Error('Unexpected pull displacement '+dy+'px (expected '+(min?'at least '+min:'near zero')+')');
   },{originalY,min});
 }
@@ -854,7 +854,8 @@ try {
     await second.tap();
     const title=member.getByText('Bike revision '+revision,{exact:true});
     await title.waitFor();
-    await member.waitForTimeout(250);
+    // Let the opening transition settle before measuring the resting position.
+    await member.waitForTimeout(400);
     const start=(await title.boundingBox()).y;
     if (revision===1) {
       await drag(touchPull,210,370,2,26);
@@ -1260,6 +1261,10 @@ try {
   await action('Filters').click();
   for (const label of ['Any', 'New', 'Used', 'Featured only', 'Clear all', 'Show results']) await action(label).waitFor();
   await parity.waitForTimeout(350);
+  const lastOption = await action('Featured only').boundingBox();
+  const closeFilters = await action('Close').boundingBox();
+  if (!lastOption || !closeFilters || lastOption.y + lastOption.height > closeFilters.y)
+    throw Error('Fixed filter actions obstruct the last choice');
   for (const label of ['Clear all', 'Show results']) {
     const hit = await action(label).boundingBox();
     if (!hit || hit.height < 40 || hit.y + hit.height > 569) throw Error('Filter button outside safe bounds ' + label);

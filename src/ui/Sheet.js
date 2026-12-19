@@ -28,6 +28,10 @@ function createScrollTracker() {
 export default function Sheet({ open, onClose, onBack = onClose, onDismiss = undefined, title, children, left = null, right = null, scroll = true, scrollKey = undefined, tall = false }) {
   const insets = useSafeAreaInsets();
   const { height: H } = useWindowDimensions();
+  // On short phones let the last filter row fit above the fixed actions.
+  // The handle and the top inset stay outside the card.
+  const compactLimit = Math.min(540, H - insets.top - 26);
+  const maxHeight = tall ? H * 0.9 : Math.max(H * 0.84, compactLimit);
   const [shown, setShown] = useState(open);
   const [a] = useState(() => new Animated.Value(0));
   const [drag] = useState(() => new Animated.Value(0));
@@ -95,7 +99,7 @@ export default function Sheet({ open, onClose, onBack = onClose, onDismiss = und
           {...cardPan.panHandlers}
           style={[
             s.sheet,
-            { backgroundColor: C.card, flexShrink: 1, maxHeight: H * (tall ? 0.9 : 0.84), paddingBottom: Math.max(insets.bottom, 14) },
+            { backgroundColor: C.card, flexShrink: 1, maxHeight, paddingBottom: Math.max(insets.bottom, 14) },
             tall && { height: H * 0.9 },
           ]}
         >
