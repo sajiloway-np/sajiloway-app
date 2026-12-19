@@ -13,8 +13,9 @@ import { get, post } from '../api';
 import { useData, fetchShared } from '../cache';
 import { useApp } from '../state';
 import { goTab } from '../nav';
-import { follow } from '../links';
-import { AdCard, AdPhoto, BannerCard, Button, CardSkel, CloseX, Empty, Glass, Icon, IconButton, Input, Skel, T, toast } from '../ui';
+import { AdCard, AdPhoto, Button, CardSkel, CloseX, Empty, Glass, Icon, IconButton, Input, Skel, T, toast } from '../ui';
+import BusinessAd from '../ui/BusinessAd';
+import { featuredCount, otherFeatured } from '../businessAds';
 import ZoomPhotos from '../ui/ZoomPhotos';
 import Sheet from '../ui/Sheet';
 import PublicComments from '../ui/PublicComments';
@@ -109,6 +110,21 @@ export default function Ad({ navigation, route, active = true }) {
   return <AdDetails key={id} navigation={navigation} id={id} card={card} active={active} />;
 }
 
+function MoreAds({ title, items, navigation, loading = false }) {
+  if (!items.length && !loading) return null;
+  return (
+    <View style={{ marginTop: 26 }}>
+      <T w="b" size={19} style={{ paddingHorizontal: 20, marginBottom: 12 }}>{title}</T>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
+        {!items.length && [0, 1].map(k => <CardSkel key={k} width={170} />)}
+        {items.map(x => (
+          <AdCard key={x.id} ad={x} width={170} onPress={() => navigation.push('Ad', { id: x.id, card: x })} />
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
 function AdDetails({ navigation, id, card, active }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -149,7 +165,10 @@ function AdDetails({ navigation, id, card, active }) {
   }, [ad, member, token]);
 
   const B = useData('/banners', null, { ttl: 5 * 60 * 1000 });
-  const banner = B.data && B.data.placements && B.data.placements.ad_banner ? B.data.placements.ad_banner.items[0] : null;
+  const showAds = active && big < 0 && !sharing && !report && !commentsOpen;
+  const limit = featuredCount(config?.home);
+  const FE = useData('/listings', { feat: 1, per_page: Math.max(10, limit) }, { ttl: 5 * 60 * 1000, skip: !limit || !ad });
+  const featured = limit && ad ? otherFeatured(FE.data?.items, ad.id) : [];
 
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -424,6 +443,10 @@ function AdDetails({ navigation, id, card, active }) {
             </Fold>
           ) : null}
 
+        </View>
+        <MoreAds title={t('Featured ads')} items={featured} navigation={navigation} />
+        <View style={{ paddingHorizontal: 20 }}>
+          {ad && <BusinessAd name="ad_banner" placement={B.data?.placements?.ad_banner} width={W - 40} active={showAds} />}
           {ad && <MapPreview ad={ad} />}
           {ad ? (
             <Pressable onPress={() => setReport(true)} style={({ pressed }) => [st.reportPill, { backgroundColor: C.ySoft }, pressed && { opacity: 0.7 }]} accessibilityRole="button">
@@ -458,20 +481,10 @@ function AdDetails({ navigation, id, card, active }) {
             </View>
           ) : null}
 
-          {banner ? <BannerCard item={banner} ratio={16 / 10} contentWidth={W - 40} style={{ marginTop: 18 }} onPress={() => follow(navigation, banner.link, banner.app)} /> : null}
+          {ad && <BusinessAd name="ad_square" placement={B.data?.placements?.ad_square} width={W - 40} active={showAds} />}
         </View>
 
-        {similar.length || fetchingSimilar ? (
-          <View style={{ marginTop: 26 }}>
-            <T w="b" size={19} style={{ paddingHorizontal: 20, marginBottom: 12 }}>{t('Recommended')}</T>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
-              {!similar.length && [0, 1].map(k => <CardSkel key={k} width={170} />)}
-              {similar.map((x) => (
-                <AdCard key={x.id} ad={x} width={170} onPress={() => navigation.push('Ad', { id: x.id, card: x })} />
-              ))}
-            </ScrollView>
-          </View>
-        ) : null}
+        <MoreAds title={t('Recommended')} items={similar} navigation={navigation} loading={fetchingSimilar} />
 
       </ScrollView>
 

@@ -71,7 +71,8 @@ function Editor({ user, navigation, id, back, onRetryCategories }) {
       {invalid?.key===key && <T size={14} color={C.red} accessibilityRole="alert">{invalid.message}</T>}
     </View>;
   }
-  const { lang, adsChanged, token, memberOptions, refreshOptions, refreshMe } = useApp();
+  const { lang, adsChanged, token, memberOptions, refreshOptions, refreshMe, config } = useApp();
+  const showMapLink = (config?.map?.on ?? true) && (config?.map?.link_post ?? memberOptions?.mapLink ?? true);
   const ne = lang === 'ne';
   const l = (en, np) => ne ? np : en;
   const empty = { listing_type: 'sale', price_type: 'fixed', location: user.loc || '' };
@@ -185,6 +186,7 @@ function Editor({ user, navigation, id, back, onRetryCategories }) {
       }
       if (!currentSession(token)) return;
       const { title: unusedTitle, content: unusedContent, ...adFields } = form;
+      if (!showMapLink) Reflect.deleteProperty(adFields, 'map_url');
       const fields = priced ? adFields : { ...adFields, price: '', price_unit: '', price_discount: '' };
       const values = {};
       visible.forEach(a => { values[a.k] = a.v ?? a.lt?.[form.listing_type] ?? attrs[a.k] ?? ''; });
@@ -303,7 +305,7 @@ function Editor({ user, navigation, id, back, onRetryCategories }) {
     <Panel title={t('Location')}>
       {target('location',<PlaceOrCategory required value={form.location} onChange={change('location')} />)}
       {field('address',l('Area or address','क्षेत्र वा ठेगाना'))}
-      {field('map_url',l('Google Maps link (optional)','गुगल म्याप लिंक (ऐच्छिक)'),{autoCapitalize:'none'})}
+      {!!showMapLink && field('map_url',l('Google Maps link (optional)','गुगल म्याप लिंक (ऐच्छिक)'),{autoCapitalize:'none'})}
     </Panel>
     </>}
     {step===3 && <>

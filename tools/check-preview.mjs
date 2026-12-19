@@ -1321,11 +1321,13 @@ try {
   await discover.route('**/*', async route => {
     const req = route.request();
     const address = new URL(req.url());
-    if (address.hostname === 'tile.openstreetmap.org') return route.fulfill({
+    if (address.hostname === 'basemaps.cartocdn.com' || address.hostname === 'tile.openstreetmap.org') return route.fulfill({
       contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"/>',
     });
     const path = address.pathname.split('/wp-json/umc/v1/')[1];
     const json = data => route.fulfill({ json: data });
+    if (path === 'app/config') return json({ map: { on: true,
+      tiles: 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=fixture' } });
     if (path === 'map/points') return json({ p: [[77,27.69,85.34,3]], c: [[3,'Bikes',1]] });
     if (path === 'map/cards') return json({ rows: [card] });
     if (path === 'items/77') return json({ id: 77, title: card.t, url, photos: [], price: { value: card.p }, meta: [{ icon: 'pin', text: 'Kathmandu' }] });
@@ -1356,6 +1358,8 @@ try {
   await action('Grid view').click();
   await id('listings-map').click();
   await text('Ads on the map').waitFor();
+  await id('ad-map').locator('img[src^="https://basemaps.cartocdn.com/rastertiles/voyager/"][src$="?key=fixture"]').first().waitFor();
+  await id('ad-map').getByText(/© CARTO/).waitFor();
   await action('Bikes (1)').click();
   await action('Zoom in').click();
   await action('Show all of Nepal').click();
@@ -1389,6 +1393,44 @@ try {
   await discover.screenshot({ path: out + '/features-error.png' });
 } finally {
   await discover.close();
+}
+
+// Run a private mobile campaign without serving or clicking a real advertiser's link.
+const campaign = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+try {
+  const image = 'https://campaign.example.invalid/mobile.png';
+  campaign.setDefaultTimeout(8000);
+  campaign.on('pageerror', e => failed('CAMPAIGN PAGE ERROR ' + String(e).slice(0, 180)));
+  await campaign.route('**/*', r => {
+    const url = new URL(r.request().url());
+    if (url.href === image) return r.fulfill({ path: out + '/1-welcome.png', contentType:'image/png' });
+    if (url.pathname.endsWith('/app/config')) return r.fulfill({ json: { menu_version: 2,
+      tabs: ['home','listings','post','saved','settings'].map(key=>({ key,on:true,label:key === 'listings' ? 'Market' : key,icon:key })) } });
+    if (url.pathname.endsWith('/banners')) return r.fulfill({ json: {
+      placements: {roadblock:{items:[{id:17,type:'banner',img:image,advertiser:'Private test'}]}},
+      roadblock_rules:{ enabled:true, places:['listings','home'],every_hours:0.5,delay_seconds:1,close_after_seconds:2,auto_close_seconds:0 },
+    }});
+    return mockApi(r);
+  });
+  await campaign.addInitScript(()=>localStorage.setItem('sw_onboarded','true'));
+  await campaign.goto('http://localhost:8000/sajiloway-app/');
+  const ad = campaign.getByText('Advertisement',{exact:true});
+  await ad.waitFor();
+  await campaign.getByRole('button',{name:/Close in/}).waitFor();
+  const picture = await campaign.getByLabel(/Private test/).first().boundingBox();
+  if (!picture || picture.width <= 0 || picture.y < 0 || picture.height + picture.y > 568) throw Error('Small-screen campaign clipped');
+  await campaign.screenshot({ path:out+'/campaign.png' });
+  await campaign.getByRole('button',{name:'Close',exact:true}).click();
+  await ad.waitFor({state:'detached'});
+  await campaign.getByRole('tab',{name:'Market'}).click();
+  await campaign.waitForTimeout(1500);
+  if (await ad.count() || !(await campaign.evaluate(()=>Number(localStorage.getItem('sw_roadblock_last')) > 0))) throw Error('Cooldown did not persist');
+  note('WordPress custom tab, phone campaign, countdown, close and visit cooldown passed');
+} catch (error) {
+  failed('CAMPAIGN CHECK ' + String(error).slice(0, 440));
+  await campaign.screenshot({path:out+'/campaign-error.png'});
+} finally {
+  await campaign.close();
 }
 
 await browser.close();

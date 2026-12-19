@@ -10,6 +10,7 @@ import { HAPTIC_LEVELS, tapHaptic } from './haptics';
 import { setLang, t } from './i18n';
 import { setAuth, get, post } from './api';
 import { pushToken, notifState } from './device';
+import { configuredTabs } from './appSettings';
 import { APP_VERSION } from './config';
 
 const Ctx = createContext(null);
@@ -29,8 +30,7 @@ export function useAccountBadges(active) {
 
 export const TYPES = ['chat', 'my_ads', 'comments', 'saved', 'near', 'news'];
 // The app's menu bar (new design): Home · All listings · Post · Saved · Settings.
-// The dashboard's menu settings (SajiloWay → Website → App) come back when the design is connected to the website.
-const DASHBOARD_TABS = false;
+// Keep this bar until the website supplies a compatible, validated menu.
 const STD_TABS = [
   { key: 'home', label: 'Home', icon: 'home', on: true },
   { key: 'listings', label: 'All listings', icon: 'listings', on: true },
@@ -371,12 +371,13 @@ export function AppProvider({ children }) {
   }, []);
 
   /* ---------------- this phone, registered with the website */
+  const pushEnabled = config?.push?.enabled !== false;
   const regTimer = useRef(null);
   const register = useCallback(() => {
     if (regTimer.current) clearTimeout(regTimer.current);
     regTimer.current = setTimeout(async () => {
       try {
-        const push = (await notifState()) === 'granted' ? await pushToken() : '';
+        const push = pushEnabled && (await notifState()) === 'granted' ? await pushToken() : '';
         await post('/app/device', {
           device_id: ids.current.device,
           push_token: push,
@@ -392,7 +393,7 @@ export function AppProvider({ children }) {
         // Not needed: carry on quietly.
       }
     }, 1200);
-  }, [lang, place, notif, token, saved]);
+  }, [lang, place, notif, token, saved, pushEnabled]);
 
   useEffect(() => {
     if (ready && Platform.OS !== 'web') register();
@@ -430,8 +431,8 @@ export function AppProvider({ children }) {
 
   /** Bottom bar tabs: from the dashboard, else the standard bar. */
   const tabs = useMemo(() => {
-    const list = DASHBOARD_TABS && config && Array.isArray(config.tabs) && config.tabs.filter((x) => x && x.on).length >= 3 ? config.tabs.filter((x) => x.on) : STD_TABS.map((x) => Object.assign({}, x, { label: lang === 'ne' ? STD_TABS_NE[x.key] : x.label }));
-    return list;
+    const list = STD_TABS.map((x) => Object.assign({}, x, { label: lang === 'ne' ? STD_TABS_NE[x.key] : x.label }));
+    return configuredTabs(config, list);
   }, [config, lang]);
 
   // Saved IDs can outlive unpublished listings. Count only cards the Saved

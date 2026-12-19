@@ -44,14 +44,14 @@ function Group({ title = undefined, children }) {
   );
 }
 
-function HapticSettings() {
+function HapticSettings({ last }) {
   const { lang, haptics, changeHaptics, hapticLevel, changeHapticLevel } = useApp();
   const label = lang === 'ne' ? 'कम्पन' : 'Haptics';
   const levels = lang === 'ne'
     ? { subtle: 'हल्का', default: 'सामान्य', strong: 'तीव्र' }
     : { subtle: 'Subtle', default: 'Default', strong: 'Strong' };
   return (
-    <View style={[s.block, { borderBottomColor: C.line }]}>
+    <View style={[s.block, { borderBottomColor: C.line }, last && { borderBottomWidth: 0 }]}>
       <View style={s.blockHead}>
         {/* Keep the label tappable without nesting the native switch in a button. */}
         <Pressable onPress={() => changeHaptics(!haptics)} accessible={false} focusable={false}
@@ -77,12 +77,14 @@ export default function Settings({ navigation, route, active }) {
   const bottom = useBottomGap(10);
   const inset = useSafeAreaInsets();
   const p = route.params || {};
-  const [notifOpen, setNotifOpen] = useState(p.open === 'notif');
+  const pushEnabled = app.config?.push?.enabled !== false;
+  const [notifOpen, setNotifOpen] = useState(pushEnabled && p.open === 'notif');
+  if (notifOpen && !pushEnabled) setNotifOpen(false);
   const [lastKey, setLastKey] = useState(p.key);
   // Honor each notification shortcut once without reopening on an unrelated render.
   if (lastKey !== p.key) {
     setLastKey(p.key);
-    if (p.open === 'notif') setNotifOpen(true);
+    if (pushEnabled && p.open === 'notif') setNotifOpen(true);
   }
   const m = me && me.me;
   const stats = [
@@ -187,8 +189,8 @@ export default function Settings({ navigation, route, active }) {
             />
           </View>
           {/* Toggling off stays silent. A level change previews its new strength once. */}
-          <TapFeedback.Provider value={null}><HapticSettings /></TapFeedback.Provider>
-          <Row icon="bell"  label={t('Notifications')} onPress={() => setNotifOpen(true)} last />
+          <TapFeedback.Provider value={null}><HapticSettings last={!pushEnabled} /></TapFeedback.Provider>
+          {pushEnabled && <Row icon="bell" label={t('Notifications')} onPress={() => setNotifOpen(true)} last />}
         </Group>
 
         <Group title={t('About SajiloWay')}>

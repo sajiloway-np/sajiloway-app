@@ -135,11 +135,18 @@ export function SignInForm({ onDone, startMode = 'in', onMode, active = true }) 
 
 /** Which notifications this phone gets (saved on the website for this phone). */
 export function NotifSheet({ open, onClose }) {
-  const { notif, setNotifPrefs } = useApp();
+  const { config, notif, setNotifPrefs, register } = useApp();
+  const enabled = config?.push?.enabled !== false;
   const [state, setState] = useState('');
   useEffect(() => {
-    if (open) notifState().then(setState);
-  }, [open]);
+    if (open && enabled) notifState().then(setState);
+  }, [open, enabled]);
+  if (!enabled) return null;
+  const allowNotifications = async () => {
+    const result = await askNotifications();
+    setState(result);
+    if (result === 'granted') register();
+  };
   return (
     <Sheet open={open} onClose={onClose} title={t('Notifications')}>
       <T size={14} color={C.g} center style={{ marginBottom: 6 }}>{t('Choose what this phone should tell you about.')}</T>
@@ -149,7 +156,7 @@ export function NotifSheet({ open, onClose }) {
           <Button small kind="dk" title={t('Open settings')} onPress={openSettings} full={false} style={{ marginTop: 10 }} />
         </View>
       ) : state === 'prompt' ? (
-        <Button small icon="bell" title={t('Turn on notifications')} onPress={async () => setState(await askNotifications())} style={{ marginVertical: 8 }} />
+        <Button small icon="bell" title={t('Turn on notifications')} onPress={allowNotifications} style={{ marginVertical: 8 }} />
       ) : null}
       {TYPES.map((k) => (
         <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: C.line }}>

@@ -10,15 +10,22 @@ import { C } from '../theme';
 import { getLang, t } from '../i18n';
 import TopBar, { TopBtn, useTopGap } from '../ui/TopBar';
 import { useApp } from '../state';
+import { ApiError, post } from '../api';
+import { googleCredential } from '../googleSignIn';
 import { Button, LOGO, T, toast } from '../ui';
 import { SignInForm } from '../ui/forms';
 import { GOOGLE_G } from '../ui/googleMark';
 
 
-// The website's Google setting does not supply a native sign-in flow.
-export function GoogleButton({ style, onEmail }) {
-  const offerEmail = () => {
-    const message = t('Google sign-in is unavailable. You can log in with email.');
+export function GoogleButton({ style, onEmail, onDone, active = true }) {
+  const app = useApp();
+  const google = app.config?.google;
+  const attempt = useRef(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => () => { attempt.current?.abort(); }, [active]);
+  if (google?.enabled === false) return null;
+
+  const offerEmail = (message) => {
     if (Platform.OS === 'web') {
       toast(message);
       onEmail();
@@ -29,9 +36,43 @@ export function GoogleButton({ style, onEmail }) {
       { text: t('Log in with email'), onPress: onEmail },
     ]);
   };
+  const login = async () => {
+    if (!active || attempt.current) return;
+    const request = new AbortController();
+    attempt.current = request;
+    setBusy(true);
+    try {
+      const { status, idToken } = await googleCredential(google);
+      if (request.signal.aborted || status === 'cancelled') return;
+      const ne = getLang() === 'ne';
+      if (status === 'preview') return offerEmail(ne
+        ? 'यो पूर्वावलोकनमा Google बाट लग इन गर्न मिल्दैन। इमेल प्रयोग गर्नुहोस्।'
+        : 'Google sign-in needs the installed SajiloWay app. Please use email in this preview.');
+      if (status === 'unconfigured') return offerEmail(ne
+        ? 'यो एपमा Google बाट लग इन गर्ने सुविधा अझै तयार छैन। इमेल प्रयोग गर्नुहोस्।'
+        : 'Google sign-in isn’t set up for this app yet. Please use email.');
+      if (!idToken) return offerEmail(t('Google sign-in is unavailable. You can log in with email.'));
+      const session = await post('/app/google', {
+        id_token: idToken, device_id: app.deviceId(), platform: Platform.OS,
+      }, { signal: request.signal });
+      if (request.signal.aborted) return;
+      if (!session?.token || !session.me) return offerEmail(t('Google sign-in is unavailable. You can log in with email.'));
+      await app.signedIn(session.token, session.me);
+      if (!request.signal.aborted) onDone?.();
+    } catch (error) {
+      // Only show the website's user-facing messages. SDK errors may contain private data.
+      if (!request.signal.aborted) offerEmail(error instanceof ApiError ? error.message
+        : t('Google sign-in is unavailable. You can log in with email.'));
+    } finally {
+      attempt.current = null;
+      setBusy(false);
+    }
+  };
   return (
     <Pressable
-      onPress={offerEmail}
+      onPress={login}
+      disabled={!active || busy}
+      accessibilityState={{ busy, disabled: !active || busy }}
       accessibilityRole="button"
       accessibilityLabel={t('Continue with Google')}
       style={({ pressed }) => [s.google, { backgroundColor: C.card, borderColor: C.line2 }, pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] }, style]}
@@ -77,7 +118,7 @@ export function LoginBody({ mode, setMode, onDone, onGoHome = undefined, active 
           ) : (
             <>
               <Button kind="dk" icon="user" title={t('Log in')} onPress={() => setMode('in')} />
-              <GoogleButton style={{ marginTop: 10 }} onEmail={() => setMode('in')} />
+              <GoogleButton style={{ marginTop: 10 }} onEmail={() => setMode('in')} onDone={onDone} active={active} />
               <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 18 }}>
                 <T size={14} color={C.g}>{t('New to SajiloWay?')}</T>
                 <Pressable onPress={() => setMode('up')} hitSlop={8} accessibilityRole="button">

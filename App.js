@@ -19,11 +19,14 @@ import { t } from './src/i18n';
 import { post } from './src/api';
 import { follow, setPageLinks } from './src/links';
 import { navRef, nav, setTabKeys } from './src/nav';
+import { reminderDue } from './src/appSettings';
+import Roadblock, { RoadblockStatus } from './src/ui/Roadblock';
+import UpdateNotice from './src/ui/UpdateNotice';
 import { Navigator } from './src/navigator';
 import { locationState, notifState, locate, askNotifications } from './src/device';
 import * as store from './src/storage';
 import { Button, Icon, Loading, T, ToastHost } from './src/ui';
-import Sheet from './src/ui/Sheet';
+import Sheet, { useSheetOpen } from './src/ui/Sheet';
 import Home from './src/screens/Home';
 import Listings from './src/screens/Listings';
 import Ad from './src/screens/Ad';
@@ -91,7 +94,8 @@ function TabBar({ tabs, active, onPress: select }) {
   }, []);
   // Android floats absolutely positioned controls above a resized window.
   if (keyboardOpen) return null;
-  const mid = tabs.findIndex((x) => x.key === 'post');
+  const postIndex = tabs.findIndex(x => x.key === 'post');
+  const mid = postIndex === Math.floor(tabs.length / 2) ? postIndex : -1;
   const leftTabs = mid > -1 ? tabs.slice(0, mid) : tabs.slice(0, Math.ceil(tabs.length / 2));
   const rightTabs = mid > -1 ? tabs.slice(mid + 1) : tabs.slice(Math.ceil(tabs.length / 2));
   const plus = mid > -1 ? tabs[mid] : null;
@@ -108,7 +112,7 @@ function TabBar({ tabs, active, onPress: select }) {
         {plus ? (
           <Pressable onPress={() => onPress(plus.key)} accessibilityRole="tab" accessibilityLabel={plus.label} accessibilityState={{ selected: active === plus.key }} style={({ pressed }) => [s.plus, { borderColor: C.bg }, shadow(), pressed && { transform: [{ scale: 0.93 }] }]}>
             <GlassLayer radius={29} color={C.y} interactive />
-            <Icon name="plus" size={28} color={C.yInk} width={2.3} />
+            <Icon name={plus.icon || "plus"} size={28} color={C.yInk} width={2.3} />
           </Pressable>
         ) : null}
         <View style={[s.pill, shadow()]}>
@@ -150,30 +154,32 @@ function Main() {
       }),
     [tabs]
   );
-  return <Navigator tabs={list} screens={PAGES} insetTop={insets.top} insetBottom={insets.bottom} renderTabBar={(p) => <TabBar {...p} tabs={tabs} />} />;
+  return <Navigator tabs={list} screens={PAGES} insetTop={insets.top} insetBottom={insets.bottom} Overlay={Roadblock} renderTabBar={(p) => <TabBar {...p} tabs={tabs} />} />;
 }
 
 /** After the set number of days, kindly ask again for location / notifications if they were skipped. */
-function ReAsk() {
+function ReAsk({ advertising }) {
+  const busy = useSheetOpen();
   const app = useApp();
   const { config, onboarded, place, savePlace } = app;
   const [what, setWhat] = useState('');
   const hasPlace = useEffectEvent(() => !!place);
   useEffect(() => {
-    if (!onboarded || !config || Platform.OS === 'web') return;
+    if (!onboarded || !config || busy || advertising || Platform.OS === 'web') return;
+    let cancelled = false;
     const timer = setTimeout(async () => {
-      const days = (k) => Math.max(1, (config.reask && config.reask[k]) || 7) * 86400000;
+      const due = (k, at) => reminderDue(config.reask?.[k], at);
       if (!hasPlace() && (await locationState()) === 'prompt') {
         const at = await store.get('asked_loc', 0);
-        if (Date.now() - at > days('location_days')) return setWhat('loc');
+        if (!cancelled && !hasPlace() && due('location_days', at)) return setWhat('loc');
       }
-      if ((await notifState()) === 'prompt') {
+      if (config.push?.enabled !== false && (await notifState()) === 'prompt') {
         const at = await store.get('asked_push', 0);
-        if (Date.now() - at > days('notifications_days')) return setWhat('push');
+        if (!cancelled && due('notifications_days', at)) return setWhat('push');
       }
     }, 4000);
-    return () => clearTimeout(timer);
-  }, [onboarded, config]);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [onboarded, config, busy, advertising]);
   const w = (config && config.welcome) || {};
   const close = async () => {
     await store.set(what === 'loc' ? 'asked_loc' : 'asked_push', Date.now());
@@ -191,7 +197,7 @@ function ReAsk() {
     }
   };
   return (
-    <Sheet open={!!what} onClose={close} title={what === 'loc' ? w.w2t : w.w3t}>
+    <Sheet open={!!what && (what !== 'push' || config?.push?.enabled !== false)} onClose={close} title={what === 'loc' ? w.w2t : w.w3t}>
       <T size={15} color={C.g} center>{what === 'loc' ? w.w2p : w.w3p}</T>
       <Button kind="dk" title={what === 'loc' ? t('Allow location') : t('Turn on notifications')} onPress={yes} style={{ marginTop: 18 }} />
     </Sheet>
@@ -226,6 +232,7 @@ function useNotificationTaps(ready) {
 }
 
 function Root() {
+  const [advertising, setAdvertising] = useState(false);
   const app = useApp();
   const insets = useSafeAreaInsets();
   useNotificationTaps(app.ready && app.onboarded);
@@ -238,8 +245,11 @@ function Root() {
         <GlassProvider>
           {app.onboarded ? (
             <>
-              <Main />
-              <ReAsk />
+              <RoadblockStatus.Provider value={setAdvertising}>
+                <Main />
+              </RoadblockStatus.Provider>
+              <ReAsk advertising={advertising} />
+              <UpdateNotice active={!advertising} />
             </>
           ) : (
             <Onboarding />

@@ -501,22 +501,27 @@ export const AdCard = memo(/** @param {AdCardProps} props */ function AdCard({ a
 });
 
 /** Banner / advertise card (home slides, listings and ad banners from the dashboard). */
-export function BannerCard({ item, onPress, ratio = 16 / 9, contentWidth = undefined, style = undefined }) {
+export function BannerCard({ item, onPress, ratio = 16 / 9, contentWidth = undefined, style = undefined, home = false }) {
   if (!item) return null;
-  const tap = item.link || item.app ? onPress : undefined;
+  const tap = (item.link && item.link !== '#') || item.app ? onPress : undefined;
   if (item.type === 'banner' && item.img) {
+    const caption = item.showText && (item.title || item.text);
+    const learnMore = !home && ratio > 1 && tap && caption;
     return (
-      <Pressable onPress={tap} style={[{ aspectRatio: ratio, borderRadius: 20, overflow: 'hidden', backgroundColor: C.soft }, style]} accessibilityRole={tap ? 'link' : 'image'} accessibilityLabel={item.title || 'Banner'}>
+      <Pressable onPress={tap} style={[{ aspectRatio: ratio, borderRadius: 20, overflow: 'hidden', backgroundColor: C.soft }, style]}
+        accessibilityRole={tap ? 'link' : 'image'} accessibilityLabel={[t('Sponsored'), item.title || item.advertiser, item.showText && item.text].filter(Boolean).join(', ')}>
         {({ pressed }) => (
           <>
         <Image source={{ uri: item.img }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
-        {item.showText && (item.title || item.text) ? (
-          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, backgroundColor: 'rgba(0,0,0,.42)' }}>
+        {caption ? (
+          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, paddingRight: home && tap ? 62 : 16, backgroundColor: 'rgba(0,0,0,.42)' }}>
+            {!home && ratio >= 1 && <T w="s" size={11} color="#fff">{t('Sponsored')}</T>}
             {item.title ? <T w="b" size={17} color="#fff" lines={2}>{item.title}</T> : null}
             {item.text ? <T size={13} color="#fff" lines={2}>{item.text}</T> : null}
+            {learnMore ? <View style={[st0.bannerBtn, { backgroundColor: C.y }]}><T w="s" size={13} color={C.yInk}>{t('Learn more')}</T></View> : null}
           </View>
         ) : null}
-        {tap ? <View style={[st0.center, st0.go, { backgroundColor: '#fff' }]}><GoArrow pressed={pressed} size={18} color="#141414" /></View> : null}
+        {home && tap ? <View style={[st0.center, st0.go, { backgroundColor: '#fff' }]}><GoArrow pressed={pressed} size={18} color="#141414" /></View> : null}
           </>
         )}
       </Pressable>

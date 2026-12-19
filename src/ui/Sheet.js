@@ -31,6 +31,18 @@ function createScrollTracker() {
   };
 }
 
+// Hold off on full-screen campaigns while a picker, login or reminder is visible.
+const openSheets = new Set();
+const listeners = new Set();
+export function useSheetOpen() {
+  return React.useSyncExternalStore(subscribe, hasSheet, hasSheet);
+}
+function hasSheet() { return openSheets.size > 0; }
+function subscribe(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 export default function Sheet({ open, onClose, onBack = onClose, onDismiss = undefined, title, children, left = null, right = null, scroll = true, scrollKey = undefined, tall = false, bottom = null, followEnd = false }) {
   const insets = useSafeAreaInsets();
   const { height: H } = useWindowDimensions();
@@ -39,6 +51,16 @@ export default function Sheet({ open, onClose, onBack = onClose, onDismiss = und
   const compactLimit = Math.min(540, H - insets.top - 26);
   const maxHeight = tall ? H * 0.9 : Math.max(H * 0.84, compactLimit);
   const [shown, setShown] = useState(open);
+  React.useLayoutEffect(() => {
+    if (!shown) return;
+    const id = {};
+    openSheets.add(id);
+    listeners.forEach(fn => fn());
+    return () => {
+      openSheets.delete(id);
+      listeners.forEach(fn => fn());
+    };
+  }, [shown]);
   const [a] = useState(() => new Animated.Value(0));
   const [drag] = useState(() => new Animated.Value(0));
   const [tracker] = useState(createScrollTracker);

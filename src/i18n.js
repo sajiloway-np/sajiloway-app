@@ -2,6 +2,10 @@
 // error messages – come from the website already in the chosen language).
 const NE = {
   // general
+  'Sponsored': 'प्रायोजित',
+  'Learn more': 'थप जान्नुहोस्',
+  'Advertisement': 'विज्ञापन',
+  'Close in %s': '%s सेकेन्डमा बन्द गर्नुहोस्',
   'Something went wrong. Please try again.': 'केही गडबड भयो। कृपया फेरि प्रयास गर्नुहोस्।',
   'No internet connection. Please check it and try again.': 'इन्टरनेट जडान छैन। कृपया जाँच गरेर फेरि प्रयास गर्नुहोस्।',
   'Try again': 'फेरि प्रयास गर्नुहोस्',

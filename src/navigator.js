@@ -242,7 +242,7 @@ function MenuBar({ render, tabs, active, select }) {
  * screens: { Name: { component, params } }         – pages that open on top
  * renderTabBar({ tabs, active, onPress })
  */
-export function Navigator({ tabs, screens, renderTabBar, onReady = undefined, insetTop = 0, insetBottom = 0 }) {
+export function Navigator({ tabs, screens, renderTabBar, Overlay = undefined, onReady = undefined, insetTop = 0, insetBottom = 0 }) {
   const first = LAST_TAB && tabs.some((t) => t.key === LAST_TAB) ? LAST_TAB : tabs[0] ? tabs[0].key : 'home';
   const [active, setActive] = useState(first);
   const [mounted, setMounted] = useState(() => ({ [first]: true }));
@@ -260,7 +260,8 @@ export function Navigator({ tabs, screens, renderTabBar, onReady = undefined, in
   React.useLayoutEffect(() => {
     st.current = { active, stack, tabs };
     LAST_TAB = active;
-    if (!tabs.some(t => t.key === hist.current[hist.current.length - 1])) hist.current = [active];
+    hist.current = hist.current.filter(key => tabs.some(t => t.key === key));
+    if (hist.current[hist.current.length - 1] !== active) hist.current = [active];
   }, [active, stack, tabs]);
 
   const open = useCallback((key, params = undefined) => {
@@ -351,6 +352,7 @@ export function Navigator({ tabs, screens, renderTabBar, onReady = undefined, in
   const removeRoute = useCallback((key) => setStack((x) => x.filter((r) => r.key !== key)), []);
   const live = stack.filter((r) => !r.closing);
   const topKey = live.length ? live[live.length - 1].key : null;
+  const front = stack[stack.length - 1];
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
@@ -377,6 +379,7 @@ export function Navigator({ tabs, screens, renderTabBar, onReady = undefined, in
           </Card>
         );
       })}
+      {Overlay && <Overlay navigation={ctl} tab={active} route={front} tabParams={tabParams[active]} />}
     </View>
   );
 }

@@ -1,7 +1,7 @@
 // Home: glass header · banner slides · search (rolling words) · live listings · the website's categories ·
 // New on SajiloWay (3×2) · Popular places · Seller of the Week · pull down to refresh.
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Pressable from '../ui/Pressable';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -15,13 +15,15 @@ import { useNavigation, SceneBody } from '../navigator';
 import { follow } from '../links';
 import { locate } from '../device';
 import { useCategories } from '../data';
-import { AdCard, AdPhoto, BannerCard, Button, Glass, GoArrow, Icon, Section, Skel, T, toast, useBottomGap } from '../ui';
+import { AdCard, AdPhoto, Button, Glass, GoArrow, Icon, Section, Skel, T, toast, useBottomGap } from '../ui';
 import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
 import CategoryTiles from '../ui/CategoryTiles';
 import LiveStack from '../ui/LiveStack';
 import { NotifSheet } from '../ui/forms';
 import VideoSheet from '../ui/VideoSheet';
 import RecentAds from '../ui/RecentAds';
+import BusinessAd, { openBusinessAd } from '../ui/BusinessAd';
+import { featuredCount } from '../businessAds';
 
 function LiveCategory({ label, selected, onPress }) {
   return (
@@ -48,81 +50,6 @@ export function Announcement() {
         </>
       )}
     </Pressable>
-  );
-}
-
-/* ------------------------------------------------------------------ banner slides (website: 16:9 in a white card) */
-/** @satisfies {Pick<React.CSSProperties, 'scrollSnapType' | 'overscrollBehaviorX'>} */
-const webSlides = { scrollSnapType: 'x mandatory', overscrollBehaviorX: 'contain' };
-/** @satisfies {Pick<React.CSSProperties, 'scrollSnapAlign' | 'scrollSnapStop'>} */
-const webSlide = { scrollSnapAlign: 'start', scrollSnapStop: 'always' };
-
-export function Slides({ placement, width }) {
-  const nav = useNavigation();
-  const items = (placement && placement.items) || [];
-  const [i, setI] = useState(0);
-  const ref = useRef(null);
-  const pressed = useRef(false);
-  const last = useRef(0);
-  const index = useRef(0);
-  const inner = width - 52;
-  const step = inner + 8;
-  const count = items.length;
-  const move = useCallback((k, animated = true) => {
-    if (!count) return;
-    index.current = Math.max(0, Math.min(count - 1, k));
-    setI(index.current);
-    ref.current?.scrollTo({ x: index.current * step, animated });
-    last.current = Date.now();
-  }, [count, step]);
-  useEffect(() => {
-    if (count < 2) return;
-    move(index.current, false);
-    const ms = Math.max(3, Number(placement.interval) || 7) * 1000;
-    const id = setInterval(() => {
-      if (pressed.current || Date.now() - last.current < ms) return;
-      move((index.current + 1) % count);
-    }, 400);
-    return () => clearInterval(id);
-  }, [count, move, placement?.interval]);
-  const sync = e => {
-    last.current = Date.now();
-    const next = Math.max(0, Math.min(count - 1, Math.round(e.nativeEvent.contentOffset.x / step)));
-    if (next !== index.current) { index.current = next; setI(next); }
-  };
-  const release = () => { pressed.current = false; last.current = Date.now(); };
-  if (!items.length) return null;
-  return (
-    <View style={[s0.banWrap, { backgroundColor: C.card }, shadow()]}>
-      <ScrollView
-        ref={ref}
-        horizontal
-        decelerationRate="fast"
-        snapToInterval={inner + 8}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 8 }}
-        onTouchStart={() => { pressed.current = true; }}
-        onTouchEnd={release}
-        onTouchCancel={release}
-        onScrollBeginDrag={() => { pressed.current = true; }}
-        onScrollEndDrag={release}
-        onMomentumScrollEnd={sync}
-        scrollEventThrottle={16}
-        onScroll={sync}
-        style={{ borderRadius: 20, ...(Platform.OS === 'web' && webSlides) }}
-      >
-        {items.map((it, k) => (
-          <BannerCard key={k} item={it} style={{ width: inner, flexShrink: 0, ...(Platform.OS === 'web' && webSlide) }} onPress={() => follow(nav, it.link, it.app)} />
-        ))}
-      </ScrollView>
-      {items.length > 1 ? (
-        <View style={s0.bdots}>
-          {items.map((_, k) => (
-            <Pressable key={k} accessibilityRole="button" accessibilityLabel={String(k + 1) + ' / ' + count} accessibilityState={{ selected: k === i }} hitSlop={4} onPress={() => move(k)} style={[s0.bdot, { backgroundColor: k === i ? C.k : C.line2 }, k === i && { width: 36 }]} />
-          ))}
-        </View>
-      ) : null}
-    </View>
   );
 }
 
@@ -185,13 +112,16 @@ export default function Home({ navigation, active }) {
   const [fallback, setFallback] = useState(null);
   const [liveCat, setLiveCat] = useState(0);
   const [notifOpen, setNotifOpen] = useState(false);
+  const pushEnabled = config?.push?.enabled !== false;
+  if (notifOpen && !pushEnabled) setNotifOpen(false);
   const [locating, setLocating] = useState(false);
 
   // Shown at once from the phone's memory, refreshed quietly (one request shared by every screen).
   const B = useData('/banners', null, { ttl: 5 * 60 * 1000 });
   const N = useData('/listings', { per_page: 14, sort: 'new' }, { ttl: 60 * 1000 });
-  const FE = useData('/listings', { feat: 1, per_page: 10 }, { ttl: 5 * 60 * 1000 });
-  const featured = FE.data ? FE.data.items || [] : null;
+  const limit = featuredCount(config?.home);
+  const FE = useData('/listings', { feat: 1, per_page: Math.max(10, limit) }, { ttl: 5 * 60 * 1000, skip: !limit });
+  const featured = limit && FE.data ? (FE.data.items || []).slice(0, limit) : null;
   const [playing, setPlaying] = useState(false); // the "How SajiloWay works" video pop-up
   const { loginAfterSkip, setLoginAfterSkip, token } = app;
   useEffect(() => {
@@ -208,7 +138,14 @@ export default function Home({ navigation, active }) {
     return () => clearTimeout(timer);
   }, [active, token, notifOpen, playing, locating, loginAfterSkip, setLoginAfterSkip, navigation]);
 
-  const banners = B.data || null;
+  const homeScroll = useRef(null);
+  const newest = useRef(null);
+  const openSlide = item => {
+    if (item.link !== '#fm-new') return openBusinessAd(navigation, item);
+    // Measure at tap time. The featured row and video can arrive after first layout.
+    const container = homeScroll.current?.getInnerViewRef?.();
+    if (container) newest.current?.measureLayout(container, (_, y) => homeScroll.current?.scrollTo({ y: Math.max(0, y - top), animated: true }));
+  };
   const latest = useMemo(() => N.data ? N.data.items || [] : N.loading ? null : [], [N.data, N.loading]);
   const err = N.error && !N.data ? N.error : '';
 
@@ -300,12 +237,16 @@ export default function Home({ navigation, active }) {
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <SceneBody>
       <ScrollView
+        ref={homeScroll}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingTop: top, paddingBottom: bottom, width: W, alignSelf: 'center' }}
         {...pull.props}
       >
         <Announcement />
-        {banners && banners.placements ? <Slides placement={banners.placements.home_slides} width={W} /> : B.loading ? <View style={{ marginHorizontal: 18 }}><Skel h={(inner - 16) * 0.5625 + 16} r={28} /></View> : null}
+        {B.loading ? <View style={{ marginHorizontal: 18 }}><Skel h={(inner - 16) * 0.5625 + 16} r={28} /></View> : (
+          <BusinessAd name="home_slides" placement={B.data?.placements?.home_slides} width={inner - 16}
+            active={active && !playing && !notifOpen} onOpen={openSlide} />
+        )}
 
         <Section title={t('Live listings')} live action={t('See all')} onAction={() => goTab('listings', { cat: liveCat || '', key: Date.now() })}>
           <ScrollView horizontal directionalLockEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18, gap: 8, paddingBottom: 14 }}>
@@ -344,7 +285,7 @@ export default function Home({ navigation, active }) {
           </View>
         ) : null}
 
-        {FE.loading ? (
+        {limit && FE.loading ? (
           <View style={{ marginTop: 26, paddingHorizontal: 18, gap: 12 }}>
             <View style={{ flexDirection: 'row', gap: 12 }}>
               {[0, 1].map(k => <Skel key={k} w={Math.min(168, W * 0.42)} h={Math.min(168, W * 0.42) / 0.78} r={26} />)}
@@ -363,6 +304,7 @@ export default function Home({ navigation, active }) {
           </Section>
         ) : null}
 
+        <View ref={newest} collapsable={false} />
         <Section title={t('New on SajiloWay')} sub={t('Fresh ads from sellers around Nepal.')} action={t('See all')} onAction={() => goTab('listings', { key: Date.now() })}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 18, rowGap: 16 }}>
             {fresh && !fresh.length ? <T size={14} color={C.g}>{t('No ads found')}</T> : fresh ? fresh.map((ad) => <AdCard key={ad.id} ad={ad} look="mini" width={miniW} onPress={() => open(ad)} />) : [0, 1, 2, 3, 4, 5].map((k) => <Skel key={k} w={miniW} h={miniW + 34} r={16} />)}
@@ -450,7 +392,7 @@ export default function Home({ navigation, active }) {
         </TopPill>
         <View style={{ flex: 1 }} />
         <TopBtn text={lang === 'ne' ? 'EN' : 'ने'} onPress={() => changeLang(lang === 'ne' ? 'en' : 'ne')} label={lang === 'ne' ? 'English' : 'नेपाली'} />
-        <TopBtn name="bell" onPress={() => setNotifOpen(true)} label={t('Notifications')} />
+        {pushEnabled && <TopBtn name="bell" onPress={() => setNotifOpen(true)} label={t('Notifications')} />}
         <TopBtn name="search" onPress={() => navigation.navigate('Search')} label={t('Search')} />
       </TopBar>
       <NotifSheet open={notifOpen} onClose={() => setNotifOpen(false)} />
@@ -461,9 +403,6 @@ export default function Home({ navigation, active }) {
 
 const s0 = StyleSheet.create({
   ann: { marginHorizontal: 18, marginBottom: 12, borderRadius: 999, paddingVertical: 10, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  banWrap: { marginHorizontal: 18, padding: 8, paddingBottom: 12, borderRadius: 28 },
-  bdots: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 12 },
-  bdot: { width: 24, height: 4, borderRadius: 4 },
   search: { marginHorizontal: 18, marginTop: 16, height: 60, borderRadius: 999, borderWidth: 1, flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 6, gap: 10 },
   sbtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   live: { position: 'absolute', borderRadius: 32, overflow: 'hidden', backgroundColor: '#222' },

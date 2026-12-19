@@ -11,9 +11,11 @@ import { useData, fetchShared, remembered } from '../cache';
 import { useApp } from '../state';
 import { goTab } from '../nav';
 import { useCategories } from '../data';
-import { follow, openWeb } from '../links';
+import { openWeb } from '../links';
 import { locate } from '../device';
-import { AdCard, BannerCard, Button, CardSkel, Chip, Choices, Empty, Icon, Input, StackBack, T, toast, useBottomGap } from '../ui';
+import { AdCard, Button, CardSkel, Chip, Choices, Empty, Icon, Input, StackBack, T, toast, useBottomGap } from '../ui';
+import BusinessAd, { openBusinessAd } from '../ui/BusinessAd';
+import { listingRows } from '../businessAds';
 import Sheet from '../ui/Sheet';
 import VideoSheet from '../ui/VideoSheet';
 import { tutorialSource } from '../ui/tutorialSource';
@@ -119,7 +121,10 @@ export default function Listings({ navigation, route, active = true }) {
   }, [p.key, p.focus]);
 
   const B = useData('/banners', null, { ttl: 5 * 60 * 1000 });
-  const banner = B.data?.placements?.listings_banner?.items?.[0];
+  const banner = B.data?.placements?.listings_banner;
+  const hasBanner = !!banner?.items?.length;
+  const filterAd = useRef(null);
+  const [filterWidth, setFilterWidth] = useState(Math.min(W, 640) - 40);
 
   const load = useCallback(
     (pg, fresh, supersede = false) => {
@@ -205,8 +210,18 @@ export default function Listings({ navigation, route, active = true }) {
     setSheet('');
   };
   const afterDismiss = () => {
+    if (filterAd.current) {
+      const item = filterAd.current;
+      filterAd.current = null;
+      openBusinessAd(navigation, item);
+    }
     if (nextSheet.current) setSheet(nextSheet.current);
     nextSheet.current = '';
+  };
+  const openFilterAd = item => {
+    if (Platform.OS === 'ios') filterAd.current = item;
+    setSheet('');
+    if (Platform.OS !== 'ios') openBusinessAd(navigation, item);
   };
   const selectPlace = (loc) => {
     locationRead.current++;
@@ -252,12 +267,8 @@ export default function Listings({ navigation, route, active = true }) {
   const pages = res ? Math.max(1, res.pages || 1) : 1;
   const shown = res ? res.items.length : 0;
 
-  const rows = useMemo(() => {
-    if (!res) return [];
-    const r = [];
-    for (let i = 0; i < res.items.length; i += cols) r.push({ k: look + i, ads: res.items.slice(i, i + cols) });
-    return r;
-  }, [res, cols, look]);
+  const rows = useMemo(() => listingRows(res?.items || [], cols, total, hasBanner), [res, cols, total, hasBanner]);
+  const wide = <BusinessAd name="listings_banner" placement={banner} width={inner} active={active && !sheet} />;
 
   const save = async (id) => {
     const on = await toggleSaved(id);
@@ -348,12 +359,14 @@ export default function Listings({ navigation, route, active = true }) {
           <T w="b" size={18}>{res && !busy ? t('Page %1$s of %2$s', Math.min(page, pages), pages) : '–'}</T>
           <T size={11.5} color={C.g}>{t('current page')}</T>
         </View>
-        <View style={{ width: 1, backgroundColor: C.line }} />
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Map')} testID="listings-map"
-          onPress={() => { Keyboard.dismiss(); goTab('map'); }} style={s.map}>
-          <Icon name="map" size={19} color={C.k} />
-          <T size={11.5} color={C.g}>{t('Map')}</T>
-        </Pressable>
+        {!!(config?.map?.on ?? true) && !!(config?.map?.in_header ?? true) && <>
+          <View style={{ width: 1, backgroundColor: C.line }} />
+          <Pressable accessibilityRole="button" accessibilityLabel={t('Map')} testID="listings-map"
+            onPress={() => { Keyboard.dismiss(); goTab('map'); }} style={s.map}>
+            <Icon name="map" size={19} color={C.k} />
+            <T size={11.5} color={C.g}>{t('Map')}</T>
+          </Pressable>
+        </>}
       </View>
 
       {/* filters · sort · grid/list */}
@@ -386,7 +399,6 @@ export default function Listings({ navigation, route, active = true }) {
       ) : (
         <View style={{ height: 14 }} />
       )}
-      {banner && res && res.items.length ? <BannerCard item={banner} ratio={16 / 10} contentWidth={W - 36} style={{ marginBottom: 14 }} onPress={() => follow(navigation, banner.link, banner.app)} /> : null}
     </View>
   );
 
@@ -404,7 +416,7 @@ export default function Listings({ navigation, route, active = true }) {
         {...pull.props}
         onEndReached={() => res && !err && !busy && !more && page < pages && run(page + 1)}
         onEndReachedThreshold={0.6}
-        renderItem={({ item: r }) => (
+        renderItem={({ item: r }) => r.banner ? wide : (
           <View testID="listing-row" style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 18, marginBottom: 12 }}>
             {r.ads.map((ad) => (
               <AdCard key={ad.id} ad={ad} look={look} width={cardW} onPress={() => navigation.navigate('Ad', { id: ad.id, card: ad })} saved={isSaved(ad.id)} onSave={() => save(ad.id)} />
@@ -419,7 +431,10 @@ export default function Listings({ navigation, route, active = true }) {
           ) : err ? (
             <Empty icon="globe" title={err} button={t('Try again')} onPress={() => run(1, true)} />
           ) : (
-            <Empty title={t('No ads found')} text={t('Try changing your search or clearing some filters.')} button={t('Clear all')} onPress={clearAll} />
+            <>
+              <Empty title={t('No ads found')} text={t('Try changing your search or clearing some filters.')} button={t('Clear all')} onPress={clearAll} />
+              {res && wide}
+            </>
           )
         }
         ListFooterComponent={
@@ -504,8 +519,8 @@ export default function Listings({ navigation, route, active = true }) {
         </Pressable>
         <T w="s" style={s.lbl}>{t('Price (Rs)')}</T>
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Input style={{ flex: 1 }} keyboardType="number-pad" placeholder={t('Price from')} value={String(draft.pmin || '')} onChangeText={(v) => setDraft({ ...draft, pmin: v.replace(/[^\d]/g, '') })} />
-          <Input style={{ flex: 1 }} keyboardType="number-pad" placeholder={t('Price up to')} value={String(draft.pmax || '')} onChangeText={(v) => setDraft({ ...draft, pmax: v.replace(/[^\d]/g, '') })} />
+          <Input style={{ flex: 1 }} inputStyle={{ minWidth: 0 }} keyboardType="number-pad" placeholder={t('Price from')} value={String(draft.pmin || '')} onChangeText={(v) => setDraft({ ...draft, pmin: v.replace(/[^\d]/g, '') })} />
+          <Input style={{ flex: 1 }} inputStyle={{ minWidth: 0 }} keyboardType="number-pad" placeholder={t('Price up to')} value={String(draft.pmax || '')} onChangeText={(v) => setDraft({ ...draft, pmax: v.replace(/[^\d]/g, '') })} />
         </View>
         <T w="s" style={s.lbl}>{t('Condition')}</T>
         <Choices gap={8} value={draft.cond || ''} onChange={cond => setDraft(d => ({ ...d, cond }))}
@@ -514,6 +529,10 @@ export default function Listings({ navigation, route, active = true }) {
         <View style={{ marginBottom: 6 }}>
           <Choices gap={8} value={draft.feat ? 1 : ''} onChange={feat => setDraft(d => ({ ...d, feat }))}
             items={[{ value: '', label: t('Any') }, { value: 1, label: t('Featured only') }]} />
+        </View>
+        <View onLayout={e => setFilterWidth(e.nativeEvent.layout.width)}>
+          <BusinessAd name="listings_square" placement={B.data?.placements?.listings_square}
+            width={filterWidth} active={active && sheet === 'filters'} onOpen={openFilterAd} />
         </View>
       </Sheet>
     </View>

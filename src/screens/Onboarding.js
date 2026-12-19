@@ -77,6 +77,9 @@ export default function Onboarding() {
   const themeSwipe = useSegmentSwipe(dark ? 1 : 0, 2, next => chooseTheme(next === 1));
   const w = Object.assign({}, STD[lang], (config && config.welcome) || {});
   const [i, setI] = useState(0);
+  const pushEnabled = config?.push?.enabled !== false;
+  // Settings can refresh while the notification page is already open.
+  if (i === 2 && !pushEnabled) setI(3);
   const [busy, setBusy] = useState(false);
   const pull = usePullRefresh(() => app.loadConfig(true), 8, !busy);
   const [form, setForm] = useState('');
@@ -85,8 +88,8 @@ export default function Onboarding() {
   const go = useCallback((n) => {
     if (n < 0 || n > 3) return;
     slide.setValue(n > i ? 1 : -1);
-    setI(n);
-  }, [i, slide]);
+    setI(n === 2 && !pushEnabled ? (i === 3 ? 1 : 3) : n);
+  }, [i, slide, pushEnabled]);
   // Slide the new page in once it is on screen (starting earlier can leave it stuck half-way).
   useEffect(() => {
     const a = Animated.spring(slide, { toValue: 0, useNativeDriver: ND, speed: 18, bounciness: 3 });
@@ -158,7 +161,7 @@ export default function Onboarding() {
         ) : <TopBtn name="back" label={t('Back')} onPress={back} />}
       </View>
       <View testID="welcome-progress" style={s.dots} pointerEvents="none">
-        {[0, 1, 2, 3].map(k => (
+        {(pushEnabled ? [0, 1, 2, 3] : [0, 1, 3]).map(k => (
           <View key={k} style={[s.dot, { backgroundColor: dark || i === 3 ? C.line2 : 'rgba(20,20,20,.25)' },
             k === i && { width: 22, backgroundColor: dark ? C.y : C.k }]} />
         ))}
