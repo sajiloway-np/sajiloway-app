@@ -319,6 +319,20 @@ try {
   await tab('Home');
   await member.getByText('Test slide one').waitFor();
   await member.getByText('Test slide one').click();
+  // Test the newly opened sheet before the zoom controls scroll into view.
+  const cdp = await sandbox.newCDPSession(member);
+  const adTitle=member.getByText('Photo test',{exact:true});
+  await adTitle.waitFor();
+  await member.waitForTimeout(450);
+  const photo=await member.getByLabel('Photo 1 of 2',{exact:true}).boundingBox();
+  const photoY=photo.y+photo.height/2;
+  await drag(cdp,photo.x+photo.width*0.8,photoY,-photo.width*0.65,18);
+  await member.getByText('2 / 2',{exact:true}).last().waitFor();
+  await member.waitForTimeout(350);
+  await drag(cdp,photo.x+photo.width/2,photoY,4,135);
+  await adTitle.waitFor({state:'detached'});
+  note('AD horizontal photo swipe and downward dismissal passed');
+  await member.getByText('Test slide one').click();
   await btn('View full screen').click();
   await btn('Zoom in').click();
   const scale = () => member.getByTestId('photo-zoom').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a);
@@ -326,7 +340,6 @@ try {
   note('ZOOM in '+await scale());
   await btn('Zoom out').click();
   await member.waitForTimeout(120);
-  const cdp = await sandbox.newCDPSession(member);
   const pinch = (type,dx) => cdp.send('Input.dispatchTouchEvent',{type, touchPoints:dx?[{x:195-dx,y:355,id:1},{x:195+dx,y:355,id:2}]:[]});
   await pinch('touchStart',35);
   for (let dx=40;dx<116;dx+=10) { await pinch('touchMove',dx); await member.waitForTimeout(32); }
@@ -354,13 +367,7 @@ try {
   await transition(()=>drag(cdp,95,370,190,0),'Next photo',1);
   await drag(cdp,180,240,0,225);
   await btn('Zoom in').waitFor({state:'hidden'});
-  const adTitle=member.getByText('Photo test',{exact:true});
   await adTitle.waitFor();
-  await drag(cdp,300,365,-220,28);
-  await member.getByText('2 / 2',{exact:true}).last().waitFor();
-  await drag(cdp,185,370,4,135);
-  await adTitle.waitFor({state:'detached'});
-  note('AD horizontal photo swipe and downward dismissal passed');
   note('PHOTO dismissal passed');
 } catch(e) { note('ZOOM CHECK ' + String(e).slice(0,260)); await capture('zoom-error'); }
 
