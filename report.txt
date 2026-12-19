@@ -1,0 +1,175 @@
+1.6s  200 /app/config?umc_l=en&_app=localhost%3A8000
+6.5s  screenshot 1-welcome
+6.5s  home opened
+7.3s  200 /app/config?umc_l=en&_app=localhost%3A8000
+7.3s  200 /listings?per_page=14&sort=new&umc_l=en&_app=localhost%3A8000
+7.3s  200 /categories?umc_l=en&_app=localhost%3A8000
+7.3s  200 /banners?umc_l=en&_app=localhost%3A8000
+7.4s  200 /listings?feat=1&per_page=10&umc_l=en&_app=localhost%3A8000
+7.4s  200 /locations?umc_l=en&_app=localhost%3A8000
+9.8s  screenshot 2-home-3s
+17.2s  screenshot 3-home-10s
+18.4s  screenshot live-cards
+18.9s  200 /listings?sort=new&per_page=20&page=1&offset=0&umc_l=en&_app=localhost%3A8000
+24.6s  screenshot 4-listings
+24.6s  LIST COUNT Showing 1–20 of 48 ads
+27.9s  200 /listings?sort=new&per_page=20&page=2&offset=20&umc_l=en&_app=localhost%3A8000
+29.9s  LIST COUNT Showing 1–40 of 48 ads
+33.2s  200 /listings?sort=new&per_page=20&page=3&offset=40&umc_l=en&_app=localhost%3A8000
+35.2s  LIST COUNT Showing 1–48 of 48 ads
+35.8s  screenshot last-listing
+35.9s  LIST RENDERED 48 last visible true
+36.5s  200 /items/1291?umc_l=en&_app=localhost%3A8000
+37.0s  200 /listings?cat=98&per_page=7&sort=new&umc_l=en&_app=localhost%3A8000
+37.4s  200 /items/1291/view?umc_l=en&_app=localhost%3A8000
+41.1s  screenshot 5-tap
+41.7s  200 /app/config?umc_l=en&_app=localhost%3A8000
+42.2s  screenshot info-privacy
+42.2s  privacy en overflow=0 heading=Privacy Policy
+42.4s  privacy ne overflow=0 heading=गोपनीयता नीति
+43.2s  200 /items/1577?umc_l=ne&_app=localhost%3A8000
+43.2s  200 /app/config?umc_l=ne&_app=localhost%3A8000
+43.2s  200 /listings?feat=1&per_page=10&umc_l=ne&_app=localhost%3A8000
+43.2s  200 /listings?per_page=14&sort=new&umc_l=ne&_app=localhost%3A8000
+43.3s  200 /locations?umc_l=ne&_app=localhost%3A8000
+43.3s  200 /categories?umc_l=ne&_app=localhost%3A8000
+43.3s  200 /banners?umc_l=ne&_app=localhost%3A8000
+43.3s  200 /app/config?umc_l=en&_app=localhost%3A8000
+43.4s  privacy interactions passed
+44.1s  screenshot info-terms
+44.1s  terms en overflow=0 heading=Terms of Service
+44.2s  terms ne overflow=0 heading=सेवाका सर्तहरू
+44.7s  200 /app/config?umc_l=ne&_app=localhost%3A8000
+44.8s  200 /app/config?umc_l=en&_app=localhost%3A8000
+45.2s  terms interactions passed
+45.2s  200 /token
+45.8s  screenshot info-contact
+45.8s  contact en overflow=0 heading=Contact SajiloWay
+45.9s  contact ne overflow=0 heading=SajiloWay लाई सम्पर्क गर्नुहोस्
+46.1s  200 /enquiries?umc_l=en
+46.4s  contact interactions passed
+46.4s  200 /app/config?umc_l=ne&_app=localhost%3A8000
+46.5s  200 /app/config?umc_l=en&_app=localhost%3A8000
+47.0s  screenshot info-help
+47.0s  help en overflow=0 heading=Help & FAQs
+47.1s  help ne overflow=0 heading=सहायता र बारम्बार सोधिने प्रश्न
+47.5s  help interactions passed
+47.5s  200 /token
+47.6s  200 /app/config?umc_l=ne&_app=localhost%3A8000
+47.7s  200 /app/config?umc_l=en&_app=localhost%3A8000
+48.1s  screenshot info-advertise
+48.1s  advertise en overflow=0 heading=Get your ad seen by more people.
+48.2s  advertise ne overflow=0 heading=आफ्नो विज्ञापन धेरै मानिसलाई देखाउनुहोस्।
+48.7s  200 /app/config?umc_l=ne&_app=localhost%3A8000
+48.8s  200 /app/config?umc_l=en&_app=localhost%3A8000
+48.8s  PREVIEW center 421.9921875 animations 1
+49.1s  screenshot advertise-preview
+49.1s  ENQUIRY center 422
+49.2s  200 /advertise-enquiry?umc_l=en
+49.5s  advertise interactions passed
+51.6s  MANUAL SWIPE true
+51.7s  BANNER ROUTE passed
+53.0s  MID SCREEN SWIPE passed
+53.3s  HAPTIC SENSITIVITY passed
+53.8s  LOGO dark rgb(255, 255, 255)
+53.8s  MENU HAPTICS false
+55.7s  POST GLASS saturate(1.8) blur(8px) / saturate(1.8) blur(8px) / saturate(1.8) blur(8px)
+55.7s  POST FIXED {"start":[77,712],"end":[77,712],"offset":75,"gapClear":true}
+56.1s  REQUIRED fields passed
+56.8s  MEMBER PROFILE AND MOCK AD passed
+57.5s  LOGO light rgba(0, 0, 0, 0)
+59.8s  AD horizontal photo swipe and downward dismissal passed
+60.3s  ZOOM in 1.5
+61.4s  PINCH 2.75
+61.7s  PHOTO slide Previous photo intermediate=true
+62.0s  PHOTO slide Next photo intermediate=true
+62.9s  PHOTO slide Previous photo intermediate=true
+63.8s  PHOTO slide Next photo intermediate=true
+64.3s  PHOTO dismissal passed
+64.4s  FRAME [expo-notifications] Listening to push token changes is not yet fully supported on web. Adding a listener will have no effect.
+64.4s  FRAME [expo-notifications] Notifications handling is not yet fully supported on web. Handling notifications will have no effect.
+64.9s  NATIVE steps 5
+65.4s  NATIVE ACCOUNT overview passed
+65.9s  SAVED external replacement passed
+66.2s  AUTH widths 153 153
+66.5s  200 /app/config?umc_l=en&_app=localhost%3A8000
+66.8s  screenshot settings-login
+66.8s  AUTH center settings-login login {"dx":0,"dy":0,"height":450,"screen":810}
+67.4s  200 /app/config?umc_l=en&_app=localhost%3A8000
+67.7s  screenshot settings-create
+67.7s  AUTH center settings-login create {"dx":0,"dy":0,"height":590,"screen":810}
+68.0s  AUTH popups passed
+68.3s  200 /listings?per_page=14&sort=new&umc_l=en&_app=localhost%3A8000
+68.6s  200 /app/config?umc_l=en&_app=localhost%3A8000
+68.7s  screenshot page-login
+68.8s  AUTH center login-page Log in {"dx":0,"dy":0,"height":450,"screen":844}
+68.8s  AUTH full page Log in passed
+69.4s  200 /app/config?umc_l=en&_app=localhost%3A8000
+69.5s  screenshot page-create
+69.6s  AUTH center login-page Create account {"dx":0,"dy":0,"height":590,"screen":844}
+69.6s  AUTH full page Create account passed
+69.8s  AUTH short viewport [76,568,568]
+70.1s  screenshot short-create
+70.4s  AUTH center login-page resized {"dx":0,"dy":0,"height":590,"screen":932}
+70.4s  FRAME [expo-notifications] Listening to push token changes is not yet fully supported on web. Adding a listener will have no effect.
+70.4s  FRAME [expo-notifications] Notifications handling is not yet fully supported on web. Handling notifications will have no effect.
+73.5s  PASSWORD validation, swipe and MY ADS passed
+73.5s  FRAME [expo-notifications] Listening to push token changes is not yet fully supported on web. Adding a listener will have no effect.
+73.5s  FRAME [expo-notifications] Notifications handling is not yet fully supported on web. Handling notifications will have no effect.
+75.4s  SWIPE scroll and short drag passed
+76.2s  SWIPE touch Privacy policy passed
+77.4s  SWIPE touch Terms of service passed
+78.5s  SWIPE touch About us passed
+79.7s  SWIPE touch Contact us passed
+80.8s  SWIPE touch FAQ passed
+81.8s  SWIPE touch Advertise passed
+81.8s  FRAME [expo-notifications] Listening to push token changes is not yet fully supported on web. Adding a listener will have no effect.
+81.8s  FRAME [expo-notifications] Notifications handling is not yet fully supported on web. Handling notifications will have no effect.
+82.4s  MY ADS initial skeleton passed
+83.8s  MY ADS single row and horizontal scroll passed
+83.8s  MY ADS filtered skeleton passed
+83.9s  FRAME [expo-notifications] Listening to push token changes is not yet fully supported on web. Adding a listener will have no effect.
+83.9s  FRAME [expo-notifications] Notifications handling is not yet fully supported on web. Handling notifications will have no effect.
+84.5s  MY ADS compact actions, metadata and header post passed
+84.5s  FRAME [expo-notifications] Listening to push token changes is not yet fully supported on web. Adding a listener will have no effect.
+84.5s  FRAME [expo-notifications] Notifications handling is not yet fully supported on web. Handling notifications will have no effect.
+86.4s  MY ADS inline search, posted categories across pages and date filter passed
+88.0s  PULL touch short and cancelled drags settle without refreshing passed
+89.1s  PULL touch page follows and returns passed
+90.0s  PULL My ads refreshed and retained filters passed
+90.0s  FRAME [expo-notifications] Listening to push token changes is not yet fully supported on web. Adding a listener will have no effect.
+90.0s  FRAME [expo-notifications] Notifications handling is not yet fully supported on web. Handling notifications will have no effect.
+92.5s  BUTTON pending send label and duplicate prevention passed
+92.9s  SUPPORT topic, validation, mock send and history passed
+93.0s  FRAME [expo-notifications] Listening to push token changes is not yet fully supported on web. Adding a listener will have no effect.
+93.0s  FRAME [expo-notifications] Notifications handling is not yet fully supported on web. Handling notifications will have no effect.
+94.1s  PULL Home fresh banners passed
+95.1s  PULL Saved replaced ads without opening a card passed
+95.2s  FRAME [expo-notifications] Listening to push token changes is not yet fully supported on web. Adding a listener will have no effect.
+95.2s  FRAME [expo-notifications] Notifications handling is not yet fully supported on web. Handling notifications will have no effect.
+96.3s  PULL All listings fresh data passed
+96.3s  FRAME [expo-notifications] Listening to push token changes is not yet fully supported on web. Adding a listener will have no effect.
+96.3s  FRAME [expo-notifications] Notifications handling is not yet fully supported on web. Handling notifications will have no effect.
+96.8s  ACCOUNT cold start skeleton passed
+96.9s  FRAME [expo-notifications] Listening to push token changes is not yet fully supported on web. Adding a listener will have no effect.
+96.9s  FRAME [expo-notifications] Notifications handling is not yet fully supported on web. Handling notifications will have no effect.
+97.1s  SETTINGS all ads, saved and unread counters passed
+102.0s  SETTINGS live counters passed
+103.3s  PULL Settings counters refreshed before next poll passed
+103.4s  FRAME [expo-notifications] Listening to push token changes is not yet fully supported on web. Adding a listener will have no effect.
+103.4s  FRAME [expo-notifications] Notifications handling is not yet fully supported on web. Handling notifications will have no effect.
+111.1s  AD short pull, cancellation, swipe down to close and swipe up to expand passed
+111.1s  LIVE DECK horizontal swipe, vertical scroll and fresh ad opens without pull passed
+114.7s  WELCOME language and theme switches on all four steps, 320 and 390 layout passed
+118.5s  WELCOME yellow highlight slid both ways, compact yellow homepage button in both themes, no delayed login
+119.1s  WELCOME guest entry and saved dark appearance after restart passed
+126.4s  WELCOME Skip reached Home, login popup after 3377ms, dismissed once and stayed closed
+128.1s  SESSION All listings refreshed after sign-in without reload and loaded page two
+128.7s  SESSION public listings, signed-in search and location selection passed
+129.6s  SWIPE cancelled mouse drag over Back passed
+129.9s  SWIPE mouse x 295
+130.1s  SWIPE desktop drag passed
+130.7s  SWIPE desktop login flick passed
+131.3s  SWIPE trackpad passed
+132.2s  PULL desktop mouse, page movement, return and indicator passed
+138.9s  Compact headings, language, both video entry points, filters, five sorts and Settings options passed
