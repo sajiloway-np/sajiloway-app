@@ -4,7 +4,7 @@ import React, { useEffect, useEffectEvent, useState } from 'react';
 import { Animated, Keyboard, Platform, StyleSheet, View } from 'react-native';
 import Pressable from './src/ui/Pressable';
 import { TapFeedback, tapHaptic } from './src/haptics';
-import { GlassLayer, GlassProvider } from './src/ui/GlassLayer';
+import { GlassLayer, GlassProvider, ScrollEdge } from './src/ui/GlassLayer';
 import ListingMap from './src/screens/ListingMap';
 import PostAd from './src/screens/PostAd';
 import Account from './src/screens/Account';
@@ -98,6 +98,7 @@ function TabBar({ tabs, active, onPress: select }) {
   const item = (tab) => <TabItem key={tab.key} tab={tab} on={tab.key === active} onPress={() => onPress(tab.key)} />;
   return (
     <View pointerEvents="box-none" style={[s.wrap, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+      <ScrollEdge bottom />
       <View style={s.row} accessibilityRole="tablist">
         <View style={[s.pill, shadow()]}>
           <GlassLayer radius={30} color={C.dk} dark />

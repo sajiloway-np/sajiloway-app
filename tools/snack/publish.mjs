@@ -15,7 +15,9 @@ const version = '58.0.0';
 const name = 'SajiloWay-Preview';
 // These SDK 58 controls were added after the named Snack. Pin the exact
 // Snackager handles and peer metadata without changing that saved project.
-const composeName = '@expo/ui/jetpack-compose';
+// Snackager resolves each imported subpath separately, all from one Expo UI version.
+const uiVersion = '58.1.2';
+const uiModules = ['@expo/ui/jetpack-compose', '@expo/ui/swift-ui', '@expo/ui/swift-ui/modifiers'];
 const controls = {
   'expo-glass-effect': {
     version: '~58.0.6', wantedVersion: '~58.0.6',
@@ -53,12 +55,12 @@ const controls = {
     handle: 'snackager-1/@react-native-community~datetimepicker@9.2.1',
     peerDependencies: { expo: '^52.0.0', react: '*', 'react-native': '*' },
   },
-  [composeName]: {
-    version: '58.1.2', wantedVersion: '58.1.2',
-    handle: 'snackager-1/@expo~ui~jetpack-compose@58.1.2',
+  ...Object.fromEntries(uiModules.map(moduleName => [moduleName, {
+    version: uiVersion, wantedVersion: uiVersion,
+    handle: 'snackager-1/' + moduleName.replaceAll('/', '~') + '@' + uiVersion,
     peerDependencies: { expo: '*', react: '*', 'react-dom': '*', 'react-native': '*',
-      'react-native-worklets': '*', '@expo/ui': '58.1.2' },
-  },
+      'react-native-worklets': '*', '@expo/ui': uiVersion },
+  }])),
 };
 /** @param {string} path */
 const read = path => JSON.parse(readFileSync(path, 'utf8'));
@@ -109,7 +111,7 @@ export function buildPayload(saved, prepared, pkg, sha, run) {
   const versions = {};
   for (const dep of prepared.dependencies) {
     const resolved = Object.hasOwn(controls, dep) ? controls[dep] : saved.dependencies[dep];
-    const packageName = dep === composeName ? '@expo/ui' : dep;
+    const packageName = uiModules.includes(dep) ? '@expo/ui' : dep;
     assert.ok(resolved?.version && !resolved.error, 'Missing Snack resolution for ' + dep);
     assert.equal(resolved.version, pkg.dependencies[packageName], 'Check changed Snack dependency ' + dep);
     versions[dep] = resolved.version;

@@ -1,13 +1,11 @@
-// The header at the top of each page. No strip across the screen: only its contents have a background –
-// the heading (or the person's name and photo) sits in a rounded glass pill and the buttons are glass circles.
-// Over the plain page they look soft and light; when the page scrolls underneath they turn see-through.
+// The edge sits behind the floating title, profile pill and action buttons.
 import React, { useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import Pressable from './Pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, getScheme } from '../theme';
 import { Glass, Icon, T } from './index';
-import { GlassLayer } from './GlassLayer';
+import { GlassLayer, ScrollEdge } from './GlassLayer';
 import { TapFeedback } from '../haptics';
 import { useNavigation, useRoute } from '../navigator';
 import { getLang, t } from '../i18n';
@@ -92,7 +90,7 @@ function IOSHeader({ back, children, heading, twoLines }) {
   </>;
 }
 
-export default function TopBar({ children = undefined, heading = undefined, twoLines = false, onBack = undefined, style = undefined }) {
+export default function TopBar({ children = undefined, heading = undefined, twoLines = false, onBack = undefined, style = undefined, lightSurface = false }) {
   const insets = useSafeAreaInsets();
   const route = useRoute();
   const navigation = useNavigation();
@@ -101,6 +99,7 @@ export default function TopBar({ children = undefined, heading = undefined, twoL
   const back = goBack && <TopBtn name="back" label={t('Back')} onPress={goBack} />;
   return (
     <View pointerEvents="box-none" style={[{ position: 'absolute', left: side, right: side, top: 0, paddingTop: insets.top }, style]}>
+      <ScrollEdge lightSurface={lightSurface} />
       <View pointerEvents="box-none" style={s.row}>
         {heading && Platform.OS === 'ios' ? (
           <IOSHeader heading={heading} back={back} twoLines={twoLines}>{children}</IOSHeader>

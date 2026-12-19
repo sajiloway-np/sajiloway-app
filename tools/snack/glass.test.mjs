@@ -4,7 +4,12 @@ import React, { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadModule } from './render-module.mjs';
 
-function render(os, { version = 26, api = true, compiled = true, reduced = false, top = 59, scheme = 'light', accent = false, control = true } = {}) {
+const backgrounds = { light: '#f6f5f1', dark: '#0e0e0d' };
+
+function render(os, {
+  version = 26, api = true, compiled = true, reduced = false, top = 59, scheme = 'light',
+  accent = false, swift = true, edge = null, control = !edge,
+} = {}) {
   const seen = [];
   const host = name => props => {
     const style = Object.assign({}, ...[props.style].flat(3));
@@ -22,10 +27,18 @@ function render(os, { version = 26, api = true, compiled = true, reduced = false
       GlassView: host('Glass'), isGlassEffectAPIAvailable: () => api, isLiquidGlassAvailable: () => compiled,
     },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top }) },
-    '../theme': { getScheme: () => scheme, C: { y: '#ffdd00', bg: '#f6f5f1', glass: 'translucent', glassSolid: 'fallback' } },
+    'expo-linear-gradient': { LinearGradient: host('Tint') },
+    '../theme': { getScheme: () => scheme, C: { y: '#ffdd00', bg: backgrounds[scheme] } },
   };
-  const { GlassLayer, GlassProvider } = loadModule('src/ui/GlassLayer.js', modules);
+  if (swift) {
+    const Mask = host('Mask');
+    Mask.Content = host('Mask.Content');
+    modules['@expo/ui/swift-ui'] = { Host: host('Host'), Rectangle: host('Rectangle'), Mask };
+    modules['@expo/ui/swift-ui/modifiers'] = { foregroundStyle: style => ({ $type: 'foregroundStyle', style }) };
+  }
+  const { GlassLayer, GlassProvider, ScrollEdge } = loadModule('src/ui/GlassLayer.js', modules);
   const html = renderToStaticMarkup(h(GlassProvider, null, h(host('Scene'), null,
+    edge && h(ScrollEdge, edge),
     control && h(GlassLayer, { color: accent ? '#ffdd00' : '#141414', radius: 30, dark: !accent, interactive: true }), 'All listings')));
   assert.equal(html, 'All listings');
   return seen;
@@ -53,12 +66,70 @@ test('iOS glass respects runtime, compiler, palette, corner radius and Reduce Tr
   assert.equal(reduced[1].style.backgroundColor, '#141414');
 });
 
-test('iOS leaves the status edge to UIKit without inserting a background or blur over the page', () => {
+test('the iOS glass provider never inserts a window-wide background or blur', () => {
   for (const scheme of ['light', 'dark']) for (const top of [0, 20, 44, 59, 62]) {
     for (const settings of [{}, { reduced: true }, { version: 18, api: false }]) {
       const views = render('ios', { ...settings, top, scheme, control: false });
       assert.deepEqual(views.map(v => v.name), ['Scene']);
     }
+  }
+});
+
+function checkFade(colors, start, end, bottom) {
+  assert.deepEqual(start, { x: 0.5, y: bottom ? 1 : 0 });
+  assert.deepEqual(end, { x: 0.5, y: bottom ? 0 : 1 });
+  const alpha = colors.map(color => {
+    assert.match(color, /^#[\da-f]{6}([\da-f]{2})?$/i);
+    return color.length === 7 ? 255 : parseInt(color.slice(7), 16);
+  });
+  assert.ok(alpha[0] > 0);
+  assert.equal(alpha.at(-1), 0);
+  assert.ok(alpha.every((value, i) => !i || value <= alpha[i - 1]));
+}
+
+test('iOS masks the native material and fades its matching tint inward at both edges', () => {
+  for (const bottom of [false, true]) for (const scheme of ['light', 'dark']) {
+    const views = render('ios', { scheme, edge: { bottom } });
+    const view = name => views.find(v => v.name === name);
+    assert.equal(view('View').pointerEvents, 'none');
+    assert.equal(view('View').accessibilityElementsHidden, true);
+    assert.equal(view('Host').colorScheme, scheme);
+    assert.equal(view('Host').ignoreSafeArea, 'all');
+    assert.ok(view('Mask'));
+    const material = view('Rectangle').modifiers[0].style;
+    assert.equal(material.type, 'material');
+    const mask = view('Mask.Content').children.props.modifiers[0].style;
+    assert.equal(mask.type, 'linearGradient');
+    checkFade(mask.colors, mask.startPoint, mask.endPoint, bottom);
+    const { colors, start, end } = view('Tint');
+    assert.ok(colors.every(color => color.startsWith(backgrounds[scheme])));
+    checkFade(colors, start, end, bottom);
+  }
+});
+
+test('the white information pages keep a light edge in dark mode', () => {
+  const views = render('ios', { scheme: 'dark', edge: { lightSurface: true } });
+  assert.equal(views.find(v => v.name === 'Host').colorScheme, 'light');
+  assert.ok(views.find(v => v.name === 'Tint').colors.every(color => color.startsWith('#ffffff')));
+});
+
+test('Reduce Transparency and missing SwiftUI use only a fading tint', () => {
+  for (const options of [{ reduced: true }, { swift: false }]) for (const bottom of [false, true]) {
+    const views = render('ios', { ...options, edge: { bottom } });
+    assert.deepEqual(views.map(v => v.name), ['Scene', 'View', 'Tint']);
+    const { colors, start, end } = views.at(-1);
+    checkFade(colors, start, end, bottom);
+  }
+});
+
+test('Android protects clock and menu contrast with a theme gradient only, web stays clear', () => {
+  for (const bottom of [false, true]) for (const scheme of ['light', 'dark']) {
+    const views = render('android', { scheme, edge: { bottom } });
+    assert.deepEqual(views.map(v => v.name), ['Scene', 'View', 'Tint']);
+    const { colors, start, end } = views.at(-1);
+    assert.ok(colors.every(color => color.startsWith(backgrounds[scheme])));
+    checkFade(colors, start, end, bottom);
+    assert.deepEqual(render('web', { edge: { bottom } }).map(v => v.name), ['Scene']);
   }
 });
 

@@ -68,6 +68,24 @@ test('never accept an external URL as a snapshot identifier', async () => {
   await assert.rejects(publish(env, prepared, pkg, f.request), /Invalid Expo snapshot ID/);
 });
 
+test('SwiftUI and its modifiers use their own verified Snack bundles from the installed Expo UI version', () => {
+  const swift = '@expo/ui/swift-ui';
+  const modifiers = '@expo/ui/swift-ui/modifiers';
+  const app = { dependencies: { '@expo/ui': '58.1.2' } };
+  const source = { ...prepared, dependencies: [swift, modifiers] };
+  const body = buildPayload(snack, source, app, env.GITHUB_SHA, env.GITHUB_RUN_NUMBER);
+  assert.equal(body.dependencies[swift].handle, 'snackager-1/@expo~ui~swift-ui@58.1.2');
+  assert.equal(body.dependencies[modifiers].handle, 'snackager-1/@expo~ui~swift-ui~modifiers@58.1.2');
+  for (const dep of source.dependencies) {
+    assert.equal(body.manifest.dependencies[dep], '58.1.2');
+    assert.equal(body.dependencies[dep].peerDependencies['@expo/ui'], '58.1.2');
+    assert.throws(() => buildPayload(snack, { ...source, dependencies: [dep] },
+      { dependencies: { '@expo/ui': '58.1.3' } }, env.GITHUB_SHA, env.GITHUB_RUN_NUMBER), /changed Snack dependency/);
+  }
+  assert.throws(() => buildPayload(snack, { ...source, dependencies: [swift + '/unverified'] },
+    app, env.GITHUB_SHA, env.GITHUB_RUN_NUMBER), /Missing Snack resolution/);
+});
+
 test('only verified SDK 58 controls can extend the saved dependency list', async () => {
   const dep = '@react-native-community/datetimepicker';
   const compose = '@expo/ui/jetpack-compose';

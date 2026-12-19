@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
 import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
 import { C, getScheme } from '../theme';
 
 // An iOS 26 phone can still run a client built without the glass API.
@@ -15,6 +16,63 @@ function nativeGlass() {
 }
 const LiquidGlass = nativeGlass();
 const ReduceTransparency = createContext(false);
+
+// Mask the material in SwiftUI itself. A mask on a React Native parent of
+// a UIKit BlurView can prevent the underlying visual effect from rendering.
+function nativeEdge() {
+  if (Platform.OS !== 'ios') return null;
+  try {
+    const { Host, Mask, Rectangle } = require('@expo/ui/swift-ui');
+    const { foregroundStyle } = require('@expo/ui/swift-ui/modifiers');
+    if (Host && Mask?.Content && Rectangle && foregroundStyle) {
+      return { Host, Mask, Rectangle, foregroundStyle };
+    }
+  } catch {
+    // A preview client without the SwiftUI subpaths can still draw the fade.
+  }
+  return null;
+}
+const edge = nativeEdge();
+
+// Fill only the existing floating control area. Its safe-area padding and
+// row determine the size. The scroll view passes behind the live material.
+export function ScrollEdge({ bottom = false, lightSurface = false }) {
+  const reduced = useContext(ReduceTransparency);
+  if (Platform.OS === 'web') return null;
+  const scheme = lightSurface ? 'light' : getScheme();
+  const bg = lightSurface ? '#ffffff' : C.bg;
+  const start = { x: 0.5, y: bottom ? 1 : 0 };
+  const end = { x: 0.5, y: bottom ? 0 : 1 };
+  // Android relies on the gradient for contrast over photos, without
+  // introducing a blur target or changing the system bar background.
+  const material = !reduced && edge;
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none" accessible={false} accessibilityElementsHidden>
+      {material && <EdgeMaterial scheme={scheme} start={start} end={end} />}
+      <LinearGradient style={StyleSheet.absoluteFill} start={start} end={end}
+        colors={material
+          ? [bg + 'bb', bg + '91', bg + '55', bg + '22', bg + '00']
+          : [bg + 'ff', bg + 'fa', bg + 'dd', bg + '89', bg + '00']} />
+    </View>
+  );
+}
+
+function EdgeMaterial({ scheme, start, end }) {
+  const { Host, Mask, Rectangle, foregroundStyle } = edge;
+  return (
+    <Host style={StyleSheet.absoluteFill} pointerEvents="none" ignoreSafeArea="all" colorScheme={scheme}>
+      <Mask>
+        <Rectangle modifiers={[foregroundStyle({ type: 'material', material: 'thin' })]} />
+        <Mask.Content>
+          <Rectangle modifiers={[foregroundStyle({
+            type: 'linearGradient', startPoint: start, endPoint: end,
+            colors: ['#000000ff', '#000000fa', '#000000e6', '#00000099', '#00000000'],
+          })]} />
+        </Mask.Content>
+      </Mask>
+    </Host>
+  );
+}
 
 // Keep layout, text, touch handling and accessibility on the original control.
 // Only the material behind it changes. Colors come from the current palette.
@@ -40,7 +98,7 @@ export function GlassLayer({ radius, color, dark = false, interactive = false, f
 }
 
 // Share the accessibility preference without adding a native view above the page.
-// The system owns the status area. Glass stays within each control's bounds.
+// Floating headers and menus own their own edges. There is no window overlay.
 export function GlassProvider({ children }) {
   if (Platform.OS !== 'ios') return children;
   return <IOSGlassProvider>{children}</IOSGlassProvider>;

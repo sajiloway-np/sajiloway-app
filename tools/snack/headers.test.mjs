@@ -29,7 +29,7 @@ function header(os, route, tap = null) {
     react: React, './Pressable': view, './headerLayout': layout, '../i18n': i18n,
     'react-native': { Platform: { OS: os }, StyleSheet: { create: styles => styles, flatten: style => Array.isArray(style) ? Object.assign({}, ...style) : style }, View: view },
     '../haptics': { TapFeedback: React.createContext(tap) },
-    './GlassLayer': { GlassLayer: () => null },
+    './GlassLayer': { GlassLayer: () => null, ScrollEdge: () => null },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, left: 0, right: 0 }) },
     '../navigator': { useRoute: () => route, useNavigation: () => navigation },
     '../theme': { C: {}, getScheme: () => 'light' },

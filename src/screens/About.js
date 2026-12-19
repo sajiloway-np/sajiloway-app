@@ -373,7 +373,7 @@ export default function About({ navigation, active }) {
       web ? h('style', null, css) : null,
       web ? h('div', { className: 'ip', id: 'umc-about', lang: ne ? 'ne' : 'en' }, ...body) : box('', ...body)),
     pull.indicator,
-    h(TopBar, null,
+    h(TopBar, { lightSurface: true },
       h(TopBtn, { name: 'back', label: t('Back'), onPress: () => navigation.goBack() }),
       h(View, { pointerEvents: 'none', style: { flex: 1 } }),
       h(TopBtn, {
