@@ -1307,6 +1307,90 @@ try {
   await parity.close();
 }
 
+// Exercise the public map, the ad's nested sheets and local browsing history
+// together. The isolated page only accepts fixture data, including all writes.
+const discover = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+discover.setDefaultTimeout(6500);
+discover.on('pageerror', error => failed('AD FEATURES ERROR ' + error.message));
+try {
+  const url = 'https://sajiloway.com/ad/preview-bike/';
+  const card = { id: 77, t: 'Map test bike', l: 'Kathmandu', p: 'Rs 2,100', url };
+  const comments = [{ id: 1, body: 'Can I see this bike?', name: 'Sample buyer' }];
+  const posted = 'Yes, this afternoon.';
+  let writes = 0;
+  await discover.route('**/*', async route => {
+    const req = route.request();
+    const address = new URL(req.url());
+    if (address.hostname === 'tile.openstreetmap.org') return route.fulfill({
+      contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"/>',
+    });
+    const path = address.pathname.split('/wp-json/umc/v1/')[1];
+    const json = data => route.fulfill({ json: data });
+    if (path === 'map/points') return json({ p: [[77,27.69,85.34,3]], c: [[3,'Bikes',1]] });
+    if (path === 'map/cards') return json({ rows: [card] });
+    if (path === 'items/77') return json({ id: 77, title: card.t, url, photos: [], price: { value: card.p }, meta: [{ icon: 'pin', text: 'Kathmandu' }] });
+    if (path === 'items/77/comments') return json({ rows: comments, count: comments.length, in: true });
+    if (path === 'me/comments' && req.method() === 'POST') {
+      const { listing_id, body } = req.postDataJSON();
+      if (listing_id !== 77 || body !== posted) return route.abort();
+      writes++;
+      comments.push({ id: 2, name: 'Preview member', body, mine: true });
+      return json({ row: comments[1], count: comments.length });
+    }
+    if (path === 'cards') return json({ items: address.searchParams.get('ids') === '77' ? [card] : [] });
+    return mockApi(route);
+  });
+  await discover.addInitScript(data => {
+    if (window.top !== window) return;
+    localStorage.setItem('sw_onboarded', 'true');
+    localStorage.setItem('sws_token', 'mock-only');
+    localStorage.setItem('sw_me', JSON.stringify(data));
+    localStorage.setItem('sw_lang', '"en"');
+  }, fixture);
+  const action = name => discover.getByRole('button', { name, exact: true }).last();
+  const id = name => discover.getByTestId(name).last();
+  const text = name => discover.getByText(name, { exact: true }).last();
+  await discover.goto('http://localhost:8000/sajiloway-app/');
+  await discover.getByRole('tab', { name: 'All listings', exact: true }).click();
+  await action('List view').click();
+  await action('Grid view').click();
+  await id('listings-map').click();
+  await text('Ads on the map').waitFor();
+  await action('Bikes (1)').click();
+  await action('Zoom in').click();
+  await action('Show all of Nepal').click();
+  await action('View ad').click();
+  await text(card.t).waitFor();
+  await action('View ad').click();
+  await id('ad-qr').click();
+  await id('ad-share-qr').waitFor();
+  await action('Copy link').waitFor();
+  await action('Close').click();
+  await id('ad-share-qr').waitFor({ state: 'detached' });
+  await id('ad-comments').click();
+  await text(comments[0].body).waitFor();
+  await id('comment-body').fill(posted);
+  await id('comment-post').click();
+  await text(posted).waitFor();
+  if (writes !== 1) throw Error('Duplicate comment post');
+  await action('Close').click();
+  await id('comment-body').waitFor({ state: 'detached' });
+  await action('Open in Google Maps').waitFor();
+  await action('Close').click();
+  await id('ad-comments').waitFor({ state: 'detached' });
+  await action('Back').click();
+  await text('Ads on the map').waitFor({ state: 'detached' });
+  await id('recent-ads').getByText(card.t, { exact: true }).waitFor();
+  await id('recent-ads').getByText('Clear', { exact: true }).click();
+  await id('recent-ads').getByText('Ads you open will appear here.', { exact: true }).waitFor();
+  note('Map selection, QR, public comments and recent ads including Clear passed with fixtures');
+} catch (error) {
+  failed('AD FEATURES CHECK ' + String(error).slice(0, 460));
+  await discover.screenshot({ path: out + '/features-error.png' });
+} finally {
+  await discover.close();
+}
+
 await browser.close();
 fs.writeFileSync(`${out}/report.txt`, log.join('\n') + '\n');
 console.log(log.join('\n'));

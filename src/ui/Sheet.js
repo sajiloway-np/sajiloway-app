@@ -1,6 +1,6 @@
 // Pop-up that slides up from the bottom, closed with the round dark ✕ (or by tapping outside / swiping down).
 // Bottom row: [left button]  ✕  [right button]
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
@@ -16,16 +16,22 @@ const webScroll = { overscrollBehavior: 'none' };
 // the sheet on every scroll frame, even when the parent changes onClose.
 function createScrollTracker() {
   let atTop = true;
+  let atEnd = true;
   return {
-    reset() { atTop = true; },
-    onScroll(e) { atTop = e.nativeEvent.contentOffset.y <= 1; },
+    reset() { atTop = true; atEnd = true; },
+    onScroll(e) {
+      const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+      atTop = contentOffset.y <= 1;
+      if (contentSize && layoutMeasurement) atEnd = contentSize.height - contentOffset.y - layoutMeasurement.height < 40;
+    },
+    atEnd: () => atEnd,
     capture(e, g) {
       return g.numberActiveTouches === 1 && atTop && g.dy > 8 && g.dy > Math.abs(g.dx) * 1.3;
     },
   };
 }
 
-export default function Sheet({ open, onClose, onBack = onClose, onDismiss = undefined, title, children, left = null, right = null, scroll = true, scrollKey = undefined, tall = false }) {
+export default function Sheet({ open, onClose, onBack = onClose, onDismiss = undefined, title, children, left = null, right = null, scroll = true, scrollKey = undefined, tall = false, bottom = null, followEnd = false }) {
   const insets = useSafeAreaInsets();
   const { height: H } = useWindowDimensions();
   // On short phones let the last filter row fit above the fixed actions.
@@ -36,6 +42,11 @@ export default function Sheet({ open, onClose, onBack = onClose, onDismiss = und
   const [a] = useState(() => new Animated.Value(0));
   const [drag] = useState(() => new Animated.Value(0));
   const [tracker] = useState(createScrollTracker);
+  const body = useRef(null);
+  // A live conversation should follow new rows only while reading the latest one.
+  const follow = () => {
+    if (tracker.atEnd()) body.current?.scrollToEnd({ animated: false });
+  };
   // Mount on open, but keep the sheet visible until its exit animation finishes.
   if (open && !shown) setShown(true);
   // Each picker level mounts a new scroll view at the top without replaying the sheet animation.
@@ -112,11 +123,13 @@ export default function Sheet({ open, onClose, onBack = onClose, onDismiss = und
           </View>
           <Body
             key={scrollKey}
+            {...(scroll && followEnd && { ref: body, onContentSizeChange: follow, onLayout: follow })}
             style={{ ...(tall && { flex: 1 }), ...(scroll && Platform.OS === 'web' && webScroll) }}
             {...(scroll ? { scrollEventThrottle: 16, onScroll: tracker.onScroll } : {})}
             contentContainerStyle={scroll ? { paddingHorizontal: 20, paddingBottom: 16 } : undefined} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             {children}
           </Body>
+          {bottom}
           <View style={s.foot}>
             <View style={{ flex: 1 }}>{left}</View>
             <CloseX onPress={onClose} size={52} />

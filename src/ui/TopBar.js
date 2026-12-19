@@ -7,6 +7,8 @@ import Pressable from './Pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, getScheme } from '../theme';
 import { Glass, Icon, T } from './index';
+import { GlassLayer } from './GlassLayer';
+import { TapFeedback } from '../haptics';
 import { useNavigation, useRoute } from '../navigator';
 import { getLang, t } from '../i18n';
 import { needsHeaderBack, titleMargins } from './headerLayout';
@@ -22,12 +24,22 @@ function tint() {
   return getScheme() === 'dark' ? { backgroundColor: 'rgba(34,34,32,.72)', borderColor: 'rgba(255,255,255,.08)' } : { backgroundColor: 'rgba(255,255,255,.72)', borderColor: 'rgba(20,20,20,.06)' };
 }
 
+function Surface({ style, children, interactive = false }) {
+  if (Platform.OS !== 'ios') return <Glass intensity={40} style={[tint(), style]}>{children}</Glass>;
+  return (
+    <View style={[style, { borderColor: tint().borderColor }]}>
+      <GlassLayer radius={StyleSheet.flatten(style).borderRadius} color={getScheme() === 'dark' ? C.soft : C.card} interactive={interactive} />
+      {children}
+    </View>
+  );
+}
+
 /** The glass pill that wraps a page heading, or the name and photo on the home page. */
 export function TopPill({ children, style = undefined, onPress = undefined, label = undefined, heading = false }) {
   const inner = (
-    <Glass intensity={40} style={[s.pill, tint(), style]}>
+    <Surface style={[s.pill, style]} interactive={!!onPress}>
       {children}
-    </Glass>
+    </Surface>
   );
   if (!onPress) return <View accessible={heading || undefined} accessibilityRole={heading ? 'header' : undefined} style={{ flexShrink: 1 }}>{inner}</View>;
   return (
@@ -39,11 +51,14 @@ export function TopPill({ children, style = undefined, onPress = undefined, labe
 
 /** A round glass header button: an icon, or a short text (e.g. the language "ने" / "EN"). */
 export function TopBtn({ name = undefined, text = undefined, onPress, label, fill = undefined, color = undefined }) {
+  const tap = React.useContext(TapFeedback);
+  const language = text === 'EN' || text === 'ने';
+  const select = language && tap && onPress ? event => { const result = onPress(event); tap(); return result; } : onPress;
   return (
-    <Pressable onPress={onPress} hitSlop={6} accessibilityRole="button" accessibilityLabel={label || name} style={({ pressed }) => [{ borderRadius: 23 }, pressed && { transform: [{ scale: 0.93 }] }]}>
-      <Glass intensity={40} style={[s.btn, tint()]}>
+    <Pressable onPress={select} hitSlop={6} accessibilityRole="button" accessibilityLabel={label || name} style={({ pressed }) => [{ borderRadius: 23 }, pressed && { transform: [{ scale: 0.93 }] }]}>
+      <Surface style={s.btn} interactive>
         {name ? <Icon name={name} size={20} color={color || C.k} fill={fill} width={1.9} /> : <T w="b" size={text && text.length > 2 ? 12 : 14}>{text}</T>}
-      </Glass>
+      </Surface>
     </Pressable>
   );
 }
@@ -66,7 +81,7 @@ function IOSHeader({ back, children, heading, twoLines }) {
       <View pointerEvents="box-none" style={[s.center, margins]}>
         {/* The text sizes the pill. Native blur stays behind it as a separate layer. */}
         <View accessible accessibilityRole="header" style={[s.pill, s.heading, s.iosTitle, twoLines && s.twoLines, { borderColor: colors.borderColor }]}>
-          <Glass pointerEvents="none" intensity={40} style={[StyleSheet.absoluteFill, { backgroundColor: colors.backgroundColor }]} />
+          <GlassLayer radius={s.pill.borderRadius} color={getScheme() === 'dark' ? C.soft : C.card} />
           {heading}
         </View>
       </View>

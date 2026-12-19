@@ -22,6 +22,11 @@ import { showIOSChoices } from '../ui/systemDialogs';
 import TreePicker from '../ui/TreePicker';
 import TopBar, { TopBtn, useTopGap } from '../ui/TopBar';
 import { SceneBody } from '../navigator';
+import { MapPreview } from './ListingMap';
+import RecentAds from '../ui/RecentAds';
+import { GlassLayer } from '../ui/GlassLayer';
+import { useGlassSelection } from '../haptics';
+import useSegmentSwipe from '../ui/useSegmentSwipe';
 
 const SORTS = [
   ['new', 'Newest'],
@@ -54,7 +59,7 @@ function ListingRows(props) {
   </ScrollView>;
 }
 
-export default function Listings({ navigation, route }) {
+export default function Listings({ navigation, route, active = true }) {
   const { width } = useWindowDimensions();
   const W = Math.min(width, 760);
   const inner = W - 36;
@@ -69,6 +74,8 @@ export default function Listings({ navigation, route }) {
   const [f, setF] = useState(EMPTY);
   const [advName, setAdvName] = useState('');
   const [look, setLook] = useState(LOOKS[0]);
+  const chooseLook = useGlassSelection(look, setLook);
+  const lookSwipe = useSegmentSwipe(LOOKS.indexOf(look), LOOKS.length, i => chooseLook(LOOKS[i]));
   const [res, setRes] = useState(null);
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState(true);
@@ -341,6 +348,12 @@ export default function Listings({ navigation, route }) {
           <T w="b" size={18}>{res && !busy ? t('Page %1$s of %2$s', Math.min(page, pages), pages) : '–'}</T>
           <T size={11.5} color={C.g}>{t('current page')}</T>
         </View>
+        <View style={{ width: 1, backgroundColor: C.line }} />
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Map')} testID="listings-map"
+          onPress={() => { Keyboard.dismiss(); goTab('map'); }} style={s.map}>
+          <Icon name="map" size={19} color={C.k} />
+          <T size={11.5} color={C.g}>{t('Map')}</T>
+        </Pressable>
       </View>
 
       {/* filters · sort · grid/list */}
@@ -348,9 +361,10 @@ export default function Listings({ navigation, route }) {
         <Chip icon="filter" label={nFilters ? t('Filters') + ' · ' + nFilters : t('Filters')} on={!!nFilters} onPress={() => { Keyboard.dismiss(); setDraft(f); setSheet('filters'); }} />
         <Chip icon="sort" label={sortName} onPress={openSort} />
         <View style={{ flex: 1 }} />
-        <View style={[s.toggle, { backgroundColor: C.card, borderColor: C.line }]}>
+        <View {...lookSwipe} style={[s.toggle, { borderColor: C.line }]}>
+          <GlassLayer radius={20} color={C.card} />
           {LOOKS.map(k => (
-            <Pressable key={k} onPress={() => setLook(k)} style={[s.tgl, look === k && { backgroundColor: C.y }]} accessibilityRole="button" accessibilityState={{ selected: look === k }} accessibilityLabel={k === 'grid' ? t('Grid view') : t('List view')}>
+            <Pressable key={k} onPress={() => chooseLook(k)} style={[s.tgl, look === k && { backgroundColor: C.y }]} accessibilityRole="button" accessibilityState={{ selected: look === k }} accessibilityLabel={k === 'grid' ? t('Grid view') : t('List view')}>
               <Icon name={k} size={18} color={look === k ? C.yInk : C.g} width={1.9} />
             </Pressable>
           ))}
@@ -419,6 +433,11 @@ export default function Listings({ navigation, route }) {
               <Button title={err ? t('Try again') : lang === 'ne' ? 'थप विज्ञापन हेर्नुहोस्' : 'Load more ads'}
                 onPress={() => err ? run(status.failedPage, true) : run(page + 1)} />
             </View>
+          ) : !busy && !err ? (
+            <>
+              <View style={{ paddingHorizontal: 18 }}><MapPreview /></View>
+              <RecentAds navigation={navigation} listings active={active} />
+            </>
           ) : null
         }
       />
@@ -517,6 +536,7 @@ const s = StyleSheet.create({
   pressed: { opacity: 0.76 },
   stats: { marginTop: 12, flexDirection: 'row', borderRadius: 20, borderWidth: 1 },
   stat: { flex: 1, paddingVertical: 10, paddingHorizontal: 16 },
+  map: { minWidth: 58, borderRadius: 19, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', gap: 3 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 14 },
   toggle: { flexDirection: 'row', borderWidth: 1, borderRadius: 999, padding: 3, gap: 2 },
   tgl: { width: 38, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },

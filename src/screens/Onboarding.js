@@ -4,6 +4,7 @@
 import { usePullRefresh } from '../ui/usePullRefresh';
 import KeyboardFrame from '../ui/KeyboardFrame';
 import useSegmentSwipe from '../ui/useSegmentSwipe';
+import { useGlassSelection } from '../haptics';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, BackHandler, Easing, PanResponder, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Pressable from '../ui/Pressable';
@@ -72,7 +73,8 @@ export default function Onboarding() {
   const app = useApp();
   const { config, lang, changeLang, scheme, setThemeMode, savePlace, finishOnboarding } = app;
   const dark = scheme === 'dark';
-  const themeSwipe = useSegmentSwipe(dark ? 1 : 0, 2, next => setThemeMode(next ? 'dark' : 'light'));
+  const chooseTheme = useGlassSelection(dark, next => setThemeMode(next ? 'dark' : 'light'));
+  const themeSwipe = useSegmentSwipe(dark ? 1 : 0, 2, next => chooseTheme(next === 1));
   const w = Object.assign({}, STD[lang], (config && config.welcome) || {});
   const [i, setI] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -166,7 +168,7 @@ export default function Onboarding() {
           onPress={() => changeLang(lang === 'ne' ? 'en' : 'ne')} />
         <View {...themeSwipe}>
           <Pressable testID="welcome-theme" role="switch" aria-checked={dark}
-            accessibilityLabel={t('Dark')} onPress={() => setThemeMode(dark ? 'light' : 'dark')}
+            accessibilityLabel={t('Dark')} onPress={() => chooseTheme(!dark)}
             style={({ pressed }) => [{ borderRadius: 23 }, pressed && { opacity: 0.8 }]}>
             <TopPill style={s.mode}>
               <ModeHighlight dark={dark} />

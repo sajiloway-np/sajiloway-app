@@ -17,6 +17,22 @@ const name = 'SajiloWay-Preview';
 // Snackager handles and peer metadata without changing that saved project.
 const composeName = '@expo/ui/jetpack-compose';
 const controls = {
+  'expo-glass-effect': {
+    version: '~58.0.6', wantedVersion: '~58.0.6',
+    handle: 'snackager-1/expo-glass-effect@58.0.6',
+    peerDependencies: { expo: '*', react: '*', 'react-native': '*' },
+  },
+  // The web preview uses mapCanvas.web.js. Resolve only the two phone
+  // platforms for this native import in the SDK 58 Snack.
+  'react-native-maps': {
+    version: '1.29.11', wantedVersion: '1.29.11',
+    handle: 'snackager-1/react-native-maps@1.29.11',
+    peerDependencies: { react: '^18.3.1', 'react-native': '^0.76.0', 'react-native-web': '^0.11.0' },
+  },
+  toqr: {
+    version: '0.1.1', wantedVersion: '0.1.1',
+    handle: 'snackager-1/toqr@0.1.1', peerDependencies: {},
+  },
   'expo-clipboard': {
     version: '~58.0.4', wantedVersion: '~58.0.4',
     handle: 'snackager-1/expo-clipboard@58.0.4',

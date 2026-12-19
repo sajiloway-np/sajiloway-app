@@ -2,7 +2,7 @@
 // rounded photo with heart / share, dots, seller, title, price, details, description, seller card,
 // report, recommended ads – and a bar at the bottom: [Call]  ✕  [Chat]. Photos: swipe, or enlarge to full screen.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Modal, PanResponder, ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Linking, Modal, PanResponder, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Pressable from '../ui/Pressable';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -17,6 +17,10 @@ import { follow } from '../links';
 import { AdCard, AdPhoto, BannerCard, Button, CardSkel, CloseX, Empty, Glass, Icon, IconButton, Input, Skel, T, toast } from '../ui';
 import ZoomPhotos from '../ui/ZoomPhotos';
 import Sheet from '../ui/Sheet';
+import PublicComments from '../ui/PublicComments';
+import AdShare from '../ui/AdShare';
+import { MapPreview } from './ListingMap';
+import { recordViewed } from '../recent';
 import { useSheet, useSheetScroll } from '../navigator';
 import { shouldGoBack } from '../swipeBack';
 
@@ -99,17 +103,17 @@ function createAdPan(height) {
   return { panHandlers, connect: (controller) => { sheet = controller; } };
 }
 
-export default function Ad({ navigation, route }) {
+export default function Ad({ navigation, route, active = true }) {
   const { id, card } = route.params || {};
   // Navigation can reuse a sheet for another listing. Reset all per-ad state with it.
-  return <AdDetails key={id} navigation={navigation} id={id} card={card} />;
+  return <AdDetails key={id} navigation={navigation} id={id} card={card} active={active} />;
 }
 
-function AdDetails({ navigation, id, card }) {
+function AdDetails({ navigation, id, card, active }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const W = Math.min(width, 760);
-  const { token, isSaved, toggleSaved, config, lang } = useApp();
+  const { token, me, isSaved, toggleSaved, config, lang } = useApp();
   const [ad, setAd] = useState(null);
   const [err, setErr] = useState('');
   const [photo, setPhoto] = useState(0);
@@ -125,12 +129,24 @@ function AdDetails({ navigation, id, card }) {
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState('');
   const [report, setReport] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
   const [open, setOpen] = useState({ details: true, desc: true });
   const [similar, setSimilar] = useState([]);
   const [fetchingSimilar, setFetchingSimilar] = useState(false);
   const viewed = useRef(false);
+  // Wait for both the fresh listing and its viewer. A login on top of
+  // this sheet must not copy a guest view into the new member's history.
+  const openedBy = useRef(token);
+  const recorded = useRef(false);
+  const member = token ? me?.me?.id : 0;
+  useEffect(() => {
+    if (!ad?.id || member == null || recorded.current || openedBy.current !== token) return;
+    recorded.current = true;
+    recordViewed(ad, member);
+  }, [ad, member, token]);
 
   const B = useData('/banners', null, { ttl: 5 * 60 * 1000 });
   const banner = B.data && B.data.placements && B.data.placements.ad_banner ? B.data.placements.ad_banner.items[0] : null;
@@ -169,6 +185,7 @@ function AdDetails({ navigation, id, card }) {
   const photos = ad ? ad.photos || [] : card && card.ims ? card.ims : card && card.img ? [card.img] : [];
   const title = ad ? ad.title : card ? card.t : '';
   const sold = ad ? !!ad.sold : card ? !!card.so : false;
+  const compactCall = phone ? W < 420 : lang === 'ne' && W < 380;
   const saved = isSaved(id);
   const PW = W; // photo: the full width of the pop-up
   // The photo area takes the shape of the photo (no empty bands), within sensible limits.
@@ -211,7 +228,7 @@ function AdDetails({ navigation, id, card }) {
     navigation.push('Account', { section: 'chat', listing: ad.id, title: ad.title });
   };
 
-  const share = () => ad && Share.share({ message: ad.title + '\n' + ad.url, url: ad.url, title: ad.title }).catch(() => {});
+  const share = () => setSharing(true);
 
   const save = async () => {
     const on = await toggleSaved(id);
@@ -253,7 +270,7 @@ function AdDetails({ navigation, id, card }) {
   const off = was && num(was) > num(ad.price.value) ? Math.round((1 - num(ad.price.value) / num(was)) * 100) : 0;
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg }} {...(big < 0 && !report ? pan.panHandlers : {})}>
+    <View style={{ flex: 1, backgroundColor: C.bg }} {...(big < 0 && !report && !sharing && !commentsOpen ? pan.panHandlers : {})}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         {...sheetScroll}
@@ -359,6 +376,12 @@ function AdDetails({ navigation, id, card }) {
             <T w="b" size={27} style={{ marginTop: 10 }}>{card.p}</T>
           ) : <Skel w="42%" h={26} style={{ marginTop: 10 }} />}
 
+          {ad && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 }}>
+            <PublicComments ad={ad} navigation={navigation} active={active} onOpenChange={setCommentsOpen} />
+            <Button small kind="o" icon="share" testID="ad-qr" style={{ flex: 1 }} onPress={share}
+              title={lang === 'ne' ? 'QR सेयर' : 'Share QR'} />
+          </View>}
+
           {/* where / when / what – as chips */}
           {ad ? (
             <View style={[st.chips, { backgroundColor: C.soft }]}>
@@ -401,6 +424,7 @@ function AdDetails({ navigation, id, card }) {
             </Fold>
           ) : null}
 
+          {ad && <MapPreview ad={ad} />}
           {ad ? (
             <Pressable onPress={() => setReport(true)} style={({ pressed }) => [st.reportPill, { backgroundColor: C.ySoft }, pressed && { opacity: 0.7 }]} accessibilityRole="button">
               <Icon name="flag" size={14} color={C.k} />
@@ -466,13 +490,15 @@ function AdDetails({ navigation, id, card }) {
         <View style={st.barWrap} pointerEvents="box-none">
           <LinearGradient pointerEvents="none" colors={[C.bg + '00', C.bg + 'e6', C.bg]} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
           <View style={[st.bar, { paddingBottom: Math.max(insets.bottom, 14) }]}>
-            <View style={{ flex: 1 }}><Button kind="o" icon="call" title={phone || t('Call')} busy={busy === 'call'} onPress={call} /></View>
+            <View style={{ flex: 1 }}><Button kind="o" icon={compactCall ? undefined : 'call'} title={phone || t('Call')}
+              style={compactCall ? { paddingHorizontal: 4 } : st.contact} busy={busy === 'call'} onPress={call} /></View>
             <CloseX onPress={() => navigation.goBack()} />
-            <View style={{ flex: 1 }}><Button icon="chat" title={t('Chat')} onPress={chat} /></View>
+            <View style={{ flex: 1 }}><Button icon="chat" title={t('Chat')} style={st.contact} onPress={chat} /></View>
           </View>
         </View>
       ) : null}
 
+      <AdShare ad={ad || card} open={sharing} onClose={() => setSharing(false)} />
       <Modal visible={big > -1} transparent animationType="fade" onRequestClose={() => setBig(-1)} statusBarTranslucent>
         <View style={{ flex: 1, backgroundColor: '#000' }}>
           {big >= 0 && <ZoomPhotos photos={photos} index={big} setIndex={setBig} bottom={Math.max(insets.bottom,18)} />}
@@ -521,6 +547,7 @@ const st = StyleSheet.create({
   report: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'center', marginTop: 24, padding: 10 },
   barWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 34 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16 },
+  contact: { paddingHorizontal: 8 },
   reportPill: { alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 13, borderRadius: 16, marginTop: 14 },
   reason: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, borderBottomWidth: 1 },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2 },

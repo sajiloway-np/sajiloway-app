@@ -53,7 +53,10 @@ export async function request(method, path, { query, body, timeout = 25000, sign
   const multipart = typeof FormData !== 'undefined' && body instanceof FormData;
   // Saved hearts are supplied by the account store. The public feed needs
   // neither a session nor a browser preflight for an Authorization header.
-  const publicFeed = method === 'GET' && path === '/listings' && !query?.mine;
+  const publicFeed = method === 'GET' && (
+    (path === '/listings' && !query?.mine) || path === '/cards' ||
+      path === '/map/points' || path === '/map/cards' || path === '/map/places'
+  );
   const session = publicFeed ? '' : S.token;
   if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json';
   if (session) {

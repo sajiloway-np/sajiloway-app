@@ -16,6 +16,7 @@ function fromHint(hint) {
     case 'location': return id ? { screen: 'Results', params: { loc: id } } : null;
     case 'search': return { screen: 'Results', params: {} };
     case 'home': return { tab: 'home' };
+    case 'map': return { tab: 'map' };
     case 'post': return { tab: 'post' };
     case 'chat': return { tab: 'chat' };
     case 'account': return { screen: 'Account', params:{ section:'overview' } };
@@ -102,6 +103,7 @@ export function routeLink(url, hint, site, configured, signedIn) {
     return { screen: 'Login', params: { mode: register ? 'up' : 'in' } };
   }
   if (!path && !hash) return { tab: 'home' };
+  if (path === '/map' || matches('map')) return { tab: 'map' };
   if (/^\/(ads|all-ads)$/.test(path) || /^\/listings(?:\/|$)/.test(path)) {
     const params = listingFilters(path, query);
     if (params) return { screen: 'Results', params };

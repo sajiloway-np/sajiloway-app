@@ -3,8 +3,11 @@ import { Platform, Switch } from 'react-native';
 import { C } from '../theme';
 
 export default function BrandSwitch({ label, value, onValueChange }) {
+  // React Native's iOS Switch defaults to alignSelf: 'flex-start', which
+  // overrides the row's centering when a translated label wraps.
   return (
     <Switch
+      style={{ alignSelf: 'center', flexShrink: 0 }}
       accessibilityLabel={label}
       value={value}
       onValueChange={onValueChange}

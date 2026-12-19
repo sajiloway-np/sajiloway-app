@@ -16,7 +16,7 @@ const { outputText } = ts.transpileModule(source, { compilerOptions: {
   jsx: ts.JsxEmit.React, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true,
 } });
 
-function header(os, route) {
+function header(os, route, tap = null) {
   const controls = [];
   const navigation = { goBack() {} };
   const view = ({ children, accessibilityRole, accessibilityLabel, onPress }) => {
@@ -25,7 +25,9 @@ function header(os, route) {
   };
   const modules = {
     react: React, './Pressable': view, './headerLayout': layout, '../i18n': i18n,
-    'react-native': { Platform: { OS: os }, StyleSheet: { create: styles => styles }, View: view },
+    'react-native': { Platform: { OS: os }, StyleSheet: { create: styles => styles, flatten: style => Array.isArray(style) ? Object.assign({}, ...style) : style }, View: view },
+    '../haptics': { TapFeedback: React.createContext(tap) },
+    './GlassLayer': { GlassLayer: () => null },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, left: 0, right: 0 }) },
     '../navigator': { useRoute: () => route, useNavigation: () => navigation },
     '../theme': { C: {}, getScheme: () => 'light' },
@@ -41,6 +43,20 @@ function header(os, route) {
 }
 
 for (const os of ['ios', 'android', 'web']) {
+  test(os + ' reserves header haptics for language selection', () => {
+    let taps = 0;
+    const selected = [];
+    const { controls, TopBtn, render } = header(os, { name: 'tab_home' }, () => taps++);
+    render({},
+      h(TopBtn, { name: 'search', onPress: () => selected.push('search') }),
+      h(TopBtn, { name: 'bell', onPress: () => selected.push('bell') }),
+      h(TopBtn, { text: 'ने', onPress: () => selected.push('ne') }),
+      h(TopBtn, { text: 'EN', onPress: () => selected.push('en') }));
+    for (const action of controls) action.onPress();
+    assert.deepEqual(selected, ['search', 'bell', 'ne', 'en']);
+    assert.equal(taps, 2);
+  });
+
   test(os + ' keeps the translated listing title, count, and Saved action together', () => {
     for (const lang of ['en', 'ne']) {
       i18n.setLang(lang);

@@ -11,6 +11,8 @@ import { getLang, t } from '../i18n';
 import Icon from './Icon';
 import NativeSegments from './NativeSegments';
 import useSegmentSwipe from './useSegmentSwipe';
+import { useGlassSelection } from '../haptics';
+import { GlassLayer } from './GlassLayer';
 import { LOGO } from '../logoData';
 
 export { Icon, LOGO };
@@ -178,13 +180,15 @@ export function Choices({ items, value, onChange, gap = 7, clearable = false }) 
 
 /** Choose one of a few (Light / Dark / Auto, English / नेपाली). */
 export function Segmented({ items, value, onChange, style = undefined }) {
-  const swipe = useSegmentSwipe(items.findIndex(it => it.value === value), items.length, i => onChange(items[i].value));
+  const select = useGlassSelection(value, onChange);
+  const swipe = useSegmentSwipe(items.findIndex(it => it.value === value), items.length, i => select(items[i].value));
   const buttons = (
-    <View {...swipe} style={[{ flexDirection: 'row', backgroundColor: C.soft, borderRadius: R.pill, padding: 4, gap: 4 }, style]} accessibilityRole="radiogroup">
+    <View {...swipe} style={[{ flexDirection: 'row', borderRadius: R.pill, padding: 4, gap: 4 }, style]} accessibilityRole="radiogroup">
+      <GlassLayer radius={23} color={C.soft} />
       {items.map((it) => {
         const on = it.value === value;
         return (
-          <Pressable key={it.value} onPress={() => onChange(it.value)} accessibilityRole="radio" accessibilityState={{ checked: on }} style={[st0.center, { flex: 1, flexDirection: 'row', gap: 6, minHeight: 38, borderRadius: R.pill, paddingHorizontal: ND ? 4 : 10 }, on && [{ backgroundColor: ND ? C.y : C.card }, shadow()]]}>
+          <Pressable key={it.value} onPress={() => select(it.value)} accessibilityRole="radio" accessibilityState={{ checked: on }} style={[st0.center, { flex: 1, flexDirection: 'row', gap: 6, minHeight: 38, borderRadius: R.pill, paddingHorizontal: ND ? 4 : 10 }, on && [{ backgroundColor: ND ? C.y : C.card }, shadow()]]}>
             {it.icon ? <Icon name={it.icon} size={16} color={on ? (ND ? C.yInk : C.k) : C.g} width={1.9} /> : null}
             <T w={on ? 's' : 'm'} size={13} color={on ? (ND ? C.yInk : C.k) : C.g} center lines={ND ? undefined : 1} style={ND && { flexShrink: 1 }}>
               {it.label}
@@ -195,7 +199,7 @@ export function Segmented({ items, value, onChange, style = undefined }) {
     </View>
   );
   if (!ND || items.some(it => it.icon)) return buttons;
-  return <NativeSegments items={items} value={value} onChange={onChange}>{buttons}</NativeSegments>;
+  return <NativeSegments items={items} value={value} onChange={select}>{buttons}</NativeSegments>;
 }
 
 export function Input({ icon = undefined, style = undefined, inputStyle = undefined, right = undefined, inputRef = undefined, ...rest }) {
@@ -430,8 +434,8 @@ export const AdCard = memo(/** @param {AdCardProps} props */ function AdCard({ a
     </>
   );
   const price = (size) => (
-    <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
-      <T w="b" size={size} lines={1} style={{ flexShrink: 1 }}>{ad.pf || ad.p}</T>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline' }}>
+      <T w="b" size={size} lines={1} adjustsFontSizeToFit={ND} minimumFontScale={0.8} style={{ flexShrink: 1 }}>{ad.pf || ad.p}</T>
       {ad.pu ? <T size={11.5} color={C.g} lines={1}>{' ' + ad.pu}</T> : null}
     </View>
   );

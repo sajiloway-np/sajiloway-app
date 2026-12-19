@@ -38,7 +38,7 @@ function device(os, scheme, loaded = true) {
   const theme = loadModule('src/theme.js', { 'react-native': rn, './fonts': {} });
   theme.applyScheme(scheme);
   const haptics = loadModule('src/haptics.js', {
-    react: React, 'react-native': rn,
+    react: { ...React, useContext: ctx => { assert.equal(ctx, haptics.TapFeedback); return feedback; } }, 'react-native': rn,
     'expo-haptics': {
       ImpactFeedbackStyle: { Light: 'light', Medium: 'medium', Heavy: 'heavy' },
       AndroidHaptics: { Segment_Frequent_Tick: 'tick', Segment_Tick: 'select', Confirm: 'confirm' },
@@ -59,7 +59,7 @@ function device(os, scheme, loaded = true) {
   const swipe = loadModule('src/ui/useSegmentSwipe.js', mocks).default;
   const select = (items, chips = true) => Segments({ items, chips, value: items[0].value,
     children: 'fallback', onChange: key => changes.push(key) });
-  return { select, effects, changes, dimensions, Pressable, swipe, mute: () => { feedback = null; } };
+  return { select, effects, changes, dimensions, Pressable, swipe, glass: haptics.useGlassSelection, mute: () => { feedback = null; } };
 }
 
 const groups = [
@@ -96,7 +96,7 @@ for (const scheme of ['light', 'dark']) {
             buttons[1].props.onClick();
           }
           assert.deepEqual(d.changes.splice(0), [items[1].value]);
-          assert.deepEqual(d.effects.splice(0), [os === 'ios' ? 'heavy' : 'confirm']);
+          assert.deepEqual(d.effects, [], 'ordinary native choices never add an app haptic');
         }
         d.dimensions.width = 320;
         d.dimensions.fontScale = 2;
@@ -108,7 +108,7 @@ for (const scheme of ['light', 'dark']) {
 }
 
 for (const os of ['ios', 'android']) {
-  test(os + ' uses one impact on committed taps and swipes and respects the off switch', () => {
+  test(os + ' only pulses for changed glass selections, including swipes, and respects the off switch', () => {
     const d = device(os, 'light');
     const render = extra => d.Pressable.render({ onPress: event => d.changes.push(event), ...extra }, null).props;
     const button = render({ style: { borderRadius: 22 } });
@@ -116,15 +116,23 @@ for (const os of ['ios', 'android']) {
     if (os === 'android') assert.equal(button.android_ripple.borderless, false);
     button.onPress('tap');
     assert.deepEqual(d.changes, ['tap']);
-    assert.equal(d.effects.length, 1);
+    assert.equal(d.effects.length, 0);
     assert.equal(render({ disabled: true }).disabled, true);
     render({ accessibilityState: { busy: true } }).onPress('pending');
-    const swipe = d.swipe(0, 2, index => d.changes.push(index));
+    assert.equal(d.effects.length, 0);
+    const select = d.glass(0, index => d.changes.push(index));
+    select(0);
+    assert.equal(d.effects.length, 0);
+    select(1);
+    assert.deepEqual(d.effects, [os === 'ios' ? 'heavy' : 'confirm']);
+    const swipe = d.swipe(0, 2, select);
     swipe.onPanResponderRelease(null, { dx: 0, dy: 75 });
     assert.equal(d.effects.length, 1);
     swipe.onPanResponderRelease(null, { dx: 60, dy: 2 });
     assert.equal(d.effects.length, 2);
     d.mute();
+    d.glass(1, index => d.changes.push(index))(0);
+    assert.equal(d.changes.at(-1), 0);
     render({}).onPress('muted');
     assert.equal(d.effects.length, 2);
     assert.equal(d.changes.at(-1), 'muted');

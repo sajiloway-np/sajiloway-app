@@ -21,6 +21,7 @@ import CategoryTiles from '../ui/CategoryTiles';
 import LiveStack from '../ui/LiveStack';
 import { NotifSheet } from '../ui/forms';
 import VideoSheet from '../ui/VideoSheet';
+import RecentAds from '../ui/RecentAds';
 
 function LiveCategory({ label, selected, onPress }) {
   return (
@@ -424,6 +425,8 @@ export default function Home({ navigation, active }) {
             </View>
           </View>
         ) : null}
+
+        <RecentAds navigation={navigation} active={active} />
 
         {err && latest && !latest.length ? (
           <View style={{ alignItems: 'center', marginTop: 24 }}>

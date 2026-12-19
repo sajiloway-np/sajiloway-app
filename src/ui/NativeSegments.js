@@ -1,7 +1,6 @@
 // Keep long choices, icons and optional, tap-again-to-clear fields in the
 // branded row. Native segmented controls only support short, exclusive choices.
-import React, { useContext } from 'react';
-import { TapFeedback } from '../haptics';
+import React from 'react';
 import { Platform, View, useWindowDimensions } from 'react-native';
 import { ff, useFontsReady } from '../fonts';
 import { C, getScheme, R } from '../theme';
@@ -20,7 +19,6 @@ const native = controls();
 export default function NativeSegments({ items, value, onChange, chips = false, children }) {
   const { width, fontScale } = useWindowDimensions();
   const fonts = useFontsReady();
-  const tap = useContext(TapFeedback);
   if (!native || items.length < 2 || items.length > 3 || items.some(it => it.icon)) return children;
   // Allow space for sheet/card insets, and the Material selection mark.
   const segment = (Math.min(width, 640) - (chips ? 76 : 68)) / items.length;
@@ -32,7 +30,6 @@ export default function NativeSegments({ items, value, onChange, chips = false, 
   const muted = chips ? C.k : C.g;
   const select = item => {
     if (!item || item.value === value) return;
-    tap?.();
     onChange(item.value);
   };
   const size = chips ? 13.5 : 13;

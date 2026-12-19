@@ -6,6 +6,13 @@ const site = 'https://sajiloway.com';
 const pages = { account: site + '/account/', post_ad: site + '/account/#post', help: site + '/help-faqs/' };
 const route = (url, signedIn = false, hint) => routeLink(url, hint, site, pages, signedIn);
 
+test('SajiloWay map links open the map and keep external maps external', () => {
+  assert.deepEqual(route('/map/?umc_l=ne'), { tab: 'map' });
+  assert.deepEqual(route('', false, 'map'), { tab: 'map' });
+  const url = 'https://www.google.com/maps/search/?query=Kathmandu';
+  assert.deepEqual(route(url), { out: url });
+});
+
 test('FAQ registration links open sign-up for guests and the account for members', () => {
   for (const link of [site + '/account/?sa=signup', '/account/?umc_l=ne&sa=signup', '/register/', '/signup/']) {
     assert.deepEqual(route(link), { screen: 'Login', params: { mode: 'up' } });

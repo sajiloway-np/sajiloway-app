@@ -74,14 +74,18 @@ test('only verified SDK 58 controls can extend the saved dependency list', async
   const segments = '@react-native-segmented-control/segmented-control';
   const video = 'expo-video';
   const clipboard = 'expo-clipboard';
-  const source = { ...prepared, dependencies: [...prepared.dependencies, dep, compose, segments, video, clipboard] };
-  const app = { dependencies: { ...pkg.dependencies, [dep]: '9.2.1', '@expo/ui': '58.1.2', [segments]: '2.5.7', [video]: '~58.0.14', [clipboard]: '~58.0.4' } };
+  const additions = { 'expo-glass-effect': '~58.0.6', 'react-native-maps': '1.29.11', toqr: '0.1.1' };
+  const source = { ...prepared, dependencies: [...prepared.dependencies, dep, compose, segments, video, clipboard, ...Object.keys(additions)] };
+  const app = { dependencies: { ...pkg.dependencies, ...additions, [dep]: '9.2.1', '@expo/ui': '58.1.2', [segments]: '2.5.7', [video]: '~58.0.14', [clipboard]: '~58.0.4' } };
   const body = buildPayload(snack, source, app, env.GITHUB_SHA, env.GITHUB_RUN_NUMBER);
   assert.equal(body.dependencies[dep].handle, 'snackager-1/@react-native-community~datetimepicker@9.2.1');
   assert.equal(body.dependencies[compose].handle, 'snackager-1/@expo~ui~jetpack-compose@58.1.2');
   assert.equal(body.dependencies[segments].handle, 'snackager-1/@react-native-segmented-control~segmented-control@2.5.7');
   assert.equal(body.dependencies[video].handle, 'snackager-1/expo-video@58.0.14');
   assert.equal(body.dependencies[clipboard].handle, 'snackager-1/expo-clipboard@58.0.4');
+  for (const [name, version] of Object.entries(additions)) {
+    assert.equal(body.dependencies[name].handle, 'snackager-1/' + name + '@' + version.replace('~', ''));
+  }
   assert.equal(snack.dependencies[dep], undefined);
   assert.equal(snack.dependencies[compose], undefined);
   const f = fixture();

@@ -1,13 +1,23 @@
-import { createContext } from 'react';
+import { createContext, useContext } from 'react';
 import { Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
 export const HAPTIC_LEVELS = ['subtle', 'default', 'strong'];
 
-// A dedicated context lets every control use the saved strength without
-// subscribing each button to unrelated account, feed and inbox changes.
+// Only the glass selectors opt in. Basic buttons, filters, and card
+// presses continue to use their normal platform visual feedback.
 /** @type {import('react').Context<(() => void) | null>} */
 export const TapFeedback = createContext(null);
+
+// Both a tap and a completed swipe use the same selection callback.
+export function useGlassSelection(value, change) {
+  const feedback = useContext(TapFeedback);
+  return next => {
+    if (next === value) return;
+    feedback?.();
+    change(next);
+  };
+}
 
 // Preview and committed taps use the same feedback. Android's system effects
 // respect device settings and may vary by phone.

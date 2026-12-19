@@ -4,6 +4,8 @@ import React, { useEffect, useEffectEvent, useState } from 'react';
 import { Animated, Keyboard, Platform, StyleSheet, View } from 'react-native';
 import Pressable from './src/ui/Pressable';
 import { TapFeedback, tapHaptic } from './src/haptics';
+import { GlassLayer, StatusBlur } from './src/ui/GlassLayer';
+import ListingMap from './src/screens/ListingMap';
 import PostAd from './src/screens/PostAd';
 import Account from './src/screens/Account';
 import { StatusBar } from 'expo-status-bar';
@@ -46,7 +48,7 @@ const SCREENS = {
   settings: [Settings],
   account: [Account, { section:'overview' }],
   chat: [Account, { section: 'chat' }],
-  map: [WebTab, { page: 'map' }],
+  map: [ListingMap],
   myads: [Account, { section: 'ads' }],
 };
 
@@ -70,10 +72,11 @@ Object.keys(SCREENS).forEach((k) => {
 
 /** The floating menu: two dark pills with the round yellow "+" between them, over a soft fade. */
 function TabBar({ tabs, active, onPress: select }) {
-  const { haptics, hapticLevel, refreshMe, syncSaved } = useApp();
+  const { refreshMe, syncSaved } = useApp();
+  const feedback = React.useContext(TapFeedback);
   const onPress = key => {
-    // Native tabs already use the shared Pressable. Keep web feedback here.
-    if (Platform.OS === 'web') tapHaptic(haptics, hapticLevel);
+    // Keep repeated navigation and the central post action quiet.
+    if (key !== active && key !== 'post') feedback?.();
     select(key);
     if (key === 'saved' || key === 'settings') syncSaved();
     if (key === 'settings' || key === 'post') refreshMe();
@@ -96,13 +99,20 @@ function TabBar({ tabs, active, onPress: select }) {
   return (
     <View pointerEvents="box-none" style={[s.wrap, { paddingBottom: Math.max(insets.bottom, 12) }]}>
       <View style={s.row} accessibilityRole="tablist">
-        <View style={[s.pill, { backgroundColor: C.dk }, shadow()]}>{leftTabs.map(item)}</View>
+        <View style={[s.pill, shadow()]}>
+          <GlassLayer radius={30} color={C.dk} dark />
+          {leftTabs.map(item)}
+        </View>
         {plus ? (
           <Pressable onPress={() => onPress(plus.key)} accessibilityRole="tab" accessibilityLabel={plus.label} accessibilityState={{ selected: active === plus.key }} style={({ pressed }) => [s.plus, { borderColor: C.bg }, shadow(), pressed && { transform: [{ scale: 0.93 }] }]}>
+            <GlassLayer radius={29} color={C.y} interactive />
             <Icon name="plus" size={28} color={C.yInk} width={2.3} />
           </Pressable>
         ) : null}
-        <View style={[s.pill, { backgroundColor: C.dk }, shadow()]}>{rightTabs.map(item)}</View>
+        <View style={[s.pill, shadow()]}>
+          <GlassLayer radius={30} color={C.dk} dark />
+          {rightTabs.map(item)}
+        </View>
       </View>
     </View>
   );
@@ -223,14 +233,16 @@ function Root() {
     <TapFeedback.Provider value={app.haptics && Platform.OS !== 'web' ? feedback : null}>
       <View style={{ flex: 1, backgroundColor: C.bg }}>
         <StatusBar style={app.scheme === 'dark' ? 'light' : 'dark'} />
-        {app.onboarded ? (
-          <>
-            <Main />
-            <ReAsk />
-          </>
-        ) : (
-          <Onboarding />
-        )}
+        <StatusBlur>
+          {app.onboarded ? (
+            <>
+              <Main />
+              <ReAsk />
+            </>
+          ) : (
+            <Onboarding />
+          )}
+        </StatusBlur>
         <PageHost />
         <ToastHost />
       </View>
@@ -260,5 +272,5 @@ const s = StyleSheet.create({
   item: { width: 56, flexShrink: 1, borderRadius: 30, height: 60, alignItems: 'center', justifyContent: 'center' },
   ic: { width: 44, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 4, height: 4, borderRadius: 2, marginTop: 3 },
-  plus: { width: 66, height: 66, borderRadius: 33, backgroundColor: '#ffdd00', alignItems: 'center', justifyContent: 'center', borderWidth: 4 },
+  plus: { width: 66, height: 66, borderRadius: 33, alignItems: 'center', justifyContent: 'center', borderWidth: 4 },
 });

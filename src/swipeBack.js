@@ -43,7 +43,7 @@ export function iosEdgeGesture(width, back, move = null, restore = () => {}, hor
 
 function canStart(page, event) {
   const target = event.target;
-  if (target.closest?.('input, textarea, select, [contenteditable=true], [role=slider], [role=dialog], .sw-overlay')) return false;
+  if (target.closest?.('input, textarea, select, [contenteditable=true], [role=slider], [role=dialog], [data-testid="ad-map"], .sw-overlay')) return false;
   // Give carousels and horizontal pickers their own gestures away from the edge.
   if (event.clientX > 28) {
     for (let node = target; node && node !== page; node = node.parentElement) {

@@ -152,8 +152,8 @@ export function NotifSheet({ open, onClose }) {
         <Button small icon="bell" title={t('Turn on notifications')} onPress={async () => setState(await askNotifications())} style={{ marginVertical: 8 }} />
       ) : null}
       {TYPES.map((k) => (
-        <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, borderBottomWidth: 1, borderBottomColor: C.line }}>
-          <T w="m" style={{ flex: 1 }}>{t(NOTIF_LABELS[k])}</T>
+        <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: C.line }}>
+          <T w="m" style={{ flex: 1, minWidth: 0 }}>{t(NOTIF_LABELS[k])}</T>
           <BrandSwitch label={t(NOTIF_LABELS[k])} value={!!notif[k]} onValueChange={(x) => setNotifPrefs({ ...notif, [k]: x })} />
         </View>
       ))}
