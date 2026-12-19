@@ -10,7 +10,7 @@ import { goTab } from '../nav';
 import TopBar, { TopBtn, useTopGap } from '../ui/TopBar';
 import { T, useBottomGap } from '../ui';
 import { PageHero, PageLabel } from './InfoHero';
-import { footer, footerIn } from './infoNativeStyles';
+import { footer, footerIn, heroSurface } from './infoNativeStyles';
 
 // Copy and responsive rules from UMC 1.9.61 templates/about.php and info.css.
 // Only the app's existing category/location cache is needed at runtime.
@@ -24,7 +24,7 @@ const native = {
   'ip-w': { paddingHorizontal: 16, gap: 28 },
   'ip-hero-in': { gap: 24, paddingVertical: 40 },
   'ip-hero-b': { ...row, marginTop: 26 },
-  'ip-hcard': { padding: 24, backgroundColor: ink, borderRadius: 24 },
+  'ip-hcard': heroSurface,
   'ip-strip-in': { gap: 0 },
   'ip-si': { paddingVertical: 18, borderBottomWidth: 1, borderColor: '#ecebe6' },
   'ip-sec': section, alt: { backgroundColor: paper },
@@ -321,7 +321,7 @@ export default function About({ navigation, active }) {
   const lead = (id, dark = false) => line('p', msg(id), 15, dark ? '#b9b8b1' : muted, '400', { marginTop: 12 }, 'ip-lead');
   const page = key => () => navigation.push('Info', { page: key });
   const button = (id, press, black = false, final = false) => action(black ? 'ip-btn k' : 'ip-btn', press,
-    { ...card, borderRadius: final ? 12 : 24, paddingVertical: 12, paddingHorizontal: 14, minHeight: id === 54 ? 42 : 48,
+    { ...card, borderRadius: final ? 12 : 24, paddingVertical: 12, paddingHorizontal: final ? 24 : 22, minHeight: id === 54 ? 42 : 48,
       justifyContent: 'center', alignItems: 'center', backgroundColor: black ? ink : 'white', marginTop: id === 54 ? 14 : 0 },
     web ? msg(id) : line('span', msg(id), 14, black ? 'white' : ink, '600'),
     id === 54 && web ? ' →' : null);

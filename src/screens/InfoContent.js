@@ -1,7 +1,7 @@
 // Native presentation of the same bilingual page trees and form state as
 // InfoContent.web.js. Only the app's own actions and styles are interactive.
 import React, { useRef, useState } from 'react';
-import { Keyboard, Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, Modal, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import Pressable from '../ui/Pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -45,6 +45,7 @@ function PageField({ node, title, page, state, jump }) {
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   const fonts = useFontsReady();
+  const { width, fontScale } = useWindowDimensions();
   const search = a.id === 'hp-q';
   const name = search ? 'search' : a.name;
   const value = state.values[name] || '';
@@ -75,7 +76,10 @@ function PageField({ node, title, page, state, jump }) {
     </>;
   }
   const email = a.type === 'email', phone = a.type === 'tel';
-  return <TextInput value={value} editable={!state.busy} placeholder={a.placeholder} placeholderTextColor={gray}
+  // Use the website's smaller hint size without shrinking the user's query.
+  const compact = search && (width - 156) / fontScale < 222;
+  const hint = compact ? t('Search') : a.placeholder;
+  return <TextInput value={value} editable={!state.busy} placeholder={hint} placeholderTextColor={search ? '#8f8e87' : gray}
     accessibilityLabel={title || a.placeholder || name} multiline={tag === 'textarea'} maxLength={Number(a.maxlength) || undefined}
     autoCapitalize={email || phone || search ? 'none' : name === 'name' ? 'words' : 'sentences'}
     keyboardType={email ? 'email-address' : phone ? 'phone-pad' : 'default'}
@@ -83,7 +87,7 @@ function PageField({ node, title, page, state, jump }) {
     onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onChangeText={v => state.update(name, v)}
     returnKeyType={search ? 'search' : undefined} onSubmitEditing={search ? () => jump('faq') : undefined}
     clearButtonMode={search ? 'while-editing' : undefined}
-    style={[{ fontSize: 15, color: ink }, search ? { minHeight: 52, flex: 1, paddingRight: 8 } : style,
+    style={[{ fontSize: search && !value ? 12.5 : 15, color: ink }, search ? { minHeight: 52, flex: 1, paddingRight: 8 } : style,
       tag === 'textarea' && { minHeight: page === 'contact' ? 150 : 110, textAlignVertical: 'top' },
       fonts && !/[ऀ-ॿ]/.test(value || a.placeholder) && { fontFamily: ff() }]} />;
 }
@@ -144,6 +148,7 @@ function usePageAnchors(scroll, top) {
 export default function InfoContent(props) {
   const { roots, follow, scroll, top, ne, page } = props;
   const s = usePage(props);
+  const { width } = useWindowDimensions();
   const { anchor, jump } = usePageAnchors(scroll, top);
   const pictures = {};
   const form = {};
@@ -290,6 +295,7 @@ export default function InfoContent(props) {
             paddingHorizontal: toc ? 10 : 14, paddingVertical: toc ? 6 : 10, borderRadius: toc ? 10 : round ? 28 : is('bt') && !is('sm') ? 14 : 12,
             borderWidth: ghost || quick || is('ol') ? 1 : 0, borderColor: ghost ? '#ffffff40' : '#ecebe6',
             backgroundColor: dark ? ink : ghost ? 'transparent' : accent ? yellow : toc ? light : 'white',
+            ...(parent === 'ip-hcard' ? { alignSelf: 'flex-start', minHeight: 42, marginTop: 10, paddingHorizontal: 22 } : {}),
             ...(parent === 'ip-end' ? { flexGrow: 1 } : {}) };
       return <Pressable key={key} onPress={action} disabled={submit && s.busy} accessibilityRole={tag === 'a' ? 'link' : 'button'}
         accessibilityLabel={a['aria-label']} style={style}>
@@ -309,7 +315,8 @@ export default function InfoContent(props) {
       if (!content?.length) return null;
       return <T key={key} w={weight[fontWeight]} size={fontSize} color={color} lines={parent === 'fc' && tag === 'b' ? 1 : undefined}
         accessibilityRole={/^h[1-4]$/.test(tag) ? 'header' : undefined}
-        style={[rest, is('ip-h2') && { marginTop: 12 }, is('ip-lead') && { marginTop: 14 },
+        style={[rest, page === 'contact' && tag === 'h1' && !ne && { fontSize: Math.min(44, Math.max(38, (width - 32) / 8.5)) },
+          is('ip-h2') && { marginTop: 12 }, is('ip-lead') && { marginTop: 14 },
           parent === 'hd' && tag === 'p' && { padding: 14, borderRadius: 18, backgroundColor: '#f4f4f1' }]}>
         {content}
       </T>;

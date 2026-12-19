@@ -14,7 +14,9 @@ const wrap = { paddingHorizontal: 16 };
 const buttons = { ...row, flexWrap: 'wrap', gap: 8 };
 const inset = { borderLeftWidth: 4, borderLeftColor: yellow, borderRadius: 16, backgroundColor: '#fffaf0', padding: 18 };
 const hero = { gap: 24, paddingVertical: 40 };
-const heroCard = { padding: 24, backgroundColor: ink, borderRadius: 24, gap: 8 };
+export const heroSurface = { padding: 24, backgroundColor: ink, borderRadius: 24,
+  boxShadow: '0 30px 60px -30px rgba(20,20,10,.6)' };
+const heroCard = { ...heroSurface, gap: 8 };
 const feature = { ...edge, ...row, paddingVertical: 18, gap: 14 };
 const icon = { ...center, width: 46, height: 46, borderRadius: 14, backgroundColor: light };
 export const footer = { paddingTop: 40, paddingBottom: 56, paddingHorizontal: 16 };
@@ -84,7 +86,7 @@ const muted = '#6a6a6a';
 const typography = {
   base: { p: type(15, gray), h1: title(44), h2: title(30), h3: title(18), small: type(12.5, gray), b: type(15, ink, '600') },
   'ip-hero-in': heroText, 'hp-hero-in': heroText,
-  'ip-hcard': { small: label('#a9a8a1'), b: type(20, yellow, '700'), p: type(13.5, '#cfcec7') },
+  'ip-hcard': { small: label('#a9a8a1'), b: type(20, yellow, '700'), p: type(15.5, '#cfcec7') },
   'ip-si': strip, 'hp-card': strip, 'ip-tip': strip,
   'ip-s': { h2: title(24), p: type(15, '#4f4e48', '400', { lineHeight: 26 }) },
   'ip-toc-h': { b: type(14, ink, '700'), small: type(12, gray) },
