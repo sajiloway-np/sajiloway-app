@@ -1,7 +1,8 @@
 // Home: glass header · banner slides · search (rolling words) · live listings · the website's categories ·
 // New on SajiloWay (3×2) · Popular places · Seller of the Week · pull down to refresh.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Pressable from '../ui/Pressable';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { usePullRefresh } from '../ui/usePullRefresh';

@@ -2,7 +2,9 @@
 // Keep all script execution and form destinations under app control.
 import { usePullRefresh } from '../ui/usePullRefresh';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Platform, ScrollView, Text, View } from 'react-native';
+import Pressable from '../ui/Pressable';
+import { StatusBar } from 'expo-status-bar';
 import { API } from '../config';
 import { useApp } from '../state';
 import { follow as followLink } from '../links';
@@ -12,6 +14,7 @@ import * as storage from '../storage';
 import { Loading, useBottomGap } from '../ui';
 import TopBar, { TopBtn, useTopGap } from '../ui/TopBar';
 import Content from './InfoContent';
+import KeyboardFrame from '../ui/KeyboardFrame';
 
 const h = React.createElement;
 const pages = ['terms', 'privacy', 'contact', 'help', 'advertise'];
@@ -51,7 +54,7 @@ function load(key, force) {
 }
 
 
-export default function Info({ navigation, route }) {
+export default function Info({ navigation, route, active }) {
   const { lang, changeLang } = useApp();
   const page = route.params.page;
   const ne = lang === 'ne';
@@ -59,7 +62,7 @@ export default function Info({ navigation, route }) {
   const top = useTopGap(8);
   const bottom = useBottomGap(10);
   const scroll = useRef(null);
-  const [result, setResult] = useState({});
+  const [result, setResult] = useState(/** @type {{key?: string, roots?: Array<unknown>, offline?: boolean}} */ ({}));
   const read = useRef(0);
   const drafts = useRef({});
   const token = useRef(null);
@@ -123,8 +126,10 @@ export default function Info({ navigation, route }) {
     h(Text, { style: { textAlign: 'center', color: '#141414' } }, result.roots
       ? (ne ? 'सुरक्षित गरिएको प्रति • फेरि प्रयास गर्नुहोस्' : 'Showing a saved copy · Tap to refresh')
       : (ne ? 'पृष्ठ लोड भएन। फेरि प्रयास गर्नुहोस्।' : 'Page unavailable. Tap to retry.')));
-  return h(View, { style: { flex: 1, backgroundColor: '#fff' } },
+  return h(KeyboardFrame, { style: { flex: 1, backgroundColor: '#fff' } },
+    active && Platform.OS !== 'web' ? h(StatusBar, { style: 'dark' }) : null,
     h(ScrollView, { ...pull.props, ref: scroll, keyboardShouldPersistTaps: 'handled',
+      keyboardDismissMode: Platform.OS === 'ios' ? 'interactive' : 'on-drag',
       contentContainerStyle: { paddingTop: top, paddingBottom: bottom } },
       result.key !== key ? h(Loading) : [
         result.offline && h(View, { key: 'offline' }, refresh),

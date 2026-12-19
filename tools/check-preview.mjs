@@ -240,7 +240,13 @@ try {
 try {
   await member.reload();
   await tab('Settings');
+  const strong = member.getByText('Strong', {exact:true});
+  await strong.click();
+  await member.waitForFunction(() => localStorage.getItem('sw_hapticLevel') === JSON.stringify('strong'));
   await member.getByText('Haptics',{exact:true}).click();
+  await strong.waitFor({state:'hidden'});
+  await member.waitForFunction(() => localStorage.getItem('sw_haptics') === 'false');
+  note('HAPTIC SENSITIVITY passed');
   await member.getByText('Dark',{exact:true}).click();
   await capture('member-dark');
   note('LOGO dark '+await member.getByTestId('settings-logo').evaluate(el=>getComputedStyle(el).backgroundColor));

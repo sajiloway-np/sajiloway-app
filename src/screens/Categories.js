@@ -1,6 +1,8 @@
 // All categories – the website's tile style, each with its sub-categories as chips.
 import React from 'react';
-import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ScrollView, View, useWindowDimensions } from 'react-native';
+import Pressable from '../ui/Pressable';
 import { usePullRefresh } from '../ui/usePullRefresh';
 import { C } from '../theme';
 import { getLang, t } from '../i18n';
@@ -13,6 +15,7 @@ import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
 const CLS = ['a1', 'a2', 'a3', 'a4'];
 
 export default function Categories({ navigation }) {
+  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const W = Math.min(width, 760) - 36;
   const cats = useCategories();
@@ -25,7 +28,7 @@ export default function Categories({ navigation }) {
   };
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <ScrollView {...pull.props} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: top, paddingHorizontal: 18, gap: 14, paddingBottom: 60, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
+      <ScrollView {...pull.props} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: top, paddingHorizontal: 18, gap: 14, paddingBottom: Math.max(60, insets.bottom + 20), width: '100%', maxWidth: 760, alignSelf: 'center' }}>
         {!cats.list ? (
           <View style={{ gap: 14 }}>
             {[0, 1, 2].map(k => <Skel key={k} h={130} r={24} />)}

@@ -2,7 +2,8 @@
 // rounded photo with heart / share, dots, seller, title, price, details, description, seller card,
 // report, recommended ads – and a bar at the bottom: [Call]  ✕  [Chat]. Photos: swipe, or enlarge to full screen.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Modal, PanResponder, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Linking, Modal, PanResponder, ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Pressable from '../ui/Pressable';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -294,7 +295,7 @@ function AdDetails({ navigation, id, card }) {
                   <T w="s" size={12} color="#141414">{photo + 1} / {photos.length}</T>
                 </Glass>
               ) : <View />}
-              <Pressable onPress={() => setBig(photo)} hitSlop={6} accessibilityRole="button" accessibilityLabel={t('View full screen')}>
+              <Pressable style={{ borderRadius: 20 }} onPress={() => setBig(photo)} hitSlop={6} accessibilityRole="button" accessibilityLabel={t('View full screen')}>
                 <Glass style={st.enlarge} intensity={40}>
                   <Icon name="expand" size={18} color="#141414" width={2} />
                 </Glass>

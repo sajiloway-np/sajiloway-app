@@ -1,10 +1,12 @@
 import React, { useRef, useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
+import Pressable from './Pressable';
 import { currentSession, del, post } from '../api';
 import { t } from '../i18n';
 import { useApp } from '../state';
 import { C, themed } from '../theme';
 import { AdPhoto, Button, Icon, T, toast } from './index';
+import { useNativeConfirmation } from './systemDialogs';
 
 const styles = themed(c => ({
   card: { backgroundColor: c.card, borderColor: c.line, borderWidth: 1, borderRadius: 21, padding: 12, gap: 11 },
@@ -87,7 +89,7 @@ export default function OwnerAdCard({ row: r, navigation, onChanged }) {
   function prompt(action, question, type) {
     showPackages(false);
     fail('');
-    ask({ action, question, type });
+    ask({ action, question, type, destructive: action === 'delete' });
   }
   async function submit() {
     if (!confirm || inFlight.current || !currentSession(token)) return;
@@ -110,6 +112,8 @@ export default function OwnerAdCard({ row: r, navigation, onChanged }) {
     }
   }
 
+  const nativeConfirm = useNativeConfirmation(confirm, submit, () => ask(null));
+  const actionError = !!error && <T size={13} color={C.red} accessibilityRole="alert">{error}</T>;
   return (
     <View style={s.card} testID={'owner-ad-' + r.id}>
       <View style={s.summary}>
@@ -161,9 +165,10 @@ export default function OwnerAdCard({ row: r, navigation, onChanged }) {
         return <Pill key={option.key} icon="star" title={title} disabled={busy}
           onPress={() => prompt('feature', (ne ? 'विशेष स्थानको अनुरोध गर्ने? ' : 'Request this placement? ') + title, option.key)} />;
       })}
-      {confirm && <View style={s.confirmation}>
+      {nativeConfirm && actionError}
+      {!nativeConfirm && confirm && <View style={s.confirmation}>
         <T w="s" size={14}>{confirm.question}</T>
-        {!!error && <T size={13} color={C.red} accessibilityRole="alert">{error}</T>}
+        {actionError}
         <View style={s.wrap}>
           <Button small full={false} title={ne ? 'पुष्टि गर्नुहोस्' : 'Confirm'} busy={busy} onPress={submit} />
           <Button small full={false} kind="g" title={t('Cancel')} disabled={busy} onPress={() => ask(null)} />

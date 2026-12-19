@@ -1,6 +1,7 @@
 // Shared building blocks in the SajiloWay style (light and dark).
 import React, { memo, useEffect, useRef, useState } from 'react';
-import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import Pressable from './Pressable';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,7 +19,7 @@ export { LOGO };
 
 /** Text in Inter; Nepali text uses the phone's Devanagari font, with room for the marks above and below. */
 const WEIGHT = { r: '400', m: '500', s: '600', b: '700' };
-export function T({ w = 'r', size = 15, color, style, children, lines, center, ...rest }) {
+export function T({ w = 'r', size = 15, color = undefined, style = undefined, children, lines = undefined, center = false, ...rest }) {
   const fonts = useFontsReady();
   const ne = typeof children === 'string' ? DEVANAGARI.test(children) : getLang() === 'ne';
   const geom = fonts && !ne;
@@ -35,7 +36,7 @@ export function T({ w = 'r', size = 15, color, style, children, lines, center, .
 }
 
 /** Frosted glass (header, menu, buttons over photos). Android: a soft see-through colour. */
-export function Glass({ style, children, intensity = 60, solid, pointerEvents, tint }) {
+export function Glass({ style, children, intensity = 60, solid = false, pointerEvents = undefined, tint = undefined }) {
   if (Platform.OS === 'android' || solid) {
     return (
       <View pointerEvents={pointerEvents} style={[{ backgroundColor: C.glassSolid }, style]}>
@@ -117,7 +118,7 @@ export function IconButton({ name, onPress, size = 42, color, bg = 'card', label
 }
 
 /** The round dark ✕ that closes pop-ups. */
-export function CloseX({ onPress, size = 56, style }) {
+export function CloseX({ onPress, size = 56, style = undefined }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t('Close')} hitSlop={8} style={({ pressed }) => [st0.center, { width: size, height: size, borderRadius: size / 2, backgroundColor: C.dk }, shadow(), pressed && { transform: [{ scale: 0.94 }] }, style]}>
       <Icon name="close" size={size * 0.38} color={C.onDk} width={2.2} />
@@ -140,7 +141,7 @@ export function Chip({ label, on, onPress, icon, onClear, style, kind }) {
 }
 
 /** Choose one of a few (Light / Dark / Auto, English / नेपाली). */
-export function Segmented({ items, value, onChange, style }) {
+export function Segmented({ items, value, onChange, style = undefined }) {
   return (
     <View style={[{ flexDirection: 'row', backgroundColor: C.soft, borderRadius: R.pill, padding: 4, gap: 4 }, style]} accessibilityRole="radiogroup">
       {items.map((it) => {
@@ -158,7 +159,7 @@ export function Segmented({ items, value, onChange, style }) {
   );
 }
 
-export function Input({ icon, style, inputStyle, right, inputRef, ...rest }) {
+export function Input({ icon = undefined, style = undefined, inputStyle = undefined, right = undefined, inputRef = undefined, ...rest }) {
   const s = st();
   const [focus, setFocus] = useState(false);
   return (
@@ -537,7 +538,7 @@ export function ToastHost() {
 
 /** Back button shown when a menu-bar page is opened as a normal page. */
 export function StackBack({ route, navigation, style }) {
-  if (!route || !route.params || !route.params.stacked || !navigation.canGoBack()) return null;
+  if (ND || !route || !route.params || !route.params.stacked || !navigation.canGoBack()) return null;
   return <IconButton name="back" onPress={() => navigation.goBack()} label={t('Back')} style={[{ marginBottom: 10 }, style]} />;
 }
 

@@ -1,8 +1,11 @@
 // Search pop-up (from the search button in the header): results appear inside the pop-up while you type –
 // matching categories, places and ads. Tap an ad to open it; nothing jumps to another page.
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSheetScroll } from '../navigator';
+import KeyboardFrame from '../ui/KeyboardFrame';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import Pressable from '../ui/Pressable';
 import { C, getScheme } from '../theme';
 import { ff } from '../fonts';
 import { getLang, t } from '../i18n';
@@ -14,6 +17,7 @@ import { AdCard, CardSkel, Chip, Icon, T } from '../ui';
 const POPULAR = ['Car', 'Flat', 'Scooter', 'iPhone', 'Land', 'Job'];
 
 export default function SearchPop({ navigation }) {
+  const insets = useSafeAreaInsets();
   const sheetScroll = useSheetScroll();
   const { width } = useWindowDimensions();
   const W = Math.min(width, 760);
@@ -69,7 +73,7 @@ export default function SearchPop({ navigation }) {
   const cardW = Math.floor((W - 40 - 12) / 2);
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg }}>
+    <KeyboardFrame offset={insets.top + 34} style={{ flex: 1, backgroundColor: C.bg }}>
       <View style={{ paddingTop: 34, paddingHorizontal: 16 }}>
         <View style={[s.bar, { backgroundColor: C.card, borderColor: C.line }]}>
           <Icon name="search" size={20} color={C.g2} />
@@ -99,7 +103,7 @@ export default function SearchPop({ navigation }) {
         ) : null}
       </View>
 
-      <ScrollView {...sheetScroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 20, paddingBottom: 60 }}>
+      <ScrollView {...sheetScroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 20, paddingBottom: Platform.OS === 'web' ? 60 : 82 + insets.bottom }}>
         {!word && !cat ? (
           <>
             {recent.length ? (
@@ -174,7 +178,7 @@ export default function SearchPop({ navigation }) {
           </>
         )}
       </ScrollView>
-    </View>
+    </KeyboardFrame>
   );
 }
 

@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Keyboard, Platform, Pressable, ScrollView, View} from 'react-native';
+import {Keyboard, Platform, ScrollView, View} from 'react-native';
+import Pressable from '../ui/Pressable';
 import {currentSession, get} from '../api';
 import {t} from '../i18n';
 import {useHorizontalSwipe} from '../navigator';
@@ -7,6 +8,7 @@ import {useApp} from '../state';
 import {C} from '../theme';
 import {Button, Chip, Glass, Icon, Input, Skel, T} from '../ui';
 import {MemberPage, Panel} from '../ui/Member';
+import DateField from '../ui/DateField';
 import OwnerAdCard from '../ui/OwnerAdCard';
 import Sheet from '../ui/Sheet';
 
@@ -49,7 +51,7 @@ function Circle({name, label, testID, onPress, yellow, small, active}) {
   const [hover, setHover] = useState(false);
   return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label}
     onPress={onPress} onHoverIn={()=>setHover(true)} onHoverOut={()=>setHover(false)}
-    style={({pressed})=>({transform:[{scale:pressed ? 0.94 : hover ? 1.04 : 1}]})}>
+    style={({pressed})=>({borderRadius:size/2,transform:[{scale:pressed ? 0.94 : hover ? 1.04 : 1}]})}>
     <Glass solid={!!(yellow||active)} intensity={40} style={{width:size,height:size,borderRadius:size/2,borderWidth:1,
       alignItems:'center',justifyContent:'center',borderColor:yellow||active||hover?C.y:C.line,
       backgroundColor:yellow||active?C.y:hover?C.ySoft:C.glass}}>
@@ -146,14 +148,10 @@ function FilterSheet({open,close,filters,apply,source,retry,ne}) {
         <Chip label={ne?'मिति छान्नुहोस्':'Custom range'} on={custom} onPress={()=>{showCustom(true);set({...draft,days:0});}}/>
       </View>
       {custom && <>
-        <View style={{flexDirection:'row',gap:10}}>
-          {['from','to'].map((key,i)=><View key={key} style={{flex:1,gap:5}}>
-            <T size={13}>{i?(ne?'सम्म':'To'):(ne?'देखि':'From')}</T>
-            <Input accessibilityLabel={i?'To':'From'} placeholder="YYYY-MM-DD" maxLength={10} value={draft[key]}
-              style={{paddingHorizontal:10,height:44}} inputStyle={{fontSize:14}}
-              onChangeText={v=>set({...draft,[key]:v})}/>
-          </View>)}
-        </View>
+        <DateField fields={['from','to'].map((key,i)=>({
+          label:i?(ne?'सम्म':'To'):(ne?'देखि':'From'), accessibilityLabel:i?'To':'From',
+          value:draft[key], onChangeText:v=>set(old=>({...old,[key]:v})),
+        }))}/>
         {!!invalid && <T color={C.red} size={13}>{ne?'मान्य मिति राख्नुहोस्।':'Enter valid dates in order using YYYY-MM-DD.'}</T>}
       </>}
       <T w="s" style={{marginTop:8}}>{t('Category')}</T>

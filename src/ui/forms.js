@@ -1,6 +1,9 @@
 // Sign in / create account form, and the notification choices pop-up (used by Login, Settings, Onboarding).
-import React, { useEffect, useState } from 'react';
-import { Platform, Pressable, Switch, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform, View } from 'react-native';
+import Pressable from './Pressable';
+import BrandSwitch from './BrandSwitch';
+import { pairedFill, updateField } from './signInFields';
 import { C } from '../theme';
 import { t } from '../i18n';
 import { post } from '../api';
@@ -20,20 +23,35 @@ const NOTIF_LABELS = {
   news: 'Offers & news',
 };
 
-export function SignInForm({ onDone, startMode = 'in', onMode }) {
+export function SignInForm({ onDone, startMode = 'in', onMode, active = true }) {
   const app = useApp();
   const [mode, setModeState] = useState(startMode);
-  const [v, setV] = useState({ login: '', password: '', name: '', email: '', phone: '', terms: false });
+  const [v, setV] = useState({ login: '', password: '', name: '', email: '', phone: '', terms: false, filled: null });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const set = (k) => (x) => setV({ ...v, [k]: x });
+  const passwordInput = useRef(null);
+  const inFlight = useRef(false);
+  const attempted = useRef(false);
+  const visible = useRef(active);
+  useEffect(() => {
+    visible.current = active;
+    return () => { visible.current = false; };
+  }, [active]);
+  const set = (k) => (x) => {
+    const now = Date.now();
+    const nativeSignIn = mode === 'in' && Platform.OS !== 'web';
+    setV(prev => updateField(prev, k, x, nativeSignIn, now));
+  };
   const setMode = (m) => {
     setErr('');
     setModeState(m);
     onMode && onMode(m);
   };
 
-  const go = async () => {
+  const go = useCallback(async () => {
+    if (!visible.current || inFlight.current) return;
+    inFlight.current = true;
+    attempted.current = true;
     setErr('');
     setBusy(true);
     try {
@@ -43,19 +61,41 @@ export function SignInForm({ onDone, startMode = 'in', onMode }) {
           ? await post('/app/signin', { ...base, login: v.login.trim(), password: v.password })
           : await post('/app/signup', { ...base, name: v.name.trim(), email: v.email.trim(), phone: v.phone.trim(), password: v.password, terms: v.terms ? 1 : 0 });
       await app.signedIn(r.token, r.me);
-      onDone && onDone();
+      if (visible.current) onDone?.();
     } catch (e) {
       setErr(e.message);
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
     }
-    setBusy(false);
-  };
+  }, [app, mode, onDone, v]);
+
+  useEffect(() => {
+    // Native text changes have no universal autofill flag. Only consider a
+    // paired bulk fill and let edits, dismissal or a manual tap cancel it.
+    if (mode !== 'in' || attempted.current || !pairedFill(v.filled)) return;
+    if (!active) {
+      attempted.current = true;
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (!attempted.current) go();
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [active, go, mode, v.filled]);
 
   return (
     <View>
       {mode === 'in' ? (
         <>
-          <Input icon="user" placeholder={t('Email or phone')} value={v.login} onChangeText={set('login')} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="username" autoComplete="username" />
-          <Input icon="shield" placeholder={t('Password')} value={v.password} onChangeText={set('password')} secureTextEntry textContentType="password" autoComplete="password" style={{ marginTop: 10 }} onSubmitEditing={go} returnKeyType="go" />
+          <Input icon="user" placeholder={t('Email or phone')} accessibilityLabel={t('Email or phone')}
+            value={v.login} onChangeText={set('login')} autoCapitalize="none" autoCorrect={false}
+            keyboardType="email-address" autoComplete="username" importantForAutofill="yes"
+            returnKeyType="next" onSubmitEditing={() => passwordInput.current?.focus()} />
+          <Input icon="shield" placeholder={t('Password')} accessibilityLabel={t('Password')}
+            value={v.password} onChangeText={set('password')} secureTextEntry autoCapitalize="none" autoCorrect={false}
+            inputRef={passwordInput} autoComplete="current-password" importantForAutofill="yes"
+            style={{ marginTop: 10 }} onSubmitEditing={go} returnKeyType="go" />
           <Pressable onPress={() => openWeb(SITE + '/signin/?action=lostpassword', t('Forgot password?'))} hitSlop={8} style={{ alignSelf: 'flex-end', marginTop: 10 }}>
             <T w="s" size={13.5} color={C.g}>{t('Forgot password?')}</T>
           </Pressable>
@@ -66,7 +106,7 @@ export function SignInForm({ onDone, startMode = 'in', onMode }) {
           <Input icon="doc" placeholder={t('Email')} value={v.email} onChangeText={set('email')} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress" autoComplete="email" style={{ marginTop: 10 }} />
           <Input icon="call" placeholder={t('Phone')} value={v.phone} onChangeText={set('phone')} keyboardType="phone-pad" textContentType="telephoneNumber" autoComplete="tel" style={{ marginTop: 10 }} />
           <Input icon="shield" placeholder={t('Password (at least 8 characters)')} value={v.password} onChangeText={set('password')} secureTextEntry textContentType="newPassword" autoComplete="new-password" style={{ marginTop: 10 }} />
-          <Pressable onPress={() => setV({ ...v, terms: !v.terms })} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 }} accessibilityRole="checkbox" accessibilityState={{ checked: v.terms }}>
+          <Pressable onPress={() => setV(prev => ({ ...prev, terms: !prev.terms }))} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 }} accessibilityRole="checkbox" accessibilityState={{ checked: v.terms }}>
             <View style={[{ width: 24, height: 24, borderRadius: 7, borderWidth: 2, borderColor: C.line2, alignItems: 'center', justifyContent: 'center' }, v.terms && { backgroundColor: C.dk, borderColor: C.dk }]}>{v.terms ? <Icon name="check" size={15} color="#fff" width={2.4} /> : null}</View>
             <T size={13.5} style={{ flex: 1 }}>
               {t('I accept the terms and privacy policy')}{' '}
@@ -114,7 +154,7 @@ export function NotifSheet({ open, onClose }) {
       {TYPES.map((k) => (
         <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, borderBottomWidth: 1, borderBottomColor: C.line }}>
           <T w="m" style={{ flex: 1 }}>{t(NOTIF_LABELS[k])}</T>
-          <Switch value={!!notif[k]} onValueChange={(x) => setNotifPrefs({ ...notif, [k]: x })} trackColor={{ true: '#ffdd00', false: C.line2 }} thumbColor={Platform.OS === 'android' ? '#fff' : undefined} ios_backgroundColor={C.line2} />
+          <BrandSwitch label={t(NOTIF_LABELS[k])} value={!!notif[k]} onValueChange={(x) => setNotifPrefs({ ...notif, [k]: x })} />
         </View>
       ))}
       {state === 'granted' ? (

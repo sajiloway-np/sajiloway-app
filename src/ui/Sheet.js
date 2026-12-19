@@ -1,7 +1,7 @@
 // Pop-up that slides up from the bottom, closed with the round dark ✕ (or by tapping outside / swiping down).
 // Bottom row: [left button]  ✕  [right button]
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Dimensions, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import { C, getScheme } from '../theme';
@@ -10,11 +10,13 @@ import { t } from '../i18n';
 
 const ND = Platform.OS !== 'web';
 
-export default function Sheet({ open, onClose, title, children, left, right, scroll = true, tall }) {
+export default function Sheet({ open, onClose, onBack = onClose, onDismiss = undefined, title, children, left = null, right = null, scroll = true, tall = false }) {
   const insets = useSafeAreaInsets();
+  const { height: H } = useWindowDimensions();
   const [shown, setShown] = useState(open);
-  const a = useRef(new Animated.Value(0)).current;
-  const drag = useRef(new Animated.Value(0)).current;
+  const [a] = useState(() => new Animated.Value(0));
+  const [drag] = useState(() => new Animated.Value(0));
+  const atTop = useRef(true);
   useEffect(() => {
     if (open) {
       setShown(true);
@@ -22,21 +24,22 @@ export default function Sheet({ open, onClose, title, children, left, right, scr
       atTop.current = true;
       Animated.timing(a, { toValue: 1, duration: 240, useNativeDriver: ND }).start();
     } else if (shown) {
-      Animated.timing(a, { toValue: 0, duration: 190, useNativeDriver: ND }).start(() => setShown(false));
+      Animated.timing(a, { toValue: 0, duration: 190, useNativeDriver: ND }).start(({ finished }) => {
+        if (finished) setShown(false);
+      });
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const atTop = useRef(true); // the list inside is scrolled to the very top
   // Like iPhone sheets: once the list is at the top, dragging down anywhere moves the pop-up and closes it.
   const cardPan = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (e, g) => atTop.current && g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.3,
+        onMoveShouldSetPanResponderCapture: (e, g) => g.numberActiveTouches === 1 && atTop.current && g.dy > 8 && g.dy > Math.abs(g.dx) * 1.3,
         onPanResponderTerminationRequest: () => false,
         onPanResponderMove: (e, g) => drag.setValue(Math.max(0, g.dy)),
         onPanResponderRelease: (e, g) => (g.dy > 110 || g.vy > 0.55 ? onClose() : Animated.spring(drag, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start()),
         onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start(),
       }),
-    [onClose] // eslint-disable-line react-hooks/exhaustive-deps
+    [onClose, drag]
   );
   const pan = useMemo(
     () =>
@@ -44,22 +47,28 @@ export default function Sheet({ open, onClose, title, children, left, right, scr
         onMoveShouldSetPanResponder: (e, g) => g.dy > 6,
         onPanResponderMove: (e, g) => drag.setValue(Math.max(0, g.dy)),
         onPanResponderRelease: (e, g) => (g.dy > 110 || g.vy > 0.8 ? onClose() : Animated.spring(drag, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start()),
+        onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start(),
       }),
-    [onClose] // eslint-disable-line react-hooks/exhaustive-deps
+    [onClose, drag]
   );
-  if (!shown) return null;
-  const H = Dimensions.get('window').height;
+  // Keep the iOS Modal mounted to receive UIKit's completion before opening a sibling sheet.
+  if (!shown && !(Platform.OS === 'ios' && onDismiss)) return null;
   const Body = scroll ? ScrollView : View;
   return (
-    <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <Modal transparent visible={shown} animationType="none" onDismiss={onDismiss}
+      onRequestClose={Platform.OS === 'android' ? onBack : onClose} statusBarTranslucent navigationBarTranslucent>
       {/* the page behind: blurred and dimmed */}
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: a }]}>
         {Platform.OS === 'android' ? null : <BlurView intensity={22} tint={getScheme() === 'dark' ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />}
         <View style={[StyleSheet.absoluteFill, { backgroundColor: C.shade, opacity: 0.75 }]} />
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('Close')} />
       </Animated.View>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }} pointerEvents="box-none">
-        <Animated.View style={{ width: '100%', maxWidth: 640, alignSelf: 'center', transform: [{ translateY: Animated.add(a.interpolate({ inputRange: [0, 1], outputRange: [H * 0.6, 0] }), drag) }] }}>
+      {/* Android's native Modal uses adjustResize. Only iOS needs extra keyboard padding. */}
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={{ flex: 1, justifyContent: 'flex-end', paddingTop: ND ? insets.top : 0,
+          paddingLeft: ND ? insets.left : 0, paddingRight: ND ? insets.right : 0 }} pointerEvents="box-none">
+        <Animated.View accessibilityViewIsModal onAccessibilityEscape={onBack}
+          style={{ width: '100%', maxWidth: 640, flexShrink: 1, alignSelf: 'center', transform: [{ translateY: Animated.add(a.interpolate({ inputRange: [0, 1], outputRange: [H * 0.6, 0] }), drag) }] }}>
         {/* grab bar above the card – swipe it down to close */}
         <View {...pan.panHandlers} style={{ height: 26, alignItems: 'center', justifyContent: 'center' }}>
           <View style={[s.grab, { backgroundColor: 'rgba(255,255,255,.92)' }]} />
@@ -68,20 +77,20 @@ export default function Sheet({ open, onClose, title, children, left, right, scr
           {...cardPan.panHandlers}
           style={[
             s.sheet,
-            { backgroundColor: C.card, maxHeight: H * (tall ? 0.9 : 0.84), paddingBottom: Math.max(insets.bottom, 14) },
+            { backgroundColor: C.card, flexShrink: 1, maxHeight: H * (tall ? 0.9 : 0.84), paddingBottom: Math.max(insets.bottom, 14) },
             tall && { height: H * 0.9 },
           ]}
         >
           <View {...pan.panHandlers} style={{ paddingTop: 20, paddingBottom: 6 }}>
             {title ? (
-              <T w="b" size={19} center lines={1} style={{ paddingHorizontal: 24 }}>
+              <T w="b" size={19} accessibilityRole="header" center={Platform.OS !== 'android'} lines={1} style={{ paddingHorizontal: 24 }}>
                 {title}
               </T>
             ) : null}
           </View>
           <Body
             style={[tall ? { flex: 1 } : null, scroll && Platform.OS === 'web' ? { overscrollBehavior: 'none' } : null]}
-            {...(scroll ? { scrollEventThrottle: 16, onScroll: (e) => (atTop.current = e.nativeEvent.contentOffset.y <= 1) } : {})}
+            {...(scroll ? { scrollEventThrottle: 16, onScroll: (e) => { atTop.current = e.nativeEvent.contentOffset.y <= 1; } } : {})}
             contentContainerStyle={scroll ? { paddingHorizontal: 20, paddingBottom: 16 } : undefined} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             {children}
           </Body>

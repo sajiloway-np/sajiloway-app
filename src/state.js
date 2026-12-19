@@ -6,6 +6,7 @@ import { applyScheme } from './theme';
 import * as Localization from 'expo-localization';
 import Constants from 'expo-constants';
 import * as store from './storage';
+import { HAPTIC_LEVELS, tapHaptic } from './haptics';
 import { setLang, t } from './i18n';
 import { setAuth, get, post } from './api';
 import { pushToken, notifState } from './device';
@@ -81,9 +82,16 @@ export function AppProvider({ children }) {
   }, []);
   const mergeGuest = useRef(false);
   const [haptics, setHaptics] = useState(true);
+  const [hapticLevel, setHapticLevel] = useState('default');
   const changeHaptics = value => {
     setHaptics(value);
     store.set('haptics', value);
+  };
+  const changeHapticLevel = level => {
+    if (!haptics || !HAPTIC_LEVELS.includes(level)) return;
+    setHapticLevel(level);
+    store.set('hapticLevel', level);
+    tapHaptic(haptics, level);
   };
 
   const signOutLocal = useCallback(async () => {
@@ -103,10 +111,11 @@ export function AppProvider({ children }) {
   /* ---------------- start (everything remembered is read at the same time – fast) */
   useEffect(() => {
     (async () => {
-      const [l0, tm, device0, guest0, tok, m, ob, sv, pl, n, cEn, cNe, feedback] = await Promise.all([
+      const [l0, tm, device0, guest0, tok, m, ob, sv, pl, n, cEn, cNe, feedback, level] = await Promise.all([
         store.get('lang', null), store.get('theme', 'auto'), store.get('device_id', ''), store.get('guest_key', ''),
         store.getSecret('token'), store.get('me', null), store.get('onboarded', false), store.get('saved', []),
-        store.get('place', null), store.get('notif', null), store.get('config_en', null), store.get('config_ne', null), store.get('haptics', true),
+        store.get('place', null), store.get('notif', null), store.get('config_en', null), store.get('config_ne', null),
+        store.get('haptics', true), store.get('hapticLevel', 'default'),
       ]);
       let l = l0;
       if (!l) {
@@ -130,6 +139,7 @@ export function AppProvider({ children }) {
       setAuth({ token: tok || '', guest, onSignedOut: signOutLocal });
       session.current = tok || '';
       setHaptics(feedback !== false);
+      setHapticLevel(HAPTIC_LEVELS.includes(level) ? level : 'default');
       setToken(tok || '');
       setMe(tok ? m : null);
       setOnboarded(!!ob);
@@ -436,7 +446,8 @@ export function AppProvider({ children }) {
   };
   const value = {
     totals, updateCounts, refreshBadges, refreshAccount, refreshOptions, meError,
-    ready, lang, changeLang, haptics, changeHaptics, scheme, themeMode, setThemeMode, token, me, refreshMe, signedIn, signOut, config, loadConfig, tabs,
+    haptics, changeHaptics, hapticLevel, changeHapticLevel,
+    ready, lang, changeLang, scheme, themeMode, setThemeMode, token, me, refreshMe, signedIn, signOut, config, loadConfig, tabs,
     onboarded, finishOnboarding, skipOnboarding, loginAfterSkip, setLoginAfterSkip,
     saved, memberOptions, savedCards, savedError, syncSaved, adsVersion, adsChanged, isSaved, toggleSaved, place, savePlace, notif, setNotifPrefs, register,
     deviceId: () => ids.current.device,

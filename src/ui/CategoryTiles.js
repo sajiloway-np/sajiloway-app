@@ -3,7 +3,8 @@
 // Which categories: the ones ticked "Show on home page" on the website (first 5); until the website sends that
 // mark, the first 5 main categories in the website's order.
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import Pressable from './Pressable';
 import { C, getScheme, shadow } from '../theme';
 import { getLang, t } from '../i18n';
 import { GoArrow, Icon, T } from './index';

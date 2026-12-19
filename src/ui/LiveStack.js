@@ -1,7 +1,8 @@
 // Home's live listings. The native scroller owns touch and momentum. Only
 // the centre card and two neighbours on either side need photos or blur.
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Platform, StyleSheet, View } from 'react-native';
+import Pressable from './Pressable';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import { C, shadow } from '../theme';
@@ -170,7 +171,7 @@ function Deck({ ads, width, cw, ch, onOpen, onSave, compact, active }) {
               width: cw, height: ch, borderRadius: big ? 26 : 28, opacity: op,
               transform: [{ perspective: 900 }, { translateX: tx }, big ? { rotate: ry } : { rotateY: ry }, { scale: sc }],
             }, shadow()]}>
-            <Pressable disabled={!front} onPress={() => onOpen && onOpen(ad)} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel={ad.t}>
+            <Pressable disabled={!front} onPress={() => onOpen && onOpen(ad)} style={{ flex: 1, borderRadius: big ? 26 : 28 }} accessibilityRole="button" accessibilityLabel={ad.t}>
               {ad.img ? (
                 <Image source={{ uri: ad.img }} contentFit="cover" style={StyleSheet.absoluteFill}
                   recyclingKey={'live' + ad.id} blurRadius={!front && Platform.OS === 'android' ? 3 : 0} />

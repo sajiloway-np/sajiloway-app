@@ -1,6 +1,7 @@
 import { useCategories } from '../data';
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import Pressable from '../ui/Pressable';
 import { Image } from 'expo-image';
 import { get, post, currentSession } from '../api';
 import { useApp } from '../state';
@@ -8,6 +9,7 @@ import { C } from '../theme';
 import { t } from '../i18n';
 import { Button, Glass, Icon, Skel, T } from '../ui';
 import { MemberPage, Field, Options, Panel, PlaceOrCategory, photos, upload } from '../ui/Member';
+import DateField from '../ui/DateField';
 
 // Blur only the individual controls so the gap between them stays clear.
 function PostingButton({ kind, ...props }) {
@@ -279,8 +281,10 @@ function Editor({ user, navigation, id, back, onRetryCategories }) {
       {visible.filter(a => !a.v && !a.lt?.[form.listing_type]).map(a => {
         const label = a.l + (a.u ? ' (' + a.u + ')' : '');
         const update = v => details(old => ({ ...old,[a.k]:v }));
-        return a.o?.length ? <Options key={a.k} label={label} items={Object.fromEntries(a.o.map(o => [o,o]))} value={attrs[a.k]} onChange={v => update(attrs[a.k] === v ? '' : v)} />
-          : <Field key={a.k} label={label} value={String(attrs[a.k] ?? '')} onChangeText={update} keyboardType={a.type === 'number' ? 'decimal-pad' : 'default'} placeholder={a.type === 'date' ? 'YYYY-MM-DD' : ''} />;
+        if (a.o?.length) return <Options key={a.k} label={label} items={Object.fromEntries(a.o.map(o => [o,o]))} value={attrs[a.k]} onChange={v => update(attrs[a.k] === v ? '' : v)} />;
+        const props = { label, value: String(attrs[a.k] ?? ''), onChangeText: update };
+        if (a.type === 'date' || a.type === 'time') return <DateField key={a.k} fields={[props]} mode={a.type}/>;
+        return <Field key={a.k} {...props} keyboardType={a.type === 'number' ? 'decimal-pad' : 'default'} placeholder="" />;
       })}
     </Panel>}
     {step===2 && <>
@@ -304,7 +308,7 @@ function Editor({ user, navigation, id, back, onRetryCategories }) {
       <T size={13} color={C.g}>{l('Tap a photo to make it the cover. Photos upload when you save or submit.', 'मुख्य फोटो छान्न थिच्नुहोस्। सुरक्षित वा पेश गर्दा फोटो अपलोड हुन्छ।')}</T>
       <View style={{ flexDirection:'row', gap: 8, flexWrap:'wrap' }}>{images.map((a,i) =>
         <View key={a.id || a.uri || i}>
-          <Pressable onPress={() => pictures([a,...images.filter(x => x !== a)])}>
+          <Pressable style={{borderRadius:15}} onPress={() => pictures([a,...images.filter(x => x !== a)])}>
             <Image source={{ uri: a.url || a.uri }} contentFit="cover" style={{ width: 82, height: 82, borderRadius: 15, borderWidth: i ? 0 : 3, borderColor:C.y }} />
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={l('Remove photo','फोटो हटाउनुहोस्')} onPress={() => pictures(images.filter((_,j) => j !== i))}

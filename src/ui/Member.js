@@ -1,6 +1,7 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import Pressable from './Pressable';
 import * as Picker from 'expo-image-picker';
 import { C } from '../theme';
 import { post } from '../api';
@@ -11,6 +12,7 @@ import { useCategories } from '../data';
 import { Button, Chip, Input, Skel, T, useBottomGap } from './index';
 import TopBar, { TopBtn, TopPill, useTopGap } from './TopBar';
 import TreePicker from './TreePicker';
+import KeyboardFrame from './KeyboardFrame';
 
 const layout = StyleSheet.create({
   column: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: 18 },
@@ -32,7 +34,7 @@ export function MemberPage({ navigation, title, back = true, children, scroll, s
   const paddingTop = steps ? stepTop + stepHeight + 12 : top;
   const pull = usePullRefresh(onRefresh || refreshAccount, paddingTop);
   const paddingBottom = controls ? controlBottom + controlHeight + 18 : bottom;
-  return <View style={{ flex: 1, backgroundColor: C.bg }}>
+  return <KeyboardFrame style={{ flex: 1, backgroundColor: C.bg }}>
     <ScrollView {...pull.props} ref={scroll} keyboardShouldPersistTaps="handled"
       testID={steps ? 'posting-scroll' : undefined}
       contentContainerStyle={[layout.column, { paddingTop, paddingBottom, gap: 16 }]}>
@@ -61,7 +63,7 @@ export function MemberPage({ navigation, title, back = true, children, scroll, s
       <TopPill style={{ paddingLeft: 16 }}><T w="b" size={18} lines={1} style={{flexShrink:1}}>{title}</T></TopPill>
       {headerRight && <><View style={{flex:1}}/>{headerRight}</>}
     </TopBar>
-  </View>;
+  </KeyboardFrame>;
 }
 
 export function Panel({ title, children }) {

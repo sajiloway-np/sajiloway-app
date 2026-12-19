@@ -1,15 +1,18 @@
 // Settings (menu bar): your account · App (language, look, notifications) · About SajiloWay (privacy, terms, about)
 // · Help & support (contact, FAQ, advertise) · sign out. Website pages open inside the app.
 import React, { useEffect, useState } from 'react';
-import { Alert, Switch, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import Pressable from '../ui/Pressable';
 import { Image } from 'expo-image';
 import Constants from 'expo-constants';
 import { C, getScheme } from '../theme';
 import { getLang, t } from '../i18n';
 import { useApp, useAccountBadges } from '../state';
+import { HAPTIC_LEVELS } from '../haptics';
 import { APP_VERSION } from '../config';
 import { LOGO } from '../logoData';
 import { Button, Icon, Segmented, StackBack, T, useBottomGap } from '../ui';
+import BrandSwitch from '../ui/BrandSwitch';
 import { usePullRefresh } from '../ui/usePullRefresh';
 import { AccountPlaceholder } from '../ui/Member';
 import { NotifSheet } from '../ui/forms';
@@ -36,6 +39,32 @@ function Group({ title, children }) {
     <View style={{ marginTop: 22 }}>
       {title ? <T w="s" size={13} color={C.g} style={{ marginLeft: 6, marginBottom: 8 }}>{title}</T> : null}
       <View style={[s.group, { backgroundColor: C.card, borderColor: C.line }]}>{children}</View>
+    </View>
+  );
+}
+
+function HapticSettings() {
+  const { lang, haptics, changeHaptics, hapticLevel, changeHapticLevel } = useApp();
+  const label = lang === 'ne' ? 'कम्पन' : 'Haptics';
+  const levels = lang === 'ne'
+    ? { subtle: 'हल्का', default: 'सामान्य', strong: 'तीव्र' }
+    : { subtle: 'Subtle', default: 'Default', strong: 'Strong' };
+  return (
+    <View style={[s.block, { borderBottomColor: C.line }]}>
+      <View style={s.blockHead}>
+        {/* Keep the label tappable without nesting the native switch in a button. */}
+        <Pressable onPress={() => changeHaptics(!haptics)} accessible={false} focusable={false}
+          style={[s.blockHead, { flex: 1, minHeight: 38 }]}>
+          <View style={[s.ic, { backgroundColor: C.soft }]}><Icon name="devices" size={19} color={C.k} /></View>
+          <View style={{ flex: 1 }}>
+            <T w="m" size={15.5}>{label}</T>
+            {haptics && <T size={12.5} color={C.g}>{lang === 'ne' ? 'संवेदनशीलता' : 'Sensitivity'}</T>}
+          </View>
+        </Pressable>
+        <BrandSwitch label={label} value={haptics} onValueChange={changeHaptics} />
+      </View>
+      {haptics && <Segmented value={hapticLevel} onChange={changeHapticLevel}
+        items={HAPTIC_LEVELS.map(value => ({ value, label: levels[value] }))} />}
     </View>
   );
 }
@@ -150,9 +179,7 @@ export default function Settings({ navigation, route, active }) {
               ]}
             />
           </View>
-          <Row icon="devices" label={lang === 'ne' ? 'कम्पन' : 'Haptics'}
-            onPress={() => app.changeHaptics(!app.haptics)}
-            right={<Switch accessibilityLabel={lang === 'ne' ? 'कम्पन' : 'Haptics'} value={app.haptics} trackColor={{ true: C.y, false: C.line2 }} onValueChange={app.changeHaptics} />} />
+          <HapticSettings />
           <Row icon="bell"  label={t('Notifications')} onPress={() => setNotifOpen(true)} last />
         </Group>
 

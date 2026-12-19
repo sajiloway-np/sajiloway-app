@@ -1,7 +1,9 @@
 import { usePullRefresh } from '../ui/usePullRefresh';
 import { useSheetScroll } from '../navigator';
+import KeyboardFrame from '../ui/KeyboardFrame';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import Pressable from '../ui/Pressable';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from '../theme';
@@ -30,8 +32,8 @@ export function GoogleButton({ style }) {
   );
 }
 
-export function LoginBody({ mode, setMode, onDone, onGoHome }) {
-  const a = useRef(new Animated.Value(1)).current;
+export function LoginBody({ mode, setMode, onDone, onGoHome, active = true }) {
+  const [a] = useState(() => new Animated.Value(1));
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
@@ -59,7 +61,7 @@ export function LoginBody({ mode, setMode, onDone, onGoHome }) {
         <View style={{ marginTop: 22 }}>
           {mode ? (
             <>
-              <SignInForm key={mode} startMode={mode} onMode={setMode} onDone={onDone} />
+              <SignInForm key={mode} startMode={mode} onMode={setMode} onDone={onDone} active={active} />
               <Button kind="link" icon="back" title={t('Other ways to sign in')} onPress={() => setMode('')} style={{ marginTop: 6 }} />
             </>
           ) : (
@@ -84,7 +86,7 @@ export function LoginBody({ mode, setMode, onDone, onGoHome }) {
   );
 }
 
-export default function Login({ navigation, route }) {
+export default function Login({ navigation, route, active }) {
   const popup = route.name === 'SettingsLogin';
   const top = useTopGap(12);
   const { loadConfig } = useApp();
@@ -95,14 +97,14 @@ export default function Login({ navigation, route }) {
   const [mode, setMode] = useState((route.params && route.params.mode) || '');
   return (
     <View testID={popup ? "settings-login" : "login-page"} style={{ flex: 1, backgroundColor: C.bg }}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <KeyboardFrame offset={popup ? insets.top + 34 : 0} style={{ flex: 1 }}>
         <ScrollView {...sheetScroll} {...pull.props} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
           {/* Split free space evenly. Keep the back and close controls clear when the form needs to scroll. */}
           <View style={[s.spacer, { minHeight: popup ? 30 : top }]} />
-          <LoginBody mode={mode} setMode={setMode} onDone={() => navigation.goBack()} />
+          <LoginBody mode={mode} setMode={setMode} onDone={() => navigation.goBack()} active={active} />
           <View style={[s.spacer, { minHeight: (popup ? 94 : 40) + insets.bottom }]} />
         </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardFrame>
       {pull.indicator}
       {!popup && <TopBar><TopBtn name="back" label={t('Back')} onPress={() => navigation.goBack()} /></TopBar>}
     </View>

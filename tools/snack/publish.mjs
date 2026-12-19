@@ -13,6 +13,22 @@ const endpoint = api + '/v2/snack/' + slug;
 const target = '273f0bf3-68ed-4e14-9758-5c5682600530';
 const version = '58.0.0';
 const name = 'SajiloWay-Preview';
+// These SDK 58 controls were added after the named Snack. Pin the exact
+// Snackager handles and peer metadata without changing that saved project.
+const composeName = '@expo/ui/jetpack-compose';
+const controls = {
+  '@react-native-community/datetimepicker': {
+    version: '9.2.1', wantedVersion: '9.2.1',
+    handle: 'snackager-1/@react-native-community~datetimepicker@9.2.1',
+    peerDependencies: { expo: '^52.0.0', react: '*', 'react-native': '*' },
+  },
+  [composeName]: {
+    version: '58.1.2', wantedVersion: '58.1.2',
+    handle: 'snackager-1/@expo~ui~jetpack-compose@58.1.2',
+    peerDependencies: { expo: '*', react: '*', 'react-dom': '*', 'react-native': '*',
+      'react-native-worklets': '*', '@expo/ui': '58.1.2' },
+  },
+};
 /** @param {string} path */
 const read = path => JSON.parse(readFileSync(path, 'utf8'));
 
@@ -61,9 +77,10 @@ export function buildPayload(saved, prepared, pkg, sha, run) {
   /** @type {Record<string,string>} */
   const versions = {};
   for (const dep of prepared.dependencies) {
-    const resolved = saved.dependencies[dep];
+    const resolved = Object.hasOwn(controls, dep) ? controls[dep] : saved.dependencies[dep];
+    const packageName = dep === composeName ? '@expo/ui' : dep;
     assert.ok(resolved?.version && !resolved.error, 'Missing Snack resolution for ' + dep);
-    assert.equal(resolved.version, pkg.dependencies[dep], 'Check changed Snack dependency ' + dep);
+    assert.equal(resolved.version, pkg.dependencies[packageName], 'Check changed Snack dependency ' + dep);
     versions[dep] = resolved.version;
     dependencies[dep] = resolved;
   }
@@ -104,7 +121,8 @@ export async function publish(env, prepared, pkg, request = json) {
       && remote.manifest.description === body.manifest.description
       && Object.keys(remote.code).length === Object.keys(body.code).length
       && Object.entries(body.code).every(([file, value]) => remote.code[file]?.contents === value.contents)
-      && Object.entries(body.dependencies).every(([dep, value]) => remote.dependencies?.[dep]?.version === value.version)) {
+      && Object.entries(body.dependencies).every(([dep, value]) => remote.dependencies?.[dep]?.version === value.version
+        && (!Object.hasOwn(controls, dep) || remote.dependencies[dep].handle === value.handle))) {
       console.log('Verified all files and dependencies at https://snack.expo.dev/' + id + ' for ' + sha);
       return id;
     }

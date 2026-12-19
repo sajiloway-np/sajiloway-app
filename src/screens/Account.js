@@ -1,7 +1,8 @@
 import MyAds from './MyAds';
 import {goTab} from '../nav';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import Pressable from '../ui/Pressable';
 import { Image } from 'expo-image';
 import { C } from '../theme';
 import { t } from '../i18n';
@@ -9,6 +10,7 @@ import { currentSession, get, post, del } from '../api';
 import { useApp, useAccountBadges } from '../state';
 import { Button, Chip, Skel, T, toast } from '../ui';
 import { Field, MemberPage, Panel, PlaceOrCategory, photos, upload } from '../ui/Member';
+import { useNativeConfirmation } from '../ui/systemDialogs';
 
 export default function Account({ navigation, route, active }) {
   const { me, token,lang } = useApp();
@@ -238,12 +240,15 @@ function Records({ navigation, params, title }) {
     } catch(e) { fail(e.message); }
     finally {wait(false);}
   };
-  const action = (label,url,remove=false,payload) => confirm?.url===url ?
+  const nativeConfirm = useNativeConfirmation(confirm, act, () => ask(null));
+  const action = (label,url,remove=false,payload) => !nativeConfirm && confirm?.url===url ?
     <View style={{gap:8}}>
       <T w="s">{label}?</T>
       <Button small title={ne?'पुष्टि गर्नुहोस्':'Confirm'} busy={busy} onPress={act}/>
       <Button small kind="g" title={t('Cancel')} disabled={busy} onPress={()=>ask(null)}/>
-    </View> : <Button small kind="g" title={label} disabled={busy} onPress={()=>ask({url,remove,payload})}/>;
+    </View> : <Button small kind="g" title={label} disabled={busy} onPress={()=>ask({
+      url, remove, payload, question:label+'?', destructive:remove || payload?.do==='delete'
+    })}/>;
   const path = section==='comments' ? '/items/'+params.ad+'/comments' : listing ? '/me/chats/ad/' + listing : thread ? '/me/chats/' + thread : '/me/' + (section === 'chat' ? 'chats' : section);
   const key = JSON.stringify([path,page,lang]);
   const data = result?.key === key ? result.value : null;

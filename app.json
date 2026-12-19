@@ -33,6 +33,7 @@
     },
     "android": {
       "package": "com.sajiloway.app",
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#ffffff",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -69,7 +70,8 @@
         {
           "color": "#141414"
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "baseUrl": "/sajiloway-app"

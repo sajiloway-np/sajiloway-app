@@ -1,7 +1,8 @@
 // All listings – like the website's listings page: "Post your ad now", search with place and Near me,
 // ads available / page, Filters · Newest · grid or list, "Showing 1–12 of 12 ads", cards that load as you scroll.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Keyboard, ScrollView, Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { FlatList, Keyboard, ScrollView, Platform, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import Pressable from '../ui/Pressable';
 import { usePullRefresh } from '../ui/usePullRefresh';
 import { C, getScheme, shadow } from '../theme';
 import { ff } from '../fonts';
@@ -12,8 +13,10 @@ import { goTab } from '../nav';
 import { useCategories } from '../data';
 import { follow, openWeb } from '../links';
 import { locate } from '../device';
-import { AdCard, BannerCard, Button, CardSkel, Chip, Empty, Icon, IconButton, Input, StackBack, T, toast, useBottomGap } from '../ui';
+import { AdCard, BannerCard, Button, CardSkel, Chip, Empty, Icon, Input, StackBack, T, toast, useBottomGap } from '../ui';
 import Sheet from '../ui/Sheet';
+import ChoiceSheet from '../ui/ChoiceSheet';
+import { showIOSChoices } from '../ui/systemDialogs';
 import TreePicker from '../ui/TreePicker';
 import TopBar, { TopBtn, TopPill, useTopGap } from '../ui/TopBar';
 import { SceneBody } from '../navigator';
@@ -29,7 +32,7 @@ const EMPTY = { q: '', cat: '', loc: '', sort: 'new', pmin: '', pmax: '', cond: 
 // Browser FlatList spacers can cover an entire appended page. Keep fetched rows
 // mounted on web, bounding each additional render with the Load more button.
 function ListingRows(props) {
-  if (Platform.OS !== 'web') return <FlatList {...props} removeClippedSubviews={false} />;
+  if (Platform.OS !== 'web') return <FlatList {...props} removeClippedSubviews={false} automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'} />;
   const { data, renderItem, keyExtractor, ListHeaderComponent, ListEmptyComponent,
     ListFooterComponent, onEndReached, onEndReachedThreshold, ...scroll } = props;
   return <ScrollView {...scroll}>
@@ -59,6 +62,7 @@ export default function Listings({ navigation, route }) {
   const [more, setMore] = useState(false);
   const [err, setErr] = useState('');
   const [sheet, setSheet] = useState('');
+  const nextSheet = useRef('');
   const [draft, setDraft] = useState({});
   const input = useRef(null);
   const [focused, setFocused] = useState(false);
@@ -142,6 +146,29 @@ export default function Listings({ navigation, route }) {
   const submit = () => {
     Keyboard.dismiss();
     setF((x) => ({ ...x, q: q.trim() }));
+  };
+  const setSort = sort => {
+    setF(current => current.sort === sort ? current : { ...current, sort });
+    setSheet('');
+  };
+  const openSort = () => {
+    const choices = SORTS.map(([key, label]) => [key, t(label)]);
+    if (!showIOSChoices({ title: t('Sort'), choices, value: f.sort, onSelect: setSort })) {
+      Keyboard.dismiss();
+      setSheet('sort');
+    }
+  };
+  // UIKit cannot present the category picker while its previous modal is
+  // still dismissing. Wait for the actual dismissal in both directions.
+  const switchFilterSheet = target => {
+    Keyboard.dismiss();
+    if (Platform.OS !== 'ios') return setSheet(target);
+    nextSheet.current = target;
+    setSheet('');
+  };
+  const afterDismiss = () => {
+    if (nextSheet.current) setSheet(nextSheet.current);
+    nextSheet.current = '';
   };
   const selectPlace = (loc) => {
     locationRead.current++;
@@ -279,8 +306,8 @@ export default function Listings({ navigation, route }) {
 
       {/* filters · sort · grid/list */}
       <View style={s.controls}>
-        <Chip icon="filter" label={nFilters ? t('Filters') + ' · ' + nFilters : t('Filters')} on={!!nFilters} onPress={() => { setDraft(f); setSheet('filters'); }} />
-        <Chip icon="sort" label={sortName} onPress={() => setSheet('sort')} />
+        <Chip icon="filter" label={nFilters ? t('Filters') + ' · ' + nFilters : t('Filters')} on={!!nFilters} onPress={() => { Keyboard.dismiss(); setDraft(f); setSheet('filters'); }} />
+        <Chip icon="sort" label={sortName} onPress={openSort} />
         <View style={{ flex: 1 }} />
         <View style={[s.toggle, { backgroundColor: C.card, borderColor: C.line }]}>
           {[['grid', 'grid'], ['list', 'list']].map(([k, ic]) => (
@@ -361,7 +388,7 @@ export default function Listings({ navigation, route }) {
 
       <TopBar>
         <TopPill style={{ paddingLeft: 16, paddingVertical: 4 }}>
-          <View style={{ flexShrink: 1 }}>
+          <View style={{ flexShrink: 1, alignItems: Platform.OS === 'ios' ? 'center' : 'flex-start' }}>
             <T w="b" size={17} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.4 }}>{t('All listings')}</T>
             <T size={11.5} color={C.g} lines={1}>{t('%s ads available', res && !busy ? String(total) : '–')}</T>
           </View>
@@ -372,7 +399,8 @@ export default function Listings({ navigation, route }) {
 
       <TreePicker
         open={sheet === 'cat'}
-        onClose={() => setSheet('filters')}
+        onClose={() => switchFilterSheet('filters')}
+        onDismiss={afterDismiss}
         title={t('Category')}
         all={t('All categories')}
         roots={(cats.list || []).filter((c) => !+c.parent)}
@@ -380,7 +408,7 @@ export default function Listings({ navigation, route }) {
         searchable={cats.list || []}
         placeholder={t('Search categories…')}
         value={draft.cat}
-        onPick={(c) => { setDraft((d) => ({ ...d, cat: c ? c.id : '' })); setSheet('filters'); }}
+        onPick={(c) => { setDraft((d) => ({ ...d, cat: c ? c.id : '' })); switchFilterSheet('filters'); }}
       />
       <TreePicker
         open={sheet === 'loc'}
@@ -394,23 +422,25 @@ export default function Listings({ navigation, route }) {
         value={f.loc}
         onPick={(l) => { selectPlace(l ? l.id : ''); setSheet(''); }}
       />
-      <Sheet open={sheet === 'sort'} onClose={() => setSheet('')} title={t('Sort')}>
+      <ChoiceSheet open={sheet === 'sort'} onClose={() => setSheet('')} title={t('Sort')}>
         {SORTS.map(([k, label]) => (
-          <Pressable key={k} style={[s.row, { borderBottomColor: C.line }]} onPress={() => { setF((x) => ({ ...x, sort: k })); setSheet(''); }}>
+          <Pressable key={k} style={[s.row, { borderBottomColor: C.line }]} onPress={() => setSort(k)}
+            accessibilityRole="button" accessibilityState={{ selected: f.sort === k }}>
             <T w="m" style={{ flex: 1 }}>{t(label)}</T>
             {f.sort === k ? <Icon name="check" size={20} width={2.2} /> : null}
           </Pressable>
         ))}
-      </Sheet>
+      </ChoiceSheet>
       <Sheet
         open={sheet === 'filters'}
+        onDismiss={afterDismiss}
         onClose={() => setSheet('')}
         title={t('Filters')}
         left={<Button kind="o" small title={t('Clear all')} onPress={() => setDraft({ ...draft, cat: '', pmin: '', pmax: '', cond: '', feat: '' })} />}
         right={<Button small title={t('Show results')} onPress={() => { setF((x) => ({ ...x, cat: draft.cat || '', pmin: draft.pmin || '', pmax: draft.pmax || '', cond: draft.cond || '', feat: draft.feat || '' })); setSheet(''); }} />}
       >
         <T w="s" style={s.lbl}>{t('Category')}</T>
-        <Pressable onPress={() => setSheet('cat')} style={[s.pick, { backgroundColor: C.card, borderColor: C.line2 }]} accessibilityRole="button">
+        <Pressable onPress={() => switchFilterSheet('cat')} style={[s.pick, { backgroundColor: C.card, borderColor: C.line2 }]} accessibilityRole="button">
           <Icon name="grid" size={18} />
           <T w="m" style={{ flex: 1 }} lines={1}>{draft.cat && cats.byId && cats.byId[draft.cat] ? cats.byId[draft.cat].name : t('All categories')}</T>
           <Icon name="next" size={17} color={C.g} />

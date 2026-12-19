@@ -5,12 +5,11 @@
 // - navigation.goBack() / canGoBack()
 // - iPhone: swipe from the left edge to go back · Android: the phone's back button goes back
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, BackHandler, Dimensions, PanResponder, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { C } from './theme';
+import { Animated, BackHandler, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { C, getScheme } from './theme';
 import { BlurView } from 'expo-blur';
 import { CloseX } from './ui';
-import { bindSwipeBack, shouldGoBack } from './swipeBack';
-import { getScheme } from './theme';
+import { bindSwipeBack, iosEdgeGesture } from './swipeBack';
 
 const RouteCtx = createContext(null);
 const SheetCtx = createContext(null);
@@ -70,10 +69,11 @@ export const navRef = {
  * or – for pop-ups (modal) – a card sliding up over a dimmed page (swipe down to close).
  */
 function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, insetTop, insetBottom }) {
-  const D = Dimensions.get('window');
+  const D = useWindowDimensions();
   const swipePage = !modal;
   const pageRef = useRef(null);
-  const horizontalTouch = useRef(false);
+  // Shared with nested horizontal scrollers for the lifetime of this card.
+  const horizontalTouch = useMemo(() => ({ current: false }), []);
   const far = modal ? D.height : D.width;
   const [x] = useState(() => new Animated.Value(route.instant ? 0 : far));
   useEffect(() => {
@@ -91,23 +91,23 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
       goBack
     );
   }, [top, swipePage, route.closing, x, goBack]);
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponderCapture: () => { horizontalTouch.current = false; return false; },
-        onMoveShouldSetPanResponderCapture: (_, g) => swipePage && !horizontalTouch.current && g.numberActiveTouches === 1 && g.dx > 8 && g.dx > Math.abs(g.dy),
-        onMoveShouldSetPanResponder: (e, g) => (modal ? g.dy > 8 && Math.abs(g.dx) < 24 : !horizontalTouch.current && g.dx > 8 && g.dx > Math.abs(g.dy)),
-        onPanResponderMove: (e, g) => x.setValue(Math.max(0, modal ? g.dy : g.dx)),
-        onPanResponderRelease: (e, g) => {
-          const d = modal ? g.dy : g.dx;
-          const v = modal ? g.vy : g.vx;
-          if (modal ? d > far * 0.18 || v > 0.6 : d > Math.abs(g.dy) && shouldGoBack(d, v, far)) goBack();
-          else Animated.spring(x, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start();
-        },
-        onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start(),
-      }),
-    [] // eslint-disable-line react-hooks/exhaustive-deps
-  );
+  const pan = useMemo(() => {
+    const restore = () => Animated.spring(x, { toValue: 0, useNativeDriver: ND, bounciness: 0 }).start();
+    if (!modal) {
+      if (Platform.OS !== 'ios') return {};
+      return PanResponder.create(iosEdgeGesture(far, goBack, dx => x.setValue(dx), restore, horizontalTouch)).panHandlers;
+    }
+    // The grab bar keeps its vertical gesture on every platform.
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => g.dy > 8 && Math.abs(g.dx) < 24,
+      onPanResponderMove: (_, g) => x.setValue(Math.max(0, g.dy)),
+      onPanResponderRelease: (_, g) => {
+        if (g.dy > far * 0.18 || g.vy > 0.6) goBack();
+        else restore();
+      },
+      onPanResponderTerminate: restore,
+    }).panHandlers;
+  }, [modal, far, goBack, x, horizontalTouch]);
   const cardPan = useMemo(
     () =>
       PanResponder.create({
@@ -165,7 +165,7 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
         </Animated.View>
         <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateY: x }] }]} pointerEvents="box-none">
           {/* grab bar above the card – swipe it down to close */}
-          <Animated.View style={[s.grabTop, { top: Animated.add(topV, -30) }]} {...pan.panHandlers}>
+          <Animated.View style={[s.grabTop, { top: Animated.add(topV, -30) }]} {...pan}>
             <View style={[s.grab, { backgroundColor: 'rgba(255,255,255,.92)' }]} />
           </Animated.View>
           <Animated.View style={[s.sheet, { top: topV, backgroundColor: C.bg }]} {...(route.name === 'Ad' || route.name === 'Search' ? {} : cardPan.panHandlers)}>
@@ -183,7 +183,7 @@ function Card({ route, top, onClosed, children, goBack, modal, ownClose, half, i
   return (
     <Animated.View ref={pageRef} testID="swipe-page" style={[StyleSheet.absoluteFill, s.card, { backgroundColor: C.bg, transform: [{ translateX: x }] },
       !ND && {touchAction:'pan-y pinch-zoom', overscrollBehaviorX:'contain'}]}
-      {...(top && swipePage && ND ? pan.panHandlers : {})} pointerEvents={top && !route.closing ? 'auto' : 'none'}>
+      {...(top && !route.closing ? pan : {})} pointerEvents={top && !route.closing ? 'auto' : 'none'}>
       <HorizontalCtx.Provider value={horizontalTouch}>{children}</HorizontalCtx.Provider>
       {/* Cross-origin iframe input cannot bubble to the app. Leave a thin
           drag area over its left edge, below the header. */}
@@ -229,15 +229,15 @@ export function SceneBody({ children }) {
  * screens: { Name: { component, params } }         – pages that open on top
  * renderTabBar({ tabs, active, onPress })
  */
-export function Navigator({ tabs, screens, renderTabBar, onReady, insetTop = 0, insetBottom = 0 }) {
+export function Navigator({ tabs, screens, renderTabBar, onReady = undefined, insetTop = 0, insetBottom = 0 }) {
   const first = LAST_TAB && tabs.some((t) => t.key === LAST_TAB) ? LAST_TAB : tabs[0] ? tabs[0].key : 'home';
   const [active, setActive] = useState(first);
   const [mounted, setMounted] = useState(() => ({ [first]: true }));
   const [tabParams, setTabParams] = useState({});
   const [stack, setStack] = useState([]);
   const hist = useRef([first]);
-  const st = useRef({});
-  st.current = { active, stack, tabs };
+  const st = useRef({ active, stack, tabs });
+  React.useLayoutEffect(() => { st.current = { active, stack, tabs }; }, [active, stack, tabs]);
   LAST_TAB = active;
 
   // The dashboard can change the bar: if the open tab was removed, go to the first one.
@@ -322,9 +322,15 @@ export function Navigator({ tabs, screens, renderTabBar, onReady, insetTop = 0, 
     };
   }, [ctl]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Android: the phone's back button.
+  // Android dispatches hardware and system gesture back through BackHandler.
+  // Leave the final Back to the OS and consume repeats while a page exits.
   useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => ctl.goBack());
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      const routes = st.current.stack;
+      if (routes[routes.length - 1]?.closing) return true;
+      return ctl.goBack();
+    });
     return () => sub.remove();
   }, [ctl]);
 

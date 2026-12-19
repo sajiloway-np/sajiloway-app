@@ -1,12 +1,12 @@
 // SajiloWay app – start here.
 // Screens, the floating menu bar, pop-ups, light / dark / auto look, notification taps and re-asking.
 import React, { useEffect, useState } from 'react';
-import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native';
-import * as Haptics from 'expo-haptics';
+import { Animated, Keyboard, Platform, StyleSheet, View } from 'react-native';
+import Pressable from './src/ui/Pressable';
+import { tapHaptic } from './src/haptics';
 import PostAd from './src/screens/PostAd';
 import Account from './src/screens/Account';
 import { StatusBar } from 'expo-status-bar';
-import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
 import { useFonts } from 'expo-font';
@@ -70,18 +70,23 @@ Object.keys(SCREENS).forEach((k) => {
 
 /** The floating menu: two dark pills with the round yellow "+" between them, over a soft fade. */
 function TabBar({ tabs, active, onPress: select }) {
-  const { haptics, refreshMe, syncSaved } = useApp();
+  const { haptics, hapticLevel, refreshMe, syncSaved } = useApp();
   const onPress = key => {
-    if (haptics) {
-      if (Platform.OS === 'web') {
-        if (typeof navigator !== 'undefined') navigator.vibrate?.(12);
-      } else Haptics.selectionAsync().catch(() => {});
-    }
+    tapHaptic(haptics, hapticLevel);
     select(key);
     if (key === 'saved' || key === 'settings') syncSaved();
     if (key === 'settings' || key === 'post') refreshMe();
   };
   const insets = useSafeAreaInsets();
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  // Android floats absolutely positioned controls above a resized window.
+  if (keyboardOpen) return null;
   const mid = tabs.findIndex((x) => x.key === 'post');
   const leftTabs = mid > -1 ? tabs.slice(0, mid) : tabs.slice(0, Math.ceil(tabs.length / 2));
   const rightTabs = mid > -1 ? tabs.slice(mid + 1) : tabs.slice(Math.ceil(tabs.length / 2));
@@ -208,8 +213,9 @@ function useNotificationTaps(ready) {
 
 function Root() {
   const app = useApp();
+  const insets = useSafeAreaInsets();
   useNotificationTaps(app.ready && app.onboarded);
-  if (!app.ready) return <View style={{ flex:1, backgroundColor:C.bg, paddingTop:32 }}><Loading /></View>;
+  if (!app.ready) return <View style={{ flex:1, backgroundColor:C.bg, paddingTop:Math.max(32, insets.top) }}><Loading /></View>;
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <StatusBar style={app.scheme === 'dark' ? 'light' : 'dark'} />
@@ -246,7 +252,7 @@ const s = StyleSheet.create({
   wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 10, alignItems: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   pill: { flexDirection: 'row', height: 60, borderRadius: 30, paddingHorizontal: 8, alignItems: 'center' },
-  item: { width: 56, height: 60, alignItems: 'center', justifyContent: 'center' },
+  item: { width: 56, borderRadius: 30, height: 60, alignItems: 'center', justifyContent: 'center' },
   ic: { width: 44, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 4, height: 4, borderRadius: 2, marginTop: 3 },
   plus: { width: 66, height: 66, borderRadius: 33, backgroundColor: '#ffdd00', alignItems: 'center', justifyContent: 'center', borderWidth: 4 },

@@ -2,8 +2,10 @@
 // Pages slide in by themselves (no scrolling needed – works the same on every phone and browser).
 // Back: the header button or a swipe right. Words come from the dashboard (App → Settings → Welcome).
 import { usePullRefresh } from '../ui/usePullRefresh';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, KeyboardAvoidingView, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import KeyboardFrame from '../ui/KeyboardFrame';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, BackHandler, Easing, PanResponder, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Pressable from '../ui/Pressable';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from '../theme';
@@ -14,6 +16,7 @@ import * as store from '../storage';
 import { Button, Icon, LOGO, T, toast } from '../ui';
 import { TopBtn, TopPill } from '../ui/TopBar';
 import { LoginBody } from './Login';
+import { iosEdgeGesture } from '../swipeBack';
 
 const ND = Platform.OS !== 'web';
 const STD = {
@@ -73,32 +76,42 @@ export default function Onboarding() {
   const [busy, setBusy] = useState(false);
   const pull = usePullRefresh(() => app.loadConfig(true), 8, !busy);
   const [form, setForm] = useState('');
-  const slide = useRef(new Animated.Value(0)).current; // 1 = coming from the right, -1 = from the left
-  const iRef = useRef(0);
+  const [slide] = useState(() => new Animated.Value(0)); // 1 = coming from the right, -1 = from the left
 
-  const go = (n) => {
+  const go = useCallback((n) => {
     if (n < 0 || n > 3) return;
-    slide.setValue(n > iRef.current ? 1 : -1);
-    iRef.current = n;
+    slide.setValue(n > i ? 1 : -1);
     setI(n);
-  };
+  }, [i, slide]);
   // Slide the new page in once it is on screen (starting earlier can leave it stuck half-way).
   useEffect(() => {
     const a = Animated.spring(slide, { toValue: 0, useNativeDriver: ND, speed: 18, bounciness: 3 });
     a.start();
     return () => a.stop();
   }, [i, slide]);
-  const back = () => (form && iRef.current === 3 ? setForm('') : go(iRef.current - 1));
+  const back = useCallback(() => {
+    if (ND && busy) return;
+    if (form && i === 3) setForm('');
+    else go(i - 1);
+  }, [busy, form, go, i]);
 
-  // Swipe right to go back.
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (e, g) => iRef.current > 0 && g.dx > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
-        onPanResponderRelease: (e, g) => (g.dx > 70 || g.vx > 0.5) && back(),
-      }),
-    [form] // eslint-disable-line react-hooks/exhaustive-deps
-  );
+  // The main navigator isn't mounted until onboarding is complete.
+  useEffect(() => {
+    if (Platform.OS !== 'android' || i === 0) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      back();
+      return true;
+    });
+    return () => sub.remove();
+  }, [back, i]);
+  const pan = useMemo(() => {
+    if (!i || Platform.OS === 'android') return {};
+    if (Platform.OS === 'ios') return PanResponder.create(iosEdgeGesture(width, back)).panHandlers;
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => g.dx > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+      onPanResponderRelease: (_, g) => (g.dx > 70 || g.vx > 0.5) && back(),
+    }).panHandlers;
+  }, [back, i, width]);
 
   const allowLocation = async () => {
     setBusy(true);
@@ -151,7 +164,7 @@ export default function Onboarding() {
           onPress={() => changeLang(lang === 'ne' ? 'en' : 'ne')} />
         <Pressable testID="welcome-theme" role="switch" aria-checked={dark}
           accessibilityLabel={t('Dark')} onPress={() => setThemeMode(dark ? 'light' : 'dark')}
-          style={({ pressed }) => pressed && { opacity: 0.8 }}>
+          style={({ pressed }) => [{ borderRadius: 23 }, pressed && { opacity: 0.8 }]}>
           <TopPill style={s.mode}>
             <ModeHighlight dark={dark} />
             <View style={s.choice}>
@@ -169,23 +182,23 @@ export default function Onboarding() {
   // Step 4: the real login screen, full screen.
   if (i === 3) {
     return (
-      <View style={{ flex: 1, backgroundColor: C.bg }} {...pan.panHandlers}>
+      <View style={{ flex: 1, backgroundColor: C.bg }} {...pan}>
         {header}
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        <KeyboardFrame style={{ flex: 1 }}>
           <Animated.View style={[{ flex: 1 }, move]}>
             <ScrollView {...pull.props} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 22, paddingTop: 6, paddingBottom: insets.bottom + 30, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
               <LoginBody width={Math.min(width, 560) - 44} mode={form} setMode={setForm} onDone={finishOnboarding} onGoHome={finishOnboarding} />
             </ScrollView>
             {pull.indicator}
           </Animated.View>
-        </KeyboardAvoidingView>
+        </KeyboardFrame>
       </View>
     );
   }
 
   const pg = pages[i];
   return (
-    <View style={{ flex: 1, backgroundColor: dark ? C.bg : C.y }} {...pan.panHandlers}>
+    <View style={{ flex: 1, backgroundColor: dark ? C.bg : C.y }} {...pan}>
       {header}
       <Animated.View style={[{ flex: 1 }, move]}>
         <ScrollView {...pull.props} showsVerticalScrollIndicator={false}

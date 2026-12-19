@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, View } from 'react-native';
+import { Animated, Easing, Platform, View } from 'react-native';
+import Pressable from './Pressable';
 import { Image } from 'expo-image';
 import { getLang } from '../i18n';
 

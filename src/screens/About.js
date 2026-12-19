@@ -1,12 +1,16 @@
 import { usePullRefresh } from '../ui/usePullRefresh';
 import React from 'react';
-import { Platform, ScrollView, View, Text, Pressable } from 'react-native';
+import { Platform, ScrollView, View, Text } from 'react-native';
+import Pressable from '../ui/Pressable';
+import { StatusBar } from 'expo-status-bar';
 import { useApp } from '../state';
 import { useCategories } from '../data';
 import { t } from '../i18n';
 import { goTab } from '../nav';
 import TopBar, { TopBtn, useTopGap } from '../ui/TopBar';
-import { useBottomGap } from '../ui';
+import { T, useBottomGap } from '../ui';
+import { PageHero, PageLabel } from './InfoHero';
+import { footer, footerIn } from './infoNativeStyles';
 
 // Copy and responsive rules from UMC 1.9.61 templates/about.php and info.css.
 // Only the app's existing category/location cache is needed at runtime.
@@ -18,7 +22,7 @@ const card = { padding: 24, borderRadius: 20, backgroundColor: 'white', borderWi
 const section = { paddingVertical: 56 };
 const native = {
   'ip-w': { paddingHorizontal: 16, gap: 28 },
-  'ip-hero': { backgroundColor: '#faf7e9', paddingVertical: 40 },
+  'ip-hero-in': { gap: 24, paddingVertical: 40 },
   'ip-hero-b': { ...row, marginTop: 26 },
   'ip-hcard': { padding: 24, backgroundColor: ink, borderRadius: 24 },
   'ip-strip-in': { gap: 0 },
@@ -30,8 +34,7 @@ const native = {
   'ip-steps': { gap: 14 }, 'ip-step': { ...card, backgroundColor: '#1e1e1c', borderColor: '#2c2c29' },
   'ip-yband': { backgroundColor: yellow, paddingVertical: 64 }, 'ip-ynote': card,
   'ip-locs': { ...row }, 'ip-cta': { ...card, gap: 24 }, 'ip-cta-b': row,
-  'ip-final': { paddingHorizontal: 16, paddingVertical: 40 },
-  'ip-final-in': { backgroundColor: yellow, borderRadius: 20, padding: 20, gap: 20 },
+  'ip-final': footer, 'ip-final-in': footerIn, 'ip-final-actions': { gap: 10 },
 };
 const css = `
 @font-face{font-family:AboutInter;src:url("./info/inter-latin.woff") format("woff");font-weight:400 800;font-display:swap}
@@ -268,6 +271,7 @@ const copy =
 
 function block(tag, classes, ...children) {
   if (web) return h(tag, { className: classes }, ...children);
+  if (classes === 'ip-hero') return h(PageHero, null, ...children);
   return h(View, { style: classes.split(' ').map(c => native[c]) }, ...children);
 }
 const box = (classes, ...children) => block('div', classes, ...children);
@@ -275,12 +279,17 @@ const wrap = (classes, ...children) => box('ip-w ' + classes, ...children);
 const band = (classes, ...children) => block('section', classes, ...children);
 function line(tag, value, size, color, weight = '400', extra = {}, classes = '') {
   if (web) return h(tag, { className: classes }, value);
-  return h(Text, { accessibilityRole: tag === 'h1' || tag === 'h2' ? 'header' : undefined,
-    style: { fontSize: size, color, fontWeight: weight, lineHeight: Math.ceil(size * 1.5), ...extra } }, value);
+  if (classes === 'ip-eb') return h(PageLabel, { dark: color !== muted, children: value });
+  return h(T, { accessibilityRole: tag === 'h1' || tag === 'h2' ? 'header' : undefined,
+    size, color, w: weight === '700' ? 'b' : weight === '600' ? 's' : 'r',
+    style: { lineHeight: Math.ceil(size * 1.5), ...extra }, children: value });
 }
 function action(classes, onPress, style, ...children) {
   if (web) return h('a', { className: classes, href: '#', onClick: e => { e.preventDefault(); onPress(); } }, ...children);
   return h(Pressable, { accessibilityRole: 'link', onPress, style }, ...children);
+}
+function listings(params) {
+  goTab('listings', { key: Date.now(), cat: '', loc: '', ...params });
 }
 function places(data) {
   const groups = new Map();
@@ -293,7 +302,7 @@ function places(data) {
   return [...rows.map(g => g[0]), ...rows.map(g => g[1])].filter(Boolean).slice(0, 9);
 }
 
-export default function About({ navigation }) {
+export default function About({ navigation, active }) {
   const { lang, changeLang } = useApp();
   const data = useCategories();
   const top = useTopGap(8);
@@ -307,33 +316,37 @@ export default function About({ navigation }) {
   const title = (id, size = 28, dark = false) => line('h2', msg(id), size, dark ? 'white' : ink, '700',
     { letterSpacing: ne ? 0 : -1, lineHeight: Math.ceil(size * (ne ? 1.4 : 1.1)), marginTop: 12 }, size === 30 ? 'ip-h2' : '');
   const heading = (id, dark = false) => box('',
-    line('span', (web ? '' : '━  ') + msg(id), 11.5, dark ? '#a9a8a1' : muted, '600',
+    line('span', msg(id), 11.5, dark ? '#a9a8a1' : muted, '600',
       { textTransform: 'uppercase', letterSpacing: ne ? 0 : 1.5 }, 'ip-eb'), title(id + 1, 30, dark));
   const lead = (id, dark = false) => line('p', msg(id), 15, dark ? '#b9b8b1' : muted, '400', { marginTop: 12 }, 'ip-lead');
-  const listings = params => goTab('listings', { key: Date.now(), cat: '', loc: '', ...params });
   const page = key => () => navigation.push('Info', { page: key });
-  const button = (id, press, black = false) => action(black ? 'ip-btn k' : 'ip-btn', press,
-    { ...card, borderRadius: 40, padding: 13, backgroundColor: black ? ink : 'white', marginTop: id === 54 ? 14 : 0 },
+  const button = (id, press, black = false, final = false) => action(black ? 'ip-btn k' : 'ip-btn', press,
+    { ...card, borderRadius: final ? 12 : 24, paddingVertical: 12, paddingHorizontal: 14, minHeight: id === 54 ? 42 : 48,
+      justifyContent: 'center', alignItems: 'center', backgroundColor: black ? ink : 'white', marginTop: id === 54 ? 14 : 0 },
     web ? msg(id) : line('span', msg(id), 14, black ? 'white' : ink, '600'),
     id === 54 && web ? ' →' : null);
-  const buttons = cls => box(cls, button(31, () => goTab('post'), true), button(32, () => listings({})));
+  const buttons = cls => {
+    const final = cls === 'ip-cta-b';
+    return box(!web && final ? 'ip-final-actions' : cls, button(31, () => goTab('post'), true, final), button(32, () => listings({}), false, final));
+  };
   const cats = (data.list || []).filter(c => !+c.parent).slice(0, 4);
   const cities = places(data);
   const tile = (c, i) => {
     const desc = String(c.desc || c.description || descriptions[c.slug]?.[ne ? 1 : 0] || '').split(/\s+/);
     return action('ip-tile', () => listings({ cat: c.id }),
-      { ...card, padding: 20, backgroundColor: [paper, '#fff3c4', '#e9f4ec', ink][i] },
+      { ...card, borderRadius: 18, padding: 20, gap: 4, borderColor: ['#ecebe6', '#f6e7a8', '#d6eadb', ink][i], backgroundColor: [paper, '#fff3c4', '#e9f4ec', ink][i] },
       line('b', c.name, 15, i === 3 ? 'white' : ink, '600'),
       desc[0] ? line('small', desc.slice(0, 10).join(' ') + (desc.length > 10 ? '…' : ''), 12.5, i === 3 ? 'white' : muted) : null);
   };
   const cityTile = (city, i) => action('ip-loc', () => listings({ loc: city.id }),
-    { ...card, padding: 14, width: '48%', backgroundColor: [paper, '#fffaf0', '#f3f9f4'][i % 3] },
+    { ...card, borderRadius: 16, padding: 14, width: '48%', borderColor: ['#ecebe6', '#f6e7a8', '#d6eadb'][i % 3],
+      backgroundColor: [paper, '#fffaf0', '#f3f9f4'][i % 3] },
     block('span', '', line('b', city.name, 15, ink, '600'), line('small', city.region || data.locById?.[city.parent]?.name || '', 12, muted)),
     web ? '→' : null);
   const body = [
     band('ip-hero', wrap('ip-hero-in',
       box('', line('span', msg(28), 11, muted, '600', { textTransform: 'uppercase', letterSpacing: ne ? 0 : 1.4 }, 'ip-eb'),
-        line('h1', msg(29), 44, ink, '700', { marginVertical: 16, lineHeight: ne ? 60 : 47, letterSpacing: ne ? 0 : -2 }),
+        line('h1', msg(29), 44, ink, '700', { marginTop: 16, marginBottom: 14, lineHeight: ne ? 60 : 44, letterSpacing: ne ? 0 : -2 }),
         p(30, muted, 15.5), buttons('ip-hero-b')),
       block('aside', 'ip-hcard', label(msg(33), '#a9a8a1'), bold(34, yellow, 20), p(35, '#cfcec7', 15.5)))),
     band('ip-strip', wrap('ip-strip-in', ...[0, 2, 4, 6].map((id, i) => box('ip-si',
@@ -355,6 +368,7 @@ export default function About({ navigation }) {
     band('ip-final', box('ip-final-in', box('', bold(62, ink, 21), p(63, ink, 14)), buttons('ip-cta-b'))),
   ];
   return h(View, { style: { flex: 1, backgroundColor: 'white' } },
+    active && !web ? h(StatusBar, { style: 'dark' }) : null,
     h(ScrollView, { ...pull.props, contentContainerStyle: { paddingTop: top, paddingBottom: bottom } },
       web ? h('style', null, css) : null,
       web ? h('div', { className: 'ip', id: 'umc-about', lang: ne ? 'ne' : 'en' }, ...body) : box('', ...body)),

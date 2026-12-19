@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { publish } from './publish.mjs';
+import { buildPayload, publish } from './publish.mjs';
 
 // Keep fake publication logs out of the real workflow output.
 test.beforeEach(t => { t.mock.method(console, 'log', () => {}); });
@@ -66,4 +66,27 @@ test('wrong Snack, changed package, draft, stale run and wrong branch never writ
 test('never accept an external URL as a snapshot identifier', async () => {
   const f = fixture({resultId:'https://example.com'});
   await assert.rejects(publish(env, prepared, pkg, f.request), /Invalid Expo snapshot ID/);
+});
+
+test('only verified SDK 58 controls can extend the saved dependency list', async () => {
+  const dep = '@react-native-community/datetimepicker';
+  const compose = '@expo/ui/jetpack-compose';
+  const source = { ...prepared, dependencies: [...prepared.dependencies, dep, compose] };
+  const app = { dependencies: { ...pkg.dependencies, [dep]: '9.2.1', '@expo/ui': '58.1.2' } };
+  const body = buildPayload(snack, source, app, env.GITHUB_SHA, env.GITHUB_RUN_NUMBER);
+  assert.equal(body.dependencies[dep].handle, 'snackager-1/@react-native-community~datetimepicker@9.2.1');
+  assert.equal(body.dependencies[compose].handle, 'snackager-1/@expo~ui~jetpack-compose@58.1.2');
+  assert.equal(snack.dependencies[dep], undefined);
+  assert.equal(snack.dependencies[compose], undefined);
+  const f = fixture();
+  assert.equal(await publish(env, source, app, f.request), 'snapshot_321');
+  app.dependencies[dep] = '9.2.2';
+  await assert.rejects(publish(env, source, app, fixture().request), /changed Snack dependency/);
+  app.dependencies[dep] = '9.2.1';
+  app.dependencies['@expo/ui'] = '58.1.3';
+  await assert.rejects(publish(env, source, app, fixture().request), /changed Snack dependency/);
+  app.dependencies['@expo/ui'] = '58.1.2';
+  source.dependencies.push('not-installed');
+  await assert.rejects(publish(env, source, app, fixture().request), /Missing Snack resolution/);
+  assert.equal(f.count(), 1);
 });

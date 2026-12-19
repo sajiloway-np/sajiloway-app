@@ -1,6 +1,6 @@
 // Saved ads (menu bar). Members: from the account · guests: kept on this phone. Pull down to refresh.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, View, useWindowDimensions } from 'react-native';
+import { FlatList, Platform, View, useWindowDimensions } from 'react-native';
 import { usePullRefresh } from '../ui/usePullRefresh';
 import { C } from '../theme';
 import { getLang, t } from '../i18n';
@@ -89,7 +89,7 @@ export default function Saved({ navigation, route }) {
       {pull.indicator}
       <TopBar>
         <TopPill style={{ paddingLeft: 16, paddingVertical: 4 }}>
-          <View style={{ flexShrink: 1 }}>
+          <View style={{ flexShrink: 1, alignItems: Platform.OS === 'ios' ? 'center' : 'flex-start' }}>
             <T w="b" size={17} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.5 }}>{t('Saved ads')}</T>
             {list.length ? <T size={11.5} color={C.g}>{t('%s ads', list.length)}</T> : null}
           </View>

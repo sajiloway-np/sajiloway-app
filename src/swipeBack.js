@@ -4,6 +4,43 @@ export function shouldGoBack(distance, velocity, width) {
   return distance >= Math.min(88, width * 0.21) || (distance >= 32 && velocity >= 0.38);
 }
 
+// Page navigation on iOS starts on the screen edge. Once a touch turns
+// vertical, the scroll view owns it until release, even if it later drifts.
+export function iosEdgeGesture(width, back, move = null, restore = () => {}, horizontalTouch = { current: false }) {
+  let eligible = false;
+  let offset = 0;
+  return {
+    onStartShouldSetPanResponderCapture: (e, g) => {
+      const x = e.nativeEvent.pageX;
+      horizontalTouch.current = false;
+      eligible = g.numberActiveTouches === 1 && x >= 0 && x <= 28;
+      return false;
+    },
+    onMoveShouldSetPanResponderCapture: (_, g) => {
+      if (!eligible || Math.max(Math.abs(g.dx), Math.abs(g.dy)) < 8) return false;
+      eligible = !horizontalTouch.current && g.numberActiveTouches === 1 && g.dx > Math.abs(g.dy) * 1.2;
+      offset = g.dx; // PanResponder resets dx when it grants the gesture.
+      return eligible;
+    },
+    onPanResponderGrant: () => move?.(offset),
+    onPanResponderStart: (_, g) => {
+      if (g.numberActiveTouches > 1) {
+        eligible = false;
+        restore();
+      }
+    },
+    onPanResponderMove: (_, g) => {
+      if (eligible) move?.(Math.max(0, offset + g.dx));
+    },
+    onPanResponderRelease: (_, g) => {
+      const dx = offset + g.dx;
+      if (eligible && dx > Math.abs(g.dy) && shouldGoBack(dx, g.vx, width)) back();
+      else restore();
+    },
+    onPanResponderTerminate: restore,
+  };
+}
+
 function canStart(page, event) {
   const target = event.target;
   if (target.closest?.('input, textarea, select, [contenteditable=true], [role=slider], [role=dialog], .sw-overlay')) return false;
