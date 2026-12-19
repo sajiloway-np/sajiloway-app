@@ -70,7 +70,7 @@ Object.keys(SCREENS).forEach((k) => {
   PAGES['S_' + k] = { component: SCREENS[k][0], params: Object.assign({ stacked: 1 }, SCREENS[k][1]) };
 });
 
-/** The floating menu: two dark pills with the round yellow "+" between them, over a soft fade. */
+/** The floating menu sits above the fade at the bottom of the screen. */
 function TabBar({ tabs, active, onPress: select }) {
   const { refreshMe, syncSaved } = useApp();
   const feedback = React.useContext(TapFeedback);
@@ -95,10 +95,11 @@ function TabBar({ tabs, active, onPress: select }) {
   const leftTabs = mid > -1 ? tabs.slice(0, mid) : tabs.slice(0, Math.ceil(tabs.length / 2));
   const rightTabs = mid > -1 ? tabs.slice(mid + 1) : tabs.slice(Math.ceil(tabs.length / 2));
   const plus = mid > -1 ? tabs[mid] : null;
+  const menuInset = Math.max(insets.bottom, 12);
   const item = (tab) => <TabItem key={tab.key} tab={tab} on={tab.key === active} onPress={() => onPress(tab.key)} />;
   return (
-    <View pointerEvents="box-none" style={[s.wrap, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-      <ScrollEdge bottom />
+    <View pointerEvents="box-none" style={[s.wrap, { paddingBottom: menuInset }]}>
+      <ScrollEdge bottom height={menuInset} />
       <View style={s.row} accessibilityRole="tablist">
         <View style={[s.pill, shadow()]}>
           <GlassLayer radius={30} color={C.dk} dark />

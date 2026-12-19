@@ -34,11 +34,11 @@ function nativeEdge() {
 }
 const edge = nativeEdge();
 
-// Fill only the existing floating control area. Its safe-area padding and
-// row determine the size. The scroll view passes behind the live material.
-export function ScrollEdge({ bottom = false, lightSurface = false }) {
+// Fade to transparent at the inner edge of the safe-area padding, before
+// the header or menu row. Keep the full material strength at the screen edge.
+export function ScrollEdge({ height, bottom = false, lightSurface = false }) {
   const reduced = useContext(ReduceTransparency);
-  if (Platform.OS === 'web') return null;
+  if (Platform.OS === 'web' || !(height > 0)) return null;
   const scheme = lightSurface ? 'light' : getScheme();
   const bg = lightSurface ? '#ffffff' : C.bg;
   const start = { x: 0.5, y: bottom ? 1 : 0 };
@@ -47,7 +47,8 @@ export function ScrollEdge({ bottom = false, lightSurface = false }) {
   // introducing a blur target or changing the system bar background.
   const material = !reduced && edge;
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none" accessible={false} accessibilityElementsHidden>
+    <View style={[styles.edge, bottom ? { bottom: 0, height } : { top: 0, height }]}
+      pointerEvents="none" accessible={false} accessibilityElementsHidden>
       {material && <EdgeMaterial scheme={scheme} start={start} end={end} />}
       <LinearGradient style={StyleSheet.absoluteFill} start={start} end={end}
         colors={material
@@ -122,5 +123,6 @@ function IOSGlassProvider({ children }) {
 }
 
 const styles = StyleSheet.create({
+  edge: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
   clip: { overflow: 'hidden' },
 });

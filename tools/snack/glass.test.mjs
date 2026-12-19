@@ -38,7 +38,7 @@ function render(os, {
   }
   const { GlassLayer, GlassProvider, ScrollEdge } = loadModule('src/ui/GlassLayer.js', modules);
   const html = renderToStaticMarkup(h(GlassProvider, null, h(host('Scene'), null,
-    edge && h(ScrollEdge, edge),
+    edge && h(ScrollEdge, { height: edge.bottom ? 34 : top, ...edge }),
     control && h(GlassLayer, { color: accent ? '#ffdd00' : '#141414', radius: 30, dark: !accent, interactive: true }), 'All listings')));
   assert.equal(html, 'All listings');
   return seen;
@@ -86,6 +86,23 @@ function checkFade(colors, start, end, bottom) {
   assert.equal(alpha.at(-1), 0);
   assert.ok(alpha.every((value, i) => !i || value <= alpha[i - 1]));
 }
+
+test('the fade stops before the control row and disappears when there is no edge space', () => {
+  for (const os of ['ios', 'android']) for (const bottom of [false, true]) {
+    for (const height of [0, 12, 20, 24, 34, 44, 59, 62]) {
+      const views = render(os, { edge: { bottom, height } });
+      if (height === 0) {
+        assert.deepEqual(views.map(v => v.name), ['Scene']);
+        continue;
+      }
+      const frame = views.find(v => v.name === 'View').style;
+      assert.deepEqual(frame, {
+        position: 'absolute', left: 0, right: 0, overflow: 'hidden',
+        [bottom ? 'bottom' : 'top']: 0, height,
+      });
+    }
+  }
+});
 
 test('iOS masks the native material and fades its matching tint inward at both edges', () => {
   for (const bottom of [false, true]) for (const scheme of ['light', 'dark']) {

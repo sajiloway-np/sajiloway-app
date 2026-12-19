@@ -1,4 +1,4 @@
-// The edge sits behind the floating title, profile pill and action buttons.
+// The edge ends above the floating title, profile pill and action buttons.
 import React, { useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import Pressable from './Pressable';
@@ -99,7 +99,7 @@ export default function TopBar({ children = undefined, heading = undefined, twoL
   const back = goBack && <TopBtn name="back" label={t('Back')} onPress={goBack} />;
   return (
     <View pointerEvents="box-none" style={[{ position: 'absolute', left: side, right: side, top: 0, paddingTop: insets.top }, style]}>
-      <ScrollEdge lightSurface={lightSurface} />
+      <ScrollEdge height={insets.top} lightSurface={lightSurface} />
       <View pointerEvents="box-none" style={s.row}>
         {heading && Platform.OS === 'ios' ? (
           <IOSHeader heading={heading} back={back} twoLines={twoLines}>{children}</IOSHeader>
