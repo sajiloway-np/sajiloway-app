@@ -23,7 +23,10 @@ function tint() {
 }
 
 function Surface({ style, children, interactive = false }) {
-  if (Platform.OS !== 'ios') return <Glass intensity={40} style={[tint(), style]}>{children}</Glass>;
+  if (Platform.OS !== 'ios') return <Glass intensity={40} style={[tint(), style]}>
+    {Platform.OS === 'web' && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: C.card + '66' }]} />}
+    {children}
+  </Glass>;
   return (
     <View style={[style, { borderColor: tint().borderColor }]}>
       <GlassLayer radius={StyleSheet.flatten(style).borderRadius} color={getScheme() === 'dark' ? C.soft : C.card} interactive={interactive} />
@@ -51,7 +54,7 @@ export function TopPill({ children, style = undefined, onPress = undefined, labe
 export function TopBtn({ name = undefined, text = undefined, onPress, label, fill = undefined, color = undefined }) {
   const tap = React.useContext(TapFeedback);
   const language = text === 'EN' || text === 'ने';
-  const select = language && tap && onPress ? event => { const result = onPress(event); tap(); return result; } : onPress;
+  const select = (language || name === 'back') && tap && onPress ? event => { const result = onPress(event); tap(); return result; } : onPress;
   return (
     <Pressable onPress={select} hitSlop={6} accessibilityRole="button" accessibilityLabel={label || name} style={({ pressed }) => [{ borderRadius: 23 }, pressed && { transform: [{ scale: 0.93 }] }]}>
       <Surface style={s.btn} interactive>

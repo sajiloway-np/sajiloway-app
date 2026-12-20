@@ -1,4 +1,4 @@
-// Home: glass header · banner slides · search (rolling words) · live listings · the website's categories ·
+// Home: optional hero · live listings · sponsored slides · the website's categories ·
 // New on SajiloWay (3×2) · Popular places · Seller of the Week · pull down to refresh.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -23,11 +23,13 @@ import { NotifSheet } from '../ui/forms';
 import VideoSheet from '../ui/VideoSheet';
 import RecentAds from '../ui/RecentAds';
 import BusinessAd, { openBusinessAd } from '../ui/BusinessAd';
+import HomeHero, { heroSlides } from '../ui/HomeHero';
+import { useTapAction } from '../haptics';
 import { featuredCount } from '../businessAds';
 
 function LiveCategory({ label, selected, onPress }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected }}
+    <Pressable onPress={useTapAction(onPress, !selected)} accessibilityRole="button" accessibilityState={{ selected }}
       style={({ pressed }) => [s0.category, { backgroundColor: selected ? C.y : C.ySoft, opacity: pressed ? 0.8 : 1 }]}>
       <T w={selected ? 'b' : 'm'} size={13.5} color={selected ? C.yInk : C.k} lines={1} style={{ maxWidth: 200 }}>{label}</T>
     </Pressable>
@@ -39,10 +41,11 @@ export function Announcement() {
   const { config } = useApp();
   const nav = useNavigation();
   const a = config && config.announcement;
+  const open = useTapAction(() => follow(nav, a.link, a.app));
   if (!a || !a.text) return null;
   const pal = { yellow: [C.y, '#141414'], dark: [C.dk, '#fff'], red: [C.red, '#fff'], green: [C.green, '#fff'], blue: [C.blue, '#fff'], light: [C.card, C.k] }[a.color] || [C.y, '#141414'];
   return (
-    <Pressable onPress={(a.link || a.app) ? () => follow(nav, a.link, a.app) : undefined} style={[s0.ann, { backgroundColor: pal[0] }]} accessibilityRole={a.link ? 'link' : 'text'}>
+    <Pressable onPress={(a.link || a.app) ? open : undefined} style={[s0.ann, { backgroundColor: pal[0] }]} accessibilityRole={a.link ? 'link' : 'text'}>
       {({ pressed }) => (
         <>
       <T w="s" size={13.5} color={pal[1]} center style={{ flex: 1 }}>{a.text}</T>
@@ -108,6 +111,11 @@ export default function Home({ navigation, active }) {
   const mine = me && me.me ? me.me : null; // the signed-in person (name, photo)
   const cats = useCategories();
   const top = useTopGap(8);
+  const [failedArt, setFailedArt] = useState([]);
+  const slides = useMemo(() => heroSlides(config?.hero).filter(item => !failedArt.includes(item.image)), [config?.hero, failedArt]);
+  const hasHero = slides.length > 0;
+  const browseCategories = useTapAction(() => navigation.navigate('Categories'));
+  const chooseCategory = useTapAction(c => goTab('listings', { cat: c.id, key: Date.now() }));
   const bottom = useBottomGap(10);
   const [fallback, setFallback] = useState(null);
   const [liveCat, setLiveCat] = useState(0);
@@ -221,6 +229,7 @@ export default function Home({ navigation, active }) {
     if (liveCat) reloadCategory(true);
   }, [app.adsVersion, liveCat, reloadLatest, reloadFeatured, reloadCategory]);
   const pull = usePullRefresh(async () => {
+    setFailedArt([]);
     const [[, latestAds], selected] = await Promise.all([
       load(), LC.reload(true), cats.reload(), app.loadConfig(true),
       app.token && app.refreshAccount(),
@@ -239,15 +248,14 @@ export default function Home({ navigation, active }) {
       <ScrollView
         ref={homeScroll}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingTop: top, paddingBottom: bottom, width: W, alignSelf: 'center' }}
+        contentContainerStyle={{ paddingTop: hasHero ? 0 : top, paddingBottom: bottom, width: W, alignSelf: 'center' }}
         {...pull.props}
       >
+        {hasHero && <HomeHero key={W + '-' + slides.length} slides={slides} onError={uri => setFailedArt(prev => [...prev, uri])} width={W} top={top} navigation={navigation}
+          active={active && !playing && !notifOpen && !pull.refreshing} />}
+        {hasHero && <View pointerEvents="none" style={[s0.heroLip, { backgroundColor: C.bg }]} />}
+        {config?.announcement?.text && hasHero && <View style={{ height: 30 }} />}
         <Announcement />
-        {B.loading ? <View style={{ marginHorizontal: 18 }}><Skel h={(inner - 16) * 0.5625 + 16} r={28} /></View> : (
-          <BusinessAd name="home_slides" placement={B.data?.placements?.home_slides} width={inner - 16}
-            active={active && !playing && !notifOpen} onOpen={openSlide} />
-        )}
-
         <Section title={t('Live listings')} live action={t('See all')} onAction={() => goTab('listings', { cat: liveCat || '', key: Date.now() })}>
           <ScrollView horizontal directionalLockEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18, gap: 8, paddingBottom: 14 }}>
             <LiveCategory label={t('All')} selected={!liveCat} onPress={() => setLiveCat(0)} />
@@ -258,10 +266,15 @@ export default function Home({ navigation, active }) {
           <LiveStack ads={liveAds} loading={liveLoading} width={W} onOpen={open} onSave={save} active={active} />
         </Section>
 
-        <Section title={t('Explore SajiloWay')} sub={t("Find what you're looking for.")} action={t('See all')} onAction={() => navigation.navigate('Categories')}>
+        {B.loading ? <View style={{ marginHorizontal: 18 }}><Skel h={(inner - 16) * 0.5625 + 16} r={28} /></View> : (
+          <BusinessAd name="home_slides" placement={B.data?.placements?.home_slides} width={inner - 16}
+            active={active && !playing && !notifOpen} onOpen={openSlide} />
+        )}
+
+        <Section title={t('Explore SajiloWay')} sub={t("Find what you're looking for.")} action={t('See all')} onAction={browseCategories}>
           <View style={{ paddingHorizontal: 18 }}>
             {homeCats.length ? (
-              <CategoryTiles cats={homeCats} width={inner} onCat={(c) => goTab('listings', { cat: c.id, key: Date.now() })} onAll={() => navigation.navigate('Categories')} />
+              <CategoryTiles cats={homeCats} width={inner} onCat={chooseCategory} onAll={browseCategories} />
             ) : !cats.list ? (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
                 {[0, 1, 2, 3].map((k) => <Skel key={k} w={(inner - 10) / 2} h={170} r={24} />)}
@@ -386,7 +399,7 @@ export default function Home({ navigation, active }) {
             {mine && mine.avatar ? <Image source={{ uri: mine.avatar }} contentFit="cover" style={StyleSheet.absoluteFill} /> : mine ? <T w="b" size={14} color="#fff">{mine.initials || (mine.name || '?').slice(0, 1).toUpperCase()}</T> : <Icon name="user" size={16} color="#141414" width={1.9} />}
           </View>
           <View style={{ flexShrink: 1 }}>
-            <T size={11.5} color={C.g} lines={1}>{t('Namaste')}</T>
+            <T size={11.5} color={hasHero ? C.k : C.g} lines={1}>{t('Namaste')}</T>
             <T w="b" size={15.5} lines={1} style={{ letterSpacing: getLang() === 'ne' ? 0 : -0.3 }}>{mine && mine.name ? mine.name : app.token ? t('Your account') : t('Guest')}</T>
           </View>
         </TopPill>
@@ -402,6 +415,7 @@ export default function Home({ navigation, active }) {
 }
 
 const s0 = StyleSheet.create({
+  heroLip: { marginTop: -26, height: 27, marginBottom: -22, borderTopLeftRadius: 30, borderTopRightRadius: 30 },
   ann: { marginHorizontal: 18, marginBottom: 12, borderRadius: 999, paddingVertical: 10, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
   search: { marginHorizontal: 18, marginTop: 16, height: 60, borderRadius: 999, borderWidth: 1, flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 6, gap: 10 },
   sbtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },

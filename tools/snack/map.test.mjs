@@ -72,7 +72,8 @@ test('CARTO uses website style, public key, scale, credits, Nepal bounds and val
 
 // Run the screen and map component functions, replacing the OS map, GPS and
 // public HTTP responses. Each component has its own hook state between taps.
-function simulate(os, lang, map = { tiles }, { access = 'granted', latitude = 27.7, rows = feed } = {}) {
+function simulate(os, lang, map = { tiles }, { access = 'granted', latitude = 27.7, rows = feed,
+  cardRows = [{ id: 73, t: 'Bike' }, { id: 120, t: 'Unrelated' }], pending = false } = {}) {
   const state = new Map();
   const actions = [];
   let frame, cursor;
@@ -83,7 +84,8 @@ function simulate(os, lang, map = { tiles }, { access = 'granted', latitude = 27
     return [list[i], value => { list[i] = value; }];
   }, useRef(value) { return hooks.useState({ current: value })[0]; }, useMemo(fn) { return fn(); }, useEffect() {} };
   const device = { Platform: { OS: os }, PixelRatio: { get: () => 2 }, StyleSheet: { create: s => s }, View: 'View', ScrollView: 'ScrollView',
-    Linking: { openURL: async url => actions.push(['url', url]) }, useWindowDimensions: () => ({ width: 320 }) };
+    Animated: { View: 'AnimatedView', Value: class { interpolate(config) { return config; } } },
+    Linking: { openURL: async url => actions.push(['url', url]) }, useWindowDimensions: () => ({ width: 320, height: 640 }) };
   const components = { Button: 'Button', IconButton: 'IconButton', Chip: 'Chip', Icon: 'Icon', Loading: 'Loading',
     T: 'Text', Skel: 'Skel', useBottomGap: () => 100, toast: msg => actions.push(['toast', msg]) };
   const navigation = { push: (...args) => actions.push(args), goBack() {} };
@@ -99,19 +101,20 @@ function simulate(os, lang, map = { tiles }, { access = 'granted', latitude = 27
     getLastKnownPositionAsync: async () => ({ coords: { latitude, longitude: 85.3 } }),
   };
   const mocks = {
-    react: hooks, 'react-native': device, 'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 44, bottom: 34 }) },
+    react: hooks, 'react-native': device, 'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }) },
     'expo-image': { Image: 'Image' }, 'expo-location': location, '../theme': theme, '../i18n': i18n,
     '../config': { SITE: 'https://sajiloway.com' }, '../state': { useApp: () => ({ lang, config: { map } }) },
     '../nav': { goTab: (...args) => actions.push(args) },
     '../navigator': { useNavigation: () => navigation, useHorizontalSwipe: () => undefined },
     '../ui': components, '../ui/Pressable': 'Pressable',
+    '../ui/Sheet': { __esModule: true, default: ({ open, children }) => open ? children : null },
     '../ui/TopBar': { __esModule: true, default: 'TopBar', TopBtn: 'TopBtn', useTopGap: () => 110 },
     '../mapCanvas': { __esModule: true, default: native.default }, '../mapData': data,
     '../cache': { useData(path, query) {
       if (path === '/map/points') return { data: rows };
       if (path === '/map/cards') {
         actions.push(['cards', query.ids]);
-        return { data: { rows: [{ id: 73, t: 'Bike' }, { id: 120, t: 'Unrelated' }] } };
+        return pending ? { loading: true } : { data: { rows: cardRows } };
       }
       assert.equal(path, '/map/places');
       return {};
@@ -135,6 +138,7 @@ function simulate(os, lang, map = { tiles }, { access = 'granted', latitude = 27
     draw(React.createElement(preview ? screen.MapPreview : screen.default,
       preview ? { ad: preview === 'list' ? undefined : listing } : { navigation, route: { params: { stacked: 1 } } }));
     const find = (type, match = () => true) => nodes.find(n => n.type === type && match(n.props))?.props;
+    find.all = (type, match) => nodes.filter(n => n.type === type && match(n.props)).map(n => n.props);
     const map = find('View', p => p.testID === 'ad-map');
     if (map && !find('MapView') && !find('Image') && !find('img')) {
       map.onLayout({ nativeEvent: { layout: { width: 320, height: 350 } } });
@@ -174,7 +178,7 @@ for (const os of ['ios', 'android', 'web']) {
       if (os === 'ios') assert.equal(find('Marker').coordinate.latitude, 28.21);
       tap(marker(find, label => label === (lang === 'ne' ? 'विज्ञापन हेर्नुहोस्' : 'View ad')));
       find = render();
-      assert.deepEqual(actions, [['cards', '73']]);
+      assert.deepEqual(actions, [['cards', '71,72'], ['cards', '73']]);
       assert.equal(find('Pressable', p => p.accessibilityHint === 'Unrelated'), undefined);
       find('Pressable', p => p.accessibilityHint === 'Bike').onPress();
       assert.equal(actions.at(-1)[0], 'Ad');
@@ -193,9 +197,66 @@ for (const os of ['ios', 'android', 'web']) {
       preview('Pressable', p => p.accessibilityLabel === (lang === 'ne' ? 'पूरा नक्सा खोल्नुहोस्' : 'Open the full map')).onPress();
       assert.equal(actions.at(-1)[0], 'S_map');
       assert.equal(actions.at(-1)[1].point.id, 71);
-      preview('Button').onPress();
-      assert.equal(actions.at(-1)[0], 'url');
+      preview('Button', p => p.icon === 'pin').onPress();
+      assert.equal(new URL(actions.at(-1)[1]).host, 'www.google.com');
+      assert.equal(preview('View', p => p.style?.[0]?.width === 42).style[1].backgroundColor, '#ffdd00');
+      assert.equal(preview('Button', p => p.title === '© CARTO'), undefined);
+      preview('IconButton', p => p.name === 'info').onPress();
+      const info = render(true);
+      info('Button', p => p.title === '© CARTO').onPress();
+      assert.deepEqual(actions.at(-1), ['url', 'https://carto.com/attributions']);
+      info('Button', p => p.title === '© OpenStreetMap contributors').onPress();
+      assert.deepEqual(actions.at(-1), ['url', 'https://www.openstreetmap.org/copyright']);
     }
+  });
+  test(os + ' zooms large clusters, scrolls only the tapped ads, and reserves one compact row during loading', () => {
+    const rows = { p: [0, 0, 0, 0.12, 0.5, 1.15].map((delta, i) => [71 + i, 27.69, 85.34 + delta, 3]) };
+    const cardRows = rows.p.map(([id]) => ({ id, t: 'Item ' + id })).reverse();
+    const fixture = (pending = false) => {
+      const { render, actions } = simulate(os, 'en', { tiles }, { rows, cardRows, pending });
+      tap(marker(render(), label => label === '6 ads here'));
+      const zoomed = render();
+      assert.ok(zoomed('AnimatedView', p => p.pointerEvents === 'none'));
+      assert.equal(zoomed('View', p => p.testID === 'map-results'), undefined);
+      assert.deepEqual(actions, []);
+      tap(marker(zoomed, label => label === '4 ads here'));
+      return { render, actions };
+    };
+    const waiting = fixture(true).render();
+    assert.equal(waiting('Loading'), undefined);
+    const skeleton = waiting('Skel');
+    assert.ok(skeleton.h <= 110);
+    const { render, actions } = fixture();
+    const cards = find => find.all('Pressable', p => !!p.accessibilityHint).map(p => p.accessibilityHint);
+    const find = render();
+    assert.deepEqual(actions, [['cards', '71,72,73,74']]);
+    assert.deepEqual(cards(find), ['Item 71', 'Item 72', 'Item 73', 'Item 74']);
+    assert.ok(find('ScrollView', p => p.horizontal && p.snapToInterval));
+    assert.equal(find('View', p => p.testID === 'map-results').style[1].height, skeleton.h);
+    tap(marker(find, label => label === 'View ad'));
+    const isolated = render();
+    assert.deepEqual(cards(isolated), ['Item 74']);
+    isolated('IconButton', p => p.name === 'close').onPress();
+    assert.deepEqual(cards(render()), []);
+    const five = simulate(os, 'en', { tiles }, { rows: { p: rows.p.slice(0, 5) }, cardRows });
+    tap(marker(five.render(), label => label === '5 ads here'));
+    const fiveCards = five.render();
+    assert.equal(cards(fiveCards).length, 5);
+    tap(marker(fiveCards, label => label === '4 ads here'));
+    assert.deepEqual(cards(five.render()), ['Item 71', 'Item 72', 'Item 73', 'Item 74']);
+  });
+  test(os + ' keeps co-located ads accessible in batches of five at maximum zoom', () => {
+    const rows = { p: Array.from({ length: 6 }, (_, i) => [71 + i, 27.69, 85.34, 3]) };
+    const { actions, render } = simulate(os, 'en', { tiles }, { rows });
+    let find = render();
+    for (let i = 0; i < 12 && !actions.length; i++) {
+      tap(marker(find, label => label === '6 ads here'));
+      find = render();
+    }
+    assert.deepEqual(actions, [['cards', '71,72,73,74,75']]);
+    find('IconButton', p => p.name === 'next').onPress();
+    render();
+    assert.deepEqual(actions.at(-1), ['cards', '76']);
   });
   test(os + ' respects site visibility, preserves an empty map and handles denied or out-of-area location', async () => {
     const hasMap = find => !!find('View', p => p.testID === 'ad-map');

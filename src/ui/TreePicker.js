@@ -1,4 +1,5 @@
 // Pick a category (with its sub-categories) or a place (province → city → area), in a pop-up.
+import { useTapAction } from '../haptics';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import Pressable from './Pressable';
@@ -44,6 +45,7 @@ export default function TreePicker({ open, onClose, onDismiss = undefined, title
     if (cur) setPath(previous => previous.slice(0, -1));
     else onClose();
   };
+  const back = useTapAction(goBack);
   const matches = query ? (searchable || []).filter(x => x.name.toLowerCase().includes(query)) : null;
   const list = matches ? matches.slice(0, limit) : cur ? childrenOf(cur.id) : roots;
   return (
@@ -51,7 +53,7 @@ export default function TreePicker({ open, onClose, onDismiss = undefined, title
       {searchable ? <Input icon="search" placeholder={placeholder} value={q} onChangeText={search}
         style={{ marginBottom: 8 }} autoCorrect={false} clearButtonMode="while-editing" /> : null}
       {cur && !query ? (
-        <Row onPress={goBack}>
+        <Row onPress={back}>
           <Icon name="back" size={18} color={C.g} />
           <T w="m" color={C.g} style={{ flex: 1 }}>{t('Back')}</T>
         </Row>

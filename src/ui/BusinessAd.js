@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, AppState, Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
+import { TapFeedback } from '../haptics';
 import { rotationMs } from '../businessAds';
 import { follow } from '../links';
 import { useNavigation } from '../navigator';
@@ -30,6 +31,8 @@ const webSlides = { scrollSnapType: 'x mandatory', overscrollBehaviorX: 'contain
 const webSlide = { scrollSnapAlign: 'start', scrollSnapStop: 'always' };
 
 function Carousel({ placement, width, ratio, active, onOpen, home }) {
+  const feedback = React.useContext(TapFeedback);
+  const manual = useRef(false);
   const { items, fx } = placement;
   const count = items.length;
   const ms = rotationMs(placement);
@@ -49,6 +52,7 @@ function Carousel({ placement, width, ratio, active, onOpen, home }) {
   }, []);
   const move = useCallback((k, animate = true) => {
     const next = Math.min(count - 1, Math.max(0, k));
+    manual.current = false;
     index.current = next;
     setI(next);
     const fade = animate && !reduce && fx === 'fade';
@@ -69,9 +73,13 @@ function Carousel({ placement, width, ratio, active, onOpen, home }) {
   }, [active, count, held, i, move, ms, reduce]);
   const sync = e => {
     const next = Math.max(0, Math.min(count - 1, Math.round(e.nativeEvent.contentOffset.x / step)));
-    if (next !== index.current) { index.current = next; setI(next); }
+    if (next !== index.current) {
+      if (manual.current) feedback?.();
+      index.current = next;
+      setI(next);
+    }
   };
-  const hold = () => setHeld(true);
+  const hold = () => { manual.current = true; setHeld(true); };
   const release = () => setHeld(false);
   return (
     <>
@@ -98,7 +106,7 @@ function Carousel({ placement, width, ratio, active, onOpen, home }) {
       <View style={s.dots}>
         {items.map((_, k) => (
           <Pressable key={k} accessibilityRole="button" accessibilityLabel={String(k + 1) + ' / ' + count}
-            accessibilityState={{ selected: k === i }} hitSlop={4} onPress={() => move(k)}
+            accessibilityState={{ selected: k === i }} hitSlop={4} onPress={() => { if (i !== k) feedback?.(); move(k); }}
             style={[s.dot, { backgroundColor: k === i ? C.k : C.line2 }, k === i && { width: 36 }]} />
         ))}
       </View>
@@ -125,7 +133,7 @@ export default function BusinessAd({ name, placement, active, width, onOpen = un
 }
 
 const s = StyleSheet.create({
-  home: { marginHorizontal: 18, padding: 8, paddingBottom: 12, borderRadius: 28 },
+  home: { marginTop: 24, marginHorizontal: 18, padding: 8, paddingBottom: 12, borderRadius: 28 },
   list: { marginHorizontal: 18, marginBottom: 12 },
   inline: { marginTop: 18 },
   dots: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 12 },

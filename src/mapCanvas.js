@@ -45,6 +45,8 @@ function AppleMap({ target, tiles, groups, onMove, select, label, size, preview,
       rotateEnabled={false} pitchEnabled={false} showsCompass={false} showsPointsOfInterests={false}
       zoomEnabled={!preview} scrollEnabled={!preview} zoomControlEnabled={false} toolbarEnabled={false}
       showsMyLocationButton={false} moveOnMarkerPress={false}
+      appleLogoInsets={{ left: 10, bottom: 48, right: 0, top: 0 }}
+      legalLabelInsets={{ left: 88, bottom: 48, right: 0, top: 0 }}
       minZoomLevel={4} maxZoomLevel={18}
       onRegionChangeComplete={preview ? undefined : onMove}
       onPress={event => { if (event.nativeEvent.action !== 'marker-press') clear?.(); }}>
@@ -119,7 +121,7 @@ function RasterMap({ camera, tiles, groups, onMove, select, label, size, preview
       backgroundColor: C.blue, borderColor: C.onDk }]} />}
     {!preview && failed && visible.some(tile => tile.key === failed) ? <Pressable accessibilityRole="button"
       onPress={() => { setAttempt(n => n + 1); setFailed(''); }}
-      style={{ position: 'absolute', top: 10, left: 12, borderRadius: 20, backgroundColor: C.card, padding: 8 }}>
+      style={{ position: 'absolute', bottom: 52, left: 12, borderRadius: 20, backgroundColor: C.card, padding: 8 }}>
       <T size={13} w="s">{t('Try again')}</T>
     </Pressable> : null}
   </View>;

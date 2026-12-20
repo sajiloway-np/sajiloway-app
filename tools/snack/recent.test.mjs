@@ -77,7 +77,7 @@ for (const os of ['ios', 'android']) {
         if (!(i in state)) state[i] = initial;
         return [state[i], v => { state[i] = typeof v === 'function' ? v(state[i]) : v; }];
       } },
-      'react-native': { Platform: { OS: os }, View: 'View', useWindowDimensions: () => ({ width: 320 }) },
+      'react-native': { Platform: { OS: os }, View: 'View', ScrollView: 'ScrollView', useWindowDimensions: () => ({ width: 320 }) },
       './index': { AdCard: 'AdCard', Section: 'Section', T: 'T', Button: 'Button', toast: () => {} },
       '../recent': recent, '../state': { useApp: () => app }, '../theme': { C: {} }, '../i18n': { t: s => s },
     }).default;
@@ -90,6 +90,8 @@ for (const os of ['ios', 'android']) {
     await new Promise(resolve => setTimeout(resolve, 0));
     const home = render();
     assert.equal(home.title, 'Recently Viewed');
+    assert.equal(home.children.props.horizontal, true);
+    assert.equal(home.children.props.snapToInterval, 148);
     const [ad, contact] = home.children.props.children[0].props.children;
     assert.equal(ad.props.width, 136);
     ad.props.onPress();

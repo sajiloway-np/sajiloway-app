@@ -68,7 +68,7 @@ test('a three-line Nepali Home slide keeps its complete eyebrow on narrow phones
     '../theme': { C: {}, R: {}, themed: fn => fn }, '../i18n': { getLang: () => 'ne' },
     '../fonts': { useFontsReady: () => false }, './Pressable': 'button', 'expo-image': {},
     'expo-blur': {}, 'react-native-safe-area-context': {}, './Icon': {}, './NativeSegments': {},
-    './useSegmentSwipe': {}, '../haptics': {}, './GlassLayer': {}, '../logoData': {},
+    './useSegmentSwipe': {}, '../haptics': { useTapAction: f => f }, './WingLoader': {}, './GlassLayer': {}, '../logoData': {},
   });
   const item = { type: 'advertise', eyebrow: 'SajiloWay मा बेच्नुहोस्', title: 'बेच्ने केही छ? किन्नेहरूसम्म पुर्‍याउनुहोस्।' };
   const slide = contentWidth => BannerCard({ item, contentWidth, home: true });
@@ -92,7 +92,7 @@ for (const OS of ['ios', 'android', 'web']) {
     const clicks = [], cards = [], dots = [];
     const view = ({ children }) => children;
     const { default: BusinessAd, openBusinessAd } = loadModule('src/ui/BusinessAd.js', {
-      react: React, '../businessAds': helpers, '../navigator': { useNavigation: () => 'nav' },
+      react: React, '../haptics': { TapFeedback: React.createContext(null) }, '../businessAds': helpers, '../navigator': { useNavigation: () => 'nav' },
       '../theme': { C: {}, shadow: () => ({}) },
       '../links': { follow: (nav, url) => clicks.push([nav, url]) },
       'expo-web-browser': { openBrowserAsync: async url => clicks.push(['sheet', url]) },

@@ -61,18 +61,19 @@ for (const os of ['ios', 'android', 'web']) {
     }
   });
 
-  test(os + ' reserves header haptics for language selection', () => {
+  test(os + ' gives feedback on Back and language only', () => {
     let taps = 0;
     const selected = [];
     const { controls, TopBtn, render } = header(os, { name: 'tab_home' }, () => taps++);
     render({},
+      h(TopBtn, { name: 'back', onPress: () => selected.push('back') }),
       h(TopBtn, { name: 'search', onPress: () => selected.push('search') }),
       h(TopBtn, { name: 'bell', onPress: () => selected.push('bell') }),
       h(TopBtn, { text: 'ने', onPress: () => selected.push('ne') }),
       h(TopBtn, { text: 'EN', onPress: () => selected.push('en') }));
     for (const action of controls) action.onPress();
-    assert.deepEqual(selected, ['search', 'bell', 'ne', 'en']);
-    assert.equal(taps, 2);
+    assert.deepEqual(selected, ['back', 'search', 'bell', 'ne', 'en']);
+    assert.equal(taps, 3);
   });
 
   test(os + ' keeps the translated listing title, count, and Saved action together', () => {

@@ -8,7 +8,7 @@ const LIGHT = {
   yInk: '#141414', // text on yellow
   ySoft: '#fff5b3', // website --yl
   ySoft2: '#fff8cc',
-  bg: '#f6f5f1', // page
+  bg: '#ffffff', // page
   card: '#ffffff',
   soft: '#f2f1ec', // grey fills
   tile: '#f0f0ed', // website --gr
@@ -17,14 +17,14 @@ const LIGHT = {
   line2: '#deddd6',
   k: '#141414', // main text
   g: '#6a6a6a', // muted text
-  g2: '#86857e',
+  g2: '#74736d',
   g3: '#b5b4ad',
   dk: '#141414', // dark surfaces (menu pills, dark buttons, X)
   onDk: '#ffffff',
   dkSoft: 'rgba(255,255,255,.55)', // inactive icons on dark pills
   black: '#0a0a0a', // website --k tile
-  glass: 'rgba(246,245,241,0.38)', // see-through glass (light)
-  glassSolid: 'rgba(246,245,241,0.9)',
+  glass: 'rgba(255,255,255,0.38)', // see-through glass (light)
+  glassSolid: 'rgba(255,255,255,0.9)',
   shade: 'rgba(20,20,20,.45)',
   red: '#e5484d',
   green: '#2e9e5b',

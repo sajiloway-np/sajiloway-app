@@ -1,10 +1,11 @@
 // Pull the page, never a nested list or form control. Native uses the platform
 // control. On web a non-passive touch listener must own the downward drag.
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Platform, RefreshControl, View } from 'react-native';
+import { Animated, Platform, RefreshControl } from 'react-native';
 import { C, shadow } from '../theme';
 import { t } from '../i18n';
 import { toast } from './index';
+import WingLoader from './WingLoader';
 
 const WEB = Platform.OS === 'web';
 const THRESHOLD = 68;
@@ -104,7 +105,6 @@ function bind(root, progress, refresh, busy) {
     if (drag.active && e.cancelable) e.preventDefault();
     if (!ready) return cancel();
     drag = null;
-    progress(0);
     motion.settle(HOLD);
     refresh().finally(() => motion.settle(0));
   }
@@ -146,20 +146,42 @@ function bind(root, progress, refresh, busy) {
 }
 
 // Spread props on the outer vertical scroller and place indicator beside it.
-// The scroller keeps its own ref, layout, onScroll and testID.
+// Keep the native gesture in charge of triggering the refresh. Observe iOS
+// overscroll only during direct drags, never inertial bounces or screen entry.
 export function usePullRefresh(onRefresh, top = 64, enabled = true) {
   const id = 'sw-pull-' + useId();
   const [refreshing, setRefreshing] = useState(false);
-  const [dragging, setDragging] = useState(false);
+  const [visible, setVisible] = useState(false);
   const [amount] = useState(() => new Animated.Value(0));
+  const dragging = useRef(false);
+  const showing = useRef(false);
   const busy = useRef(false);
   const mounted = useRef(false);
   const callback = useRef(onRefresh);
   const binding = useRef(null);
   const active = enabled && typeof onRefresh === 'function';
+  const progress = useCallback(value => {
+    if (!mounted.current) return;
+    if (value > 0) {
+      amount.setValue(value);
+      if (!showing.current) {
+        showing.current = true;
+        setVisible(true);
+      }
+    } else if (showing.current) {
+      showing.current = false;
+      Animated.timing(amount, {
+        toValue: 0, duration: 165, useNativeDriver: !WEB, isInteraction: false,
+      }).start(({ finished }) => {
+        if (finished && mounted.current && !showing.current) setVisible(false);
+      });
+    }
+  }, [amount]);
   const refresh = useCallback(async () => {
     if (busy.current || !callback.current || !mounted.current) return;
     busy.current = true;
+    dragging.current = false;
+    progress(1);
     setRefreshing(true);
     try {
       await callback.current();
@@ -167,54 +189,66 @@ export function usePullRefresh(onRefresh, top = 64, enabled = true) {
       if (mounted.current) toast(error?.message || t('Something went wrong. Please try again.'));
     } finally {
       busy.current = false;
+      progress(0);
       if (mounted.current) setRefreshing(false);
     }
-  }, []);
+  }, [progress]);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      amount.stopAnimation();
       binding.current?.remove();
       binding.current = null;
     };
-  }, []);
+  }, [amount]);
   // A page can swap its loader for a list or replace its list on layout change.
   // Bind only when the underlying element changes, even with inline callbacks.
   useEffect(() => {
     callback.current = active ? onRefresh : null;
+    if (!active) {
+      dragging.current = false;
+      progress(0);
+    }
     if (!WEB || typeof document === 'undefined') return;
     const node = active ? document.getElementById(id) : null;
     if (binding.current?.node === node) return;
     binding.current?.remove();
-    const progress = value => {
-      if (!mounted.current) return;
-      amount.setValue(value);
-      setDragging(value > 0);
-    };
     binding.current = node ? { node, remove: bind(node, progress, refresh, busy) } : null;
   });
 
+  const trackPull = Platform.OS === 'ios' ? {
+    scrollEventThrottle: 24,
+    onScrollBeginDrag: () => { dragging.current = !busy.current; },
+    onScroll: ({ nativeEvent }) => {
+      if (!dragging.current || busy.current) return;
+      const distance = -nativeEvent.contentOffset.y - (nativeEvent.contentInset?.top || 0);
+      if (distance > 4 || showing.current) progress(Math.min(1, (distance - 4) / HOLD));
+    },
+    onScrollEndDrag: () => {
+      dragging.current = false;
+      if (!busy.current) progress(0);
+    },
+  } : {};
   const props = !active ? {} : WEB ? { nativeID: id } : {
+    ...trackPull,
     alwaysBounceVertical: true,
+    // Android's SwipeRefreshLayout owns drag progress. Replace its circle
+    // with the logo as soon as the native control starts the refresh.
     refreshControl: <RefreshControl refreshing={refreshing} onRefresh={refresh}
-      tintColor={C.k} colors={[C.yInk]} progressBackgroundColor={C.y} progressViewOffset={top} />,
+      tintColor="transparent" colors={[visible ? 'transparent' : C.yInk]}
+      progressBackgroundColor={visible ? 'transparent' : C.y} progressViewOffset={top} />,
   };
-  const indicator = WEB && active && (dragging || refreshing) ? (
+  const indicator = active && visible ? (
     <Animated.View pointerEvents="none" testID="pull-refresh" accessibilityRole="progressbar" accessibilityLabel={t('Refresh')}
-      style={[shadow(), { position: 'absolute', zIndex: 30, top: top + (HOLD - 36) / 2, alignSelf: 'center', width: 36, height: 36, borderRadius: 18,
-        alignItems: 'center', justifyContent: 'center', backgroundColor: C.y,
-        transform: refreshing ? [] : [
+      style={[shadow(), { position: 'absolute', zIndex: 30, top: top + (Platform.OS === 'android' ? 18 : 0),
+        alignSelf: 'center', width: HOLD, height: HOLD, borderRadius: HOLD / 2,
+        alignItems: 'center', justifyContent: 'center', backgroundColor: C.card, opacity: amount,
+        transform: [
           { translateY: amount.interpolate({ inputRange: [0, 1], outputRange: [-18, 0] }) },
           { scale: amount.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }) },
         ] }]}>
-      {refreshing ? <ActivityIndicator color={C.yInk} size="small" /> : (
-        <Animated.View style={{ alignItems: 'center', transform: [{ rotate: amount.interpolate({
-          inputRange: [0, 0.75, 1], outputRange: ['0deg', '0deg', '180deg'],
-        }) }] }}>
-          <View style={{ height: 14, width: 2, backgroundColor: C.yInk }} />
-          <View style={{ marginTop: -10, width: 10, height: 10, borderColor: C.yInk, borderRightWidth: 2, borderBottomWidth: 2, transform: [{ rotate: '45deg' }] }} />
-        </Animated.View>
-      )}
+      <WingLoader size={42} />
     </Animated.View>
   ) : null;
   return { props, indicator, refreshing, refresh };

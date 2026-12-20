@@ -12,7 +12,7 @@ import { getLang, t } from '../i18n';
 import { fetchShared } from '../cache';
 import { useCategories } from '../data';
 import * as store from '../storage';
-import { AdCard, CardSkel, Chip, Icon, T } from '../ui';
+import { AdCard, CardSkel, Chip, ClearIcon, Icon, T } from '../ui';
 
 const POPULAR = ['Car', 'Flat', 'Scooter', 'iPhone', 'Land', 'Job'];
 /** @type {{q: string, cat: {id: number | string, name: string} | null, loc?: number | string}} */
@@ -94,7 +94,7 @@ export default function SearchPop({ navigation }) {
           />
           {q ? (
             <Pressable onPress={() => setQ('')} hitSlop={10} accessibilityLabel={t('Clear all')}>
-              <Icon name="close" size={18} color={C.g} />
+              <ClearIcon />
             </Pressable>
           ) : null}
         </View>

@@ -4,7 +4,7 @@ import React, { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadModule } from './render-module.mjs';
 
-const backgrounds = { light: '#f6f5f1', dark: '#0e0e0d' };
+const backgrounds = { light: '#ffffff', dark: '#0e0e0d' };
 
 function render(os, {
   version = 26, api = true, compiled = true, reduced = false, top = 59, scheme = 'light',

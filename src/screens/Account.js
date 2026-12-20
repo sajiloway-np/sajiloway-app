@@ -337,7 +337,7 @@ function Records({ navigation, params, title }) {
         {body.trim().length>=2 && action(ne?'प्रकाशित गर्नुहोस्':'Post comment','/me/comments',false,{listing_id:params.ad,body:body.trim()})}
       </Panel>}
       {data && !loading && !rows.length && <T center>{ne ? 'अहिले केही छैन।' : 'Nothing here yet.'}</T>}
-      {page > 1 && <Button kind="g" title={t('Back')} onPress={() => { show(null); move(page-1); }} />}
+      {page > 1 && <Button back kind="g" title={t('Back')} onPress={() => { show(null); move(page-1); }} />}
       {(data?.more || page < data?.pages) && <Button title={ne ? 'अर्को' : 'Next'} onPress={() => { show(null); move(page+1); }} />}
     </>}
     {!!error && <T color={C.red}>{error}</T>}

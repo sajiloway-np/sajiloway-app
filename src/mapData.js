@@ -101,6 +101,20 @@ export function clusters(points, region, width) {
   return groups;
 }
 
+export const MAP_CARD_LIMIT = 5;
+
+// Small groups can be browsed immediately while the map zooms to let the
+// visitor refine a selection. When pins coincide, page through all of them.
+export function mapSelection(group, camera, width) {
+  const minSpan = Math.max(0.002, 360 * width / (256 * 2 ** 18));
+  const drill = group.ids.length > 1 && camera.longitudeDelta > minSpan * 1.01;
+  return {
+    camera: drill ? { latitude: group.latitude, longitude: group.longitude,
+      longitudeDelta: Math.max(minSpan, camera.longitudeDelta / 4) } : null,
+    ids: !drill || group.ids.length <= MAP_CARD_LIMIT ? group.ids : null,
+  };
+}
+
 // Use the same Web Mercator tile positions for touch screens and browser previews.
 export function visibleTiles(camera, size, template) {
   const scale = size.width / camera.longitudeDelta;

@@ -13,7 +13,7 @@ import { goTab } from '../nav';
 import { useCategories } from '../data';
 import { openWeb } from '../links';
 import { locate } from '../device';
-import { AdCard, Button, CardSkel, Chip, Choices, Empty, Icon, Input, StackBack, T, toast, useBottomGap } from '../ui';
+import { AdCard, Button, CardSkel, Chip, Choices, ClearIcon, Empty, Icon, Input, Loading, StackBack, T, toast, useBottomGap } from '../ui';
 import BusinessAd, { openBusinessAd } from '../ui/BusinessAd';
 import { listingRows } from '../businessAds';
 import Sheet from '../ui/Sheet';
@@ -51,7 +51,9 @@ function selection(list, value) {
 // Browser FlatList spacers can cover an entire appended page. Keep fetched rows
 // mounted on web, bounding each additional render with the Load more button.
 function ListingRows(props) {
-  if (Platform.OS !== 'web') return <FlatList {...props} removeClippedSubviews={false} automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'} />;
+  // Each row contains up to three cards, and the header fills most of a phone.
+  if (Platform.OS !== 'web') return <FlatList {...props} initialNumToRender={4} maxToRenderPerBatch={4}
+    removeClippedSubviews={false} automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'} />;
   const { data, renderItem, keyExtractor, ListHeaderComponent, ListEmptyComponent,
     ListFooterComponent, onEndReached, onEndReachedThreshold, ...scroll } = props;
   return <ScrollView {...scroll}>
@@ -60,6 +62,15 @@ function ListingRows(props) {
     {ListFooterComponent}
   </ScrollView>;
 }
+
+// Keep the per-card callbacks inside the memo boundary. A tap on the menu
+// or a keystroke in search should not redraw every loaded image.
+function ResultCard(props) {
+  const { ad, look, width, navigation, saved, save } = props;
+  return <AdCard ad={ad} look={look} width={width} saved={saved}
+    onPress={() => navigation.navigate('Ad', { id: ad.id, card: ad })} onSave={() => save(ad.id)} />;
+}
+const ListingCard = React.memo(ResultCard);
 
 export default function Listings({ navigation, route, active = true }) {
   const { width } = useWindowDimensions();
@@ -86,7 +97,14 @@ export default function Listings({ navigation, route, active = true }) {
   const [status, setStatus] = useState(null);
   const more = status?.query === query && status.more === true;
   const err = status?.query === query && status.error ? status.error : '';
-  const [sheet, setSheet] = useState('');
+  // Skip hidden pickers until first use. Keep each one mounted once opened
+  // so its exit animation and UIKit's onDismiss handoff can finish.
+  const [sheet, setCurrentSheet] = useState('');
+  const [opened, setOpened] = useState(/** @type {Record<string, boolean>} */ ({}));
+  const setSheet = name => {
+    if (name && !opened[name]) setOpened(previous => ({ ...previous, [name]: true }));
+    setCurrentSheet(name);
+  };
   const nextSheet = useRef('');
   const [draft, setDraft] = useState(EMPTY);
   const input = useRef(null);
@@ -260,7 +278,7 @@ export default function Listings({ navigation, route, active = true }) {
   const sortName = t((SORTS.find((x) => x[0] === f.sort) || SORTS[0])[1]);
   const nFilters = (f.pmin ? 1 : 0) + (f.pmax ? 1 : 0) + (f.cond ? 1 : 0) + (f.feat ? 1 : 0) + (f.cat ? 1 : 0);
   const locs = cats.locs || [];
-  const roots = locs.filter(l => !+l.parent);
+  const roots = opened.loc ? locs.filter(l => !+l.parent) : [];
   const regions = roots.length === 1 ? cats.locChildren(roots[0].id) : [];
   const locRoots = regions.length ? regions : roots;
   const total = res ? res.total : 0;
@@ -270,10 +288,10 @@ export default function Listings({ navigation, route, active = true }) {
   const rows = useMemo(() => listingRows(res?.items || [], cols, total, hasBanner), [res, cols, total, hasBanner]);
   const wide = <BusinessAd name="listings_banner" placement={banner} width={inner} active={active && !sheet} />;
 
-  const save = async (id) => {
+  const save = useCallback(async (id) => {
     const on = await toggleSaved(id);
     toast(on === null ? t('Something went wrong. Please try again.') : on ? t('Saved to your favourites') : t('Removed from saved'));
-  };
+  }, [toggleSaved]);
 
   // Newer website settings send the localized tutorial with the Home page.
   const tutorialLink = (lang === 'ne' && config?.tutorial_ne) || config?.tutorial;
@@ -322,7 +340,7 @@ export default function Listings({ navigation, route, active = true }) {
         {q ? (
           <Pressable onPress={() => { setQ(''); setF((x) => ({ ...x, q: '' })); }}
             style={s.clear} accessibilityRole="button" accessibilityLabel={t('Clear all')}>
-            <Icon name="close" size={17} color={C.g} />
+            <ClearIcon size={17} />
           </Pressable>
         ) : null}
         <Pressable testID="listings-submit" onPress={submit} accessibilityRole="button" accessibilityLabel={t('Search')}
@@ -419,15 +437,19 @@ export default function Listings({ navigation, route, active = true }) {
         renderItem={({ item: r }) => r.banner ? wide : (
           <View testID="listing-row" style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 18, marginBottom: 12 }}>
             {r.ads.map((ad) => (
-              <AdCard key={ad.id} ad={ad} look={look} width={cardW} onPress={() => navigation.navigate('Ad', { id: ad.id, card: ad })} saved={isSaved(ad.id)} onSave={() => save(ad.id)} />
+              <ListingCard key={ad.id} ad={ad} look={look} width={cardW} navigation={navigation}
+                saved={isSaved(ad.id)} save={save} lang={lang} scheme={getScheme()} />
             ))}
           </View>
         )}
         ListEmptyComponent={
           busy ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 18 }}>
-              {Array.from({ length: 4 }).map((_, k) => <CardSkel key={k} width={look === 'list' ? inner : cardW} />)}
-            </View>
+            <>
+              {active && <Loading compact />}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 18 }}>
+                {Array.from({ length: 4 }).map((_, k) => <CardSkel key={k} width={look === 'list' ? inner : cardW} />)}
+              </View>
+            </>
           ) : err ? (
             <Empty icon="globe" title={err} button={t('Try again')} onPress={() => run(1, true)} />
           ) : (
@@ -468,8 +490,8 @@ export default function Listings({ navigation, route, active = true }) {
         <TopBtn name="heart" onPress={() => goTab('saved')} label={t('Saved ads')} />
       </TopBar>
 
-      {tutorialUrl && <VideoSheet open={sheet === 'tutorial'} video={tutorial} onClose={() => setSheet('')} />}
-      <TreePicker
+      {opened.tutorial && tutorialUrl && <VideoSheet open={sheet === 'tutorial'} video={tutorial} onClose={() => setSheet('')} />}
+      {opened.cat && <TreePicker
         open={sheet === 'cat'}
         onClose={() => switchFilterSheet('filters')}
         onDismiss={afterDismiss}
@@ -481,8 +503,8 @@ export default function Listings({ navigation, route, active = true }) {
         placeholder={t('Search categories…')}
         value={draftCat?.id || draft.cat}
         onPick={(c) => { setDraft((d) => ({ ...d, cat: c ? c.id : '' })); switchFilterSheet('filters'); }}
-      />
-      <TreePicker
+      />}
+      {opened.loc && <TreePicker
         open={sheet === 'loc'}
         onClose={() => setSheet('')}
         title={t('Location')}
@@ -493,8 +515,8 @@ export default function Listings({ navigation, route, active = true }) {
         placeholder={t('Search places…')}
         value={location?.id || f.loc}
         onPick={(l) => { selectPlace(l ? l.id : ''); setSheet(''); }}
-      />
-      <ChoiceSheet open={sheet === 'sort'} onClose={() => setSheet('')} title={t('Sort')}>
+      />}
+      {opened.sort && <ChoiceSheet open={sheet === 'sort'} onClose={() => setSheet('')} title={t('Sort')}>
         {SORTS.map(([k, label]) => (
           <Pressable key={k} style={[s.row, { borderBottomColor: C.line }]} onPress={() => setSort(k)}
             accessibilityRole="button" accessibilityState={{ selected: f.sort === k }}>
@@ -502,8 +524,8 @@ export default function Listings({ navigation, route, active = true }) {
             {f.sort === k ? <Icon name="check" size={20} width={2.2} /> : null}
           </Pressable>
         ))}
-      </ChoiceSheet>
-      <Sheet
+      </ChoiceSheet>}
+      {opened.filters && <Sheet
         open={sheet === 'filters'}
         onDismiss={afterDismiss}
         onClose={() => setSheet('')}
@@ -534,7 +556,7 @@ export default function Listings({ navigation, route, active = true }) {
           <BusinessAd name="listings_square" placement={B.data?.placements?.listings_square}
             width={filterWidth} active={active && sheet === 'filters'} onOpen={openFilterAd} />
         </View>
-      </Sheet>
+      </Sheet>}
     </View>
   );
 }

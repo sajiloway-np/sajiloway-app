@@ -109,7 +109,7 @@ function TabBar({ tabs, active, onPress: select }) {
           {leftTabs.map(item)}
         </View>
         {plus ? (
-          <Pressable onPress={() => onPress(plus.key)} accessibilityRole="tab" accessibilityLabel={plus.label} accessibilityState={{ selected: active === plus.key }} style={({ pressed }) => [s.plus, { borderColor: C.bg }, shadow(), pressed && { transform: [{ scale: 0.93 }] }]}>
+          <Pressable onPress={() => onPress(plus.key)} accessibilityRole="tab" accessibilityLabel={plus.label} accessibilityState={{ selected: active === plus.key }} aria-selected={active === plus.key} style={({ pressed }) => [s.plus, { borderColor: C.bg }, shadow(), pressed && { transform: [{ scale: 0.93 }] }]}>
             <GlassLayer radius={29} color={C.y} interactive />
             <Icon name={plus.icon || "plus"} size={28} color={C.yInk} width={2.3} />
           </Pressable>
@@ -130,7 +130,7 @@ function TabItem({ tab, on, onPress }) {
     Animated.timing(a, { toValue: on ? 1 : 0, useNativeDriver: Platform.OS !== 'web', duration: 85 }).start();
   }, [on, a]);
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [s.item, pressed && { opacity: 0.7 }]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.label} hitSlop={4}>
+    <Pressable onPress={onPress} style={({ pressed }) => [s.item, pressed && { opacity: 0.7 }]} accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} accessibilityLabel={tab.label} hitSlop={4}>
       <Animated.View style={[s.ic, { transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [0, -2] }) }, { scale: a.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) }] }]}>
         <Animated.View style={[StyleSheet.absoluteFill, { borderRadius: 18, backgroundColor: 'rgba(255,255,255,.13)', opacity: a, transform: [{ scaleX: a.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }]} />
         <Icon name={tab.icon || 'grid'} size={22} color={on ? '#ffffff' : C.dkSoft} fill={on && (tab.icon === 'home' || tab.icon === 'heart')} width={on ? 2 : 1.7} />

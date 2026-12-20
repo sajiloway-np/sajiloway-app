@@ -443,17 +443,7 @@ function AdDetails({ navigation, id, card, active }) {
             </Fold>
           ) : null}
 
-        </View>
-        <MoreAds title={t('Featured ads')} items={featured} navigation={navigation} />
-        <View style={{ paddingHorizontal: 20 }}>
-          {ad && <BusinessAd name="ad_banner" placement={B.data?.placements?.ad_banner} width={W - 40} active={showAds} />}
           {ad && <MapPreview ad={ad} />}
-          {ad ? (
-            <Pressable onPress={() => setReport(true)} style={({ pressed }) => [st.reportPill, { backgroundColor: C.ySoft }, pressed && { opacity: 0.7 }]} accessibilityRole="button">
-              <Icon name="flag" size={14} color={C.k} />
-              <T w="m" size={12.5}>{t('Report this ad')}</T>
-            </Pressable>
-          ) : null}
 
           {/* seller card */}
           {seller ? (
@@ -471,8 +461,8 @@ function AdDetails({ navigation, id, card, active }) {
                 </View>
               </View>
               <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 12, marginTop: 16 }}>
-                <IconButton name="chat" size={50} bg="soft" onPress={chat} label={t('Chat')} />
-                <IconButton name="call" size={50} bg="soft" onPress={call} label={t('Call')} />
+                <IconButton name="chat" size={50} bg="glass" onPress={chat} label={t('Chat')} />
+                <IconButton name="call" size={50} bg="glass" onPress={call} label={t('Call')} />
                 <IconButton name="whatsapp" size={50} bg="soft" color={C.wa} onPress={whatsapp} label={t('WhatsApp')} />
               </View>
               {seller.id ? (
@@ -481,6 +471,17 @@ function AdDetails({ navigation, id, card, active }) {
             </View>
           ) : null}
 
+          {ad ? (
+            <Pressable hitSlop={6} onPress={() => setReport(true)} style={({ pressed }) => [st.reportPill, { backgroundColor: C.ySoft }, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+              <Icon name="flag" size={14} color={C.k} />
+              <T w="m" size={12.5}>{t('Report this ad')}</T>
+            </Pressable>
+          ) : null}
+
+          {ad && <BusinessAd name="ad_banner" placement={B.data?.placements?.ad_banner} width={W - 40} active={showAds} />}
+        </View>
+        <MoreAds title={t('Featured ads')} items={featured} navigation={navigation} />
+        <View style={{ paddingHorizontal: 20 }}>
           {ad && <BusinessAd name="ad_square" placement={B.data?.placements?.ad_square} width={W - 40} active={showAds} />}
         </View>
 
@@ -501,12 +502,12 @@ function AdDetails({ navigation, id, card, active }) {
       ) : null}
       {ad && !sold ? (
         <View style={st.barWrap} pointerEvents="box-none">
-          <LinearGradient pointerEvents="none" colors={[C.bg + '00', C.bg + 'e6', C.bg]} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
+          <LinearGradient pointerEvents="none" colors={[C.bg + '00', C.bg + '35', C.bg + '88']} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
           <View style={[st.bar, { paddingBottom: Math.max(insets.bottom, 14) }]}>
-            <View style={{ flex: 1 }}><Button kind="o" icon={compactCall ? undefined : 'call'} title={phone || t('Call')}
+            <View style={{ flex: 1 }}><Button glass kind="o" icon={compactCall ? undefined : 'call'} title={phone || t('Call')}
               style={compactCall ? { paddingHorizontal: 4 } : st.contact} busy={busy === 'call'} onPress={call} /></View>
             <CloseX onPress={() => navigation.goBack()} />
-            <View style={{ flex: 1 }}><Button icon="chat" title={t('Chat')} style={st.contact} onPress={chat} /></View>
+            <View style={{ flex: 1 }}><Button glass icon="chat" title={t('Chat')} style={st.contact} onPress={chat} /></View>
           </View>
         </View>
       ) : null}
@@ -561,7 +562,7 @@ const st = StyleSheet.create({
   barWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 34 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16 },
   contact: { paddingHorizontal: 8 },
-  reportPill: { alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 13, borderRadius: 16, marginTop: 14 },
+  reportPill: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 13, borderRadius: 16, marginTop: 14 },
   reason: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, borderBottomWidth: 1 },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2 },
 });

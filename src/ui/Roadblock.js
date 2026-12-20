@@ -8,7 +8,7 @@ import { useData, remembered } from '../cache';
 import { t } from '../i18n';
 import { eligible, roadblockPage, roadblockPlan } from '../roadblock';
 import * as store from '../storage';
-import { BannerCard, Icon, T } from './index';
+import { BannerCard, ClearIcon, T } from './index';
 import { openBusinessAd } from './BusinessAd';
 import { useSheetOpen } from './Sheet';
 
@@ -118,8 +118,8 @@ function Campaign({ history, record, visit, plan, navigation }) {
           <View style={styles.controls}>
             <T w="s" size={12} color="#fff">{t('Advertisement')}</T>
             <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: locked }}
-              disabled={locked} hitSlop={5} onPress={dismiss} style={styles.close}>
-              {locked ? <T w="s" size={13} color="#141414">{label}</T> : <Icon name="close" size={18} color="#141414" />}
+              disabled={locked} hitSlop={5} onPress={dismiss} style={locked ? styles.close : undefined}>
+              {locked ? <T w="s" size={13} color="#141414">{label}</T> : <ClearIcon size={24} />}
             </Pressable>
           </View>
           <BannerCard item={item} ratio={2 / 3} style={{ width: w, borderRadius: 18 }}

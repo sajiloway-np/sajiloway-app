@@ -245,6 +245,12 @@ try {
   await member.getByText('Test slide one').waitFor();
   await capture('member-home');
   const client = await sandbox.newCDPSession(member);
+  const sponsor = member.getByTestId('business-home_slides');
+  const liveHeading = member.getByText('Live listings',{exact:true}).first();
+  if ((await sponsor.boundingBox()).y <= (await liveHeading.boundingBox()).y)
+    throw Error('Home slides must follow Live listings');
+  await sponsor.evaluate(el => el.scrollIntoView({block:'center'}));
+  await member.waitForTimeout(260);
   const box = await member.getByText('Test slide one').boundingBox();
   const swipe = (type,x) => client.send('Input.dispatchTouchEvent',{type,touchPoints:x ? [{x,y:box.y+6}] : []});
   await swipe('touchStart',320);
@@ -1188,7 +1194,8 @@ try {
   await backToTab(desktop,'Post');
   note('SWIPE trackpad passed');
   await desktop.getByRole('tab',{name:'Settings',exact:true}).click();
-  const accountHeading=desktop.getByText('Your SajiloWay account',{exact:true}).last();
+  // A retained tab can show its previous frame just before focus re-enables pulling.
+  const accountHeading=desktop.locator('[id^="sw-pull-"]').getByText('Your SajiloWay account',{exact:true}).last();
   await accountHeading.waitFor();
   // Settings remembers how far down we went to open About. Pulling there
   // should leave the refresh gesture inactive until we are back at the top.

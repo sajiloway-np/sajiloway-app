@@ -11,7 +11,8 @@ import { getLang, t } from '../i18n';
 import Icon from './Icon';
 import NativeSegments from './NativeSegments';
 import useSegmentSwipe from './useSegmentSwipe';
-import { useGlassSelection } from '../haptics';
+import WingLoader from './WingLoader';
+import { useGlassSelection, useTapAction } from '../haptics';
 import { GlassLayer } from './GlassLayer';
 import { LOGO } from '../logoData';
 
@@ -79,6 +80,8 @@ export function GoArrow({ pressed, name = 'arrow', size = 16, color, width = 2 }
  * @property {string} [testID]
  * @property {string} [icon]
  * @property {string} [iconRight]
+ * @property {boolean} [glass]
+ * @property {boolean} [back]
  * @property {boolean} [small]
  * @property {boolean} [busy]
  * @property {boolean} [disabled]
@@ -86,7 +89,8 @@ export function GoArrow({ pressed, name = 'arrow', size = 16, color, width = 2 }
  * @property {string} [color]
  * @property {import('react-native').ViewProps['style']} [style]
  */
-export const Button = memo(/** @param {ButtonProps} props */ function Button({ title, testID, onPress, kind = 'y', icon, iconRight, small, busy, disabled, style, full = true, color }) {
+export const Button = memo(/** @param {ButtonProps} props */ function Button({ title, testID, onPress, kind = 'y', icon, iconRight, small, glass, back, busy, disabled, style, full = true, color }) {
+  const press = useTapAction(onPress, !!back || icon === 'back');
   const bg = { y: C.y, dk: C.dk, k: C.dk, o: C.card, g: C.soft, link: 'transparent', w: '#ffffff' }[kind];
   const fg = color || { y: C.yInk, dk: C.onDk, k: C.onDk, o: C.k, g: C.k, link: C.k, w: '#141414' }[kind];
   return (
@@ -95,11 +99,11 @@ export const Button = memo(/** @param {ButtonProps} props */ function Button({ t
       accessibilityLabel={title}
       accessibilityState={{ busy: !!busy, disabled: !!(disabled || busy) }}
       disabled={disabled || busy}
-      onPress={onPress}
+      onPress={press}
       style={({ pressed }) => [
         st0.btn,
         {
-          backgroundColor: bg, height: small ? 40 : 52,
+          backgroundColor: glass ? 'transparent' : bg, height: small ? 40 : 52,
           paddingHorizontal: small ? (full ? 8 : 16) : 22,
           alignSelf: full ? 'stretch' : 'flex-start',
         },
@@ -111,6 +115,7 @@ export const Button = memo(/** @param {ButtonProps} props */ function Button({ t
     >
       {({ pressed }) => (
         <>
+          {glass && <ControlMaterial radius={small ? 20 : 26} color={bg} />}
           {icon ? <Icon name={icon} size={small ? 17 : 19} color={fg} width={1.9} /> : null}
           <T w="s" size={small ? 14 : 15.5} color={fg} lines={1}
             adjustsFontSizeToFit={ND} minimumFontScale={0.78} style={{ flexShrink: 1 }}>
@@ -123,16 +128,38 @@ export const Button = memo(/** @param {ButtonProps} props */ function Button({ t
   );
 });
 
+// A solid material is retained when the user requests less transparency.
+export function ControlMaterial({ radius, color, dark = false }) {
+  return <>
+    <GlassLayer radius={radius} color={color} dark={dark} interactive
+      fallbackColor={color + (color === C.y ? 'dc' : 'c9')} />
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius,
+      borderWidth: 1, borderColor: dark ? '#ffffff38' : C.k + '1f' }]} />
+  </>;
+}
+
+export function ClearIcon({ size = 18, dark = false }) {
+  const d = size + 8;
+  return <View pointerEvents="none" style={[st0.center, { width: d, height: d, borderRadius: d / 2 }]}>
+    <ControlMaterial radius={d / 2} color={dark ? C.dk : C.soft} dark={dark} />
+    <Icon name="close" size={size} color={dark ? C.onDk : C.k} width={2} />
+  </View>;
+}
+
 /** Round icon button (back, share, heart …). bg: 'card' | 'soft' | 'glass' | 'dk' | 'y' | colour */
 export function IconButton({ name, onPress, size = 42, color = undefined, bg = 'card', label = undefined, fill = false, border = false, style = undefined, width = 1.8 }) {
-  const glass = bg === 'glass';
+  const glass = name === 'close' || bg === 'glass';
+  const press = useTapAction(onPress, name === 'back');
   const bgc = { card: C.card, soft: C.soft, dk: C.dk, y: C.y, glass: 'transparent' }[bg] || bg;
   const fg = color || (bg === 'dk' ? C.onDk : bg === 'y' ? C.yInk : C.k);
   const inner = <Icon name={name} size={size * 0.46} color={fg} fill={fill} width={width} />;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label || name} onPress={onPress} hitSlop={6} style={({ pressed }) => [{ width: size, height: size, borderRadius: size / 2 }, pressed && { opacity: 0.7, transform: [{ scale: 0.95 }] }, style]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label || name} onPress={press} hitSlop={6} style={({ pressed }) => [{ width: size, height: size, borderRadius: size / 2 }, pressed && { opacity: 0.7, transform: [{ scale: 0.95 }] }, style]}>
       {glass ? (
-        <Glass style={[st0.center, { width: size, height: size, borderRadius: size / 2 }]}>{inner}</Glass>
+        <View style={[st0.center, { width: size, height: size, borderRadius: size / 2 }]}>
+          <ControlMaterial radius={size / 2} color={bg === 'dk' ? C.dk : C.card} dark={bg === 'dk'} />
+          {inner}
+        </View>
       ) : (
         <View style={[st0.center, { width: size, height: size, borderRadius: size / 2, backgroundColor: bgc }, (border || bg === 'card') && { borderWidth: 1, borderColor: C.line }]}>{inner}</View>
       )}
@@ -143,7 +170,8 @@ export function IconButton({ name, onPress, size = 42, color = undefined, bg = '
 /** The round dark ✕ that closes pop-ups. */
 export function CloseX({ onPress, size = 56, style = undefined }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t('Close')} hitSlop={8} style={({ pressed }) => [st0.center, { width: size, height: size, borderRadius: size / 2, backgroundColor: C.dk }, shadow(), pressed && { transform: [{ scale: 0.94 }] }, style]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t('Close')} hitSlop={8} style={({ pressed }) => [st0.center, { width: size, height: size, borderRadius: size / 2 }, shadow(), pressed && { transform: [{ scale: 0.94 }] }, style]}>
+      <ControlMaterial radius={size / 2} color={C.dk} dark />
       <Icon name="close" size={size * 0.38} color={C.onDk} width={2.2} />
     </Pressable>
   );
@@ -165,7 +193,7 @@ export function Chip({ label, choice = false, on = false, onPress, icon = undefi
       <T w="m" size={13.5} color={on ? C.onDk : C.k} lines={choice && ND ? undefined : 1} style={choice && ND ? { flexShrink: 1 } : { maxWidth: 200 }}>
         {label}
       </T>
-      {onClear && on ? <Icon name="close" size={14} color={C.onDk} width={2} /> : null}
+      {onClear && on ? <ClearIcon dark size={14} /> : null}
     </Pressable>
   );
 }
@@ -341,18 +369,11 @@ export function Empty({ icon = 'search', title, text = undefined, button = undef
   );
 }
 
-export function Loading({ style = undefined }) {
+export function Loading({ style = undefined, compact = false }) {
   return (
     <View accessibilityRole="progressbar" accessibilityLabel={t('Loading…')} pointerEvents="none"
-      style={[{ width: '100%', maxWidth: 720, alignSelf: 'center', padding: 20, gap: 16 }, style]}>
-      <Skel w="45%" h={28} r={14} />
-      <Skel h={168} r={22} />
-      <Skel w="75%" h={21} />
-      <Skel /><Skel w="85%" /><Skel w="64%" />
-      <View style={{ flexDirection:'row',gap:12 }}>
-        <Skel w={0} h={152} r={20} style={{flex:1}} />
-        <Skel w={0} h={152} r={20} style={{flex:1}} />
-      </View>
+      style={[st0.center, { width: '100%', minHeight: compact ? 80 : 160, padding: compact ? 10 : 20 }, style]}>
+      <WingLoader size={compact ? 56 : 80} />
     </View>
   );
 }
@@ -502,8 +523,8 @@ export const AdCard = memo(/** @param {AdCardProps} props */ function AdCard({ a
 
 /** Banner / advertise card (home slides, listings and ad banners from the dashboard). */
 export function BannerCard({ item, onPress, ratio = 16 / 9, contentWidth = undefined, style = undefined, home = false }) {
+  const tap = useTapAction((item?.link && item.link !== '#') || item?.app ? onPress : undefined);
   if (!item) return null;
-  const tap = (item.link && item.link !== '#') || item.app ? onPress : undefined;
   // On a 320px phone the 268px Home slide has only 151px for a full
   // three-line Nepali title and eyebrow. Save vertical space without
   // resizing the type. Let longer copy grow all narrow slides together.

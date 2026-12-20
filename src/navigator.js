@@ -8,7 +8,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { Animated, BackHandler, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { C, getScheme } from './theme';
 import { BlurView } from 'expo-blur';
-import { CloseX } from './ui';
+import { CloseX, Loading } from './ui';
 import { bindSwipeBack, iosEdgeGesture } from './swipeBack';
 
 const RouteCtx = createContext(null);
@@ -212,7 +212,7 @@ function TabScene({ active, children }) {
   useEffect(() => {
     if (active) {
       a.setValue(0);
-      Animated.timing(a, { toValue: 1, duration: 60, useNativeDriver: ND }).start();
+      Animated.timing(a, { toValue: 1, duration: 60, useNativeDriver: ND, isInteraction: false }).start();
     }
   }, [active, a]);
   return (
@@ -233,9 +233,25 @@ export function SceneBody({ children }) {
   );
 }
 
-function MenuBar({ render, tabs, active, select }) {
+// Keep route identities stable while another tab or a stacked screen changes.
+// A retained page keeps its scroll position, draft, and filter state.
+function TabContent({ tab, params, navigation, active }) {
+  const context = useMemo(() => {
+    const name = 'tab_' + tab.key;
+    return { navigation, route: { key: name, name, params: { ...tab.params, ...params } } };
+  }, [tab, params, navigation]);
+  return (
+    <RouteCtx.Provider value={context}>
+      <tab.component active={active} navigation={navigation} route={context.route} />
+    </RouteCtx.Provider>
+  );
+}
+const TabScreen = React.memo(TabContent);
+
+function Menu({ render, tabs, active, select }) {
   return render({ tabs, active, onPress: key => select(key) });
 }
+const MenuBar = React.memo(Menu);
 
 /**
  * tabs:    [{ key, component, params }]           – the bottom bar pages (from the dashboard)
@@ -248,14 +264,18 @@ export function Navigator({ tabs, screens, renderTabBar, Overlay = undefined, on
   const [mounted, setMounted] = useState(() => ({ [first]: true }));
   const [tabParams, setTabParams] = useState({});
   const [stack, setStack] = useState([]);
+  // Commit the menu selection and show the destination immediately. Mounting
+  // its first list and updating focus on heavy screens can yield to more taps.
+  const focused = React.useDeferredValue(active);
   const hist = useRef([first]);
   const st = useRef({ active, stack, tabs });
   // The dashboard can remove a tab. Pick its replacement before the
   // next frame, then synchronize Back history and the external navigator.
   if (tabs[0] && !tabs.some(t => t.key === active)) {
-    const replacement = tabs[0].key;
-    setActive(replacement);
-    setMounted(m => m[replacement] ? m : { ...m, [replacement]: true });
+    setActive(tabs[0].key);
+  } else if (focused === active && !mounted[active]) {
+    // A second tap can cancel a pending page before it starts fetching data.
+    setMounted(previous => ({ ...previous, [active]: true }));
   }
   React.useLayoutEffect(() => {
     st.current = { active, stack, tabs };
@@ -266,7 +286,6 @@ export function Navigator({ tabs, screens, renderTabBar, Overlay = undefined, on
 
   const open = useCallback((key, params = undefined) => {
     if (params !== undefined) setTabParams((p) => ({ ...p, [key]: params }));
-    setMounted((m) => (m[key] ? m : { ...m, [key]: true }));
     if (st.current.active !== key) {
       hist.current = hist.current.filter((k) => k !== key).concat([key]);
       setActive(key);
@@ -358,11 +377,13 @@ export function Navigator({ tabs, screens, renderTabBar, Overlay = undefined, on
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <View style={{ flex: 1 }}>
         {tabs.map((t) =>
-          mounted[t.key] ? (
+          mounted[t.key] || t.key === active ? (
             <TabScene key={t.key} active={t.key === active}>
-              <RouteCtx.Provider value={{ navigation: ctl, route: { key: 'tab_' + t.key, name: 'tab_' + t.key, params: { ...(t.params || {}), ...(tabParams[t.key] || {}) } } }}>
-                <t.component active={t.key === active && !topKey} navigation={ctl} route={{ key: 'tab_' + t.key, name: 'tab_' + t.key, params: { ...(t.params || {}), ...(tabParams[t.key] || {}) } }} />
-              </RouteCtx.Provider>
+              {mounted[t.key] ? (
+                <TabScreen tab={t} navigation={ctl} params={tabParams[t.key]} active={t.key === focused && !topKey} />
+              ) : (
+                <View style={{ flex: 1, justifyContent: 'center' }}><Loading /></View>
+              )}
             </TabScene>
           ) : null
         )}

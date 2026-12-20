@@ -53,6 +53,7 @@ test('category searches preserve branches, Back, headings and results after the 
     return [state[i], next => { state[i] = typeof next === 'function' ? next(state[i]) : next; }];
   }
   const { default: Picker } = loadModule('src/ui/TreePicker.js', {
+    '../haptics': { useTapAction: action => action },
     react: { ...React, useState }, 'react-native': { View: view }, '../i18n': i18n, '../theme': theme,
     './Sheet': props => { sheet = props; return props.children; },
     './index': { T: view, Input: props => { input = props; return null; }, Icon: () => null },

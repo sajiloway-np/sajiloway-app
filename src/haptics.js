@@ -4,10 +4,18 @@ import * as Haptics from 'expo-haptics';
 
 export const HAPTIC_LEVELS = ['subtle', 'default', 'strong'];
 
-// Only the glass selectors opt in. Basic buttons, filters, and card
-// presses continue to use their normal platform visual feedback.
+// Explicit opt-in for glass selectors, Back, banners and Home categories.
+// The provider applies the same user preference to all of them.
 /** @type {import('react').Context<(() => void) | null>} */
 export const TapFeedback = createContext(null);
+
+export function useTapAction(action, enabled = true) {
+  const feedback = useContext(TapFeedback);
+  return enabled && feedback && action ? (...args) => {
+    feedback();
+    return action(...args);
+  } : action;
+}
 
 // Both a tap and a completed swipe use the same selection callback.
 export function useGlassSelection(value, change) {

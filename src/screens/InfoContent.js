@@ -8,7 +8,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ff, useFontsReady } from '../fonts';
 import { t } from '../i18n';
-import { T } from '../ui';
+import { ClearIcon, T } from '../ui';
 import ChoiceSheet from '../ui/ChoiceSheet';
 import KeyboardFrame from '../ui/KeyboardFrame';
 import { showIOSChoices } from '../ui/systemDialogs';
@@ -290,7 +290,7 @@ export default function InfoContent(props) {
       const color = dark || ghost ? 'white' : ink;
       const round = (is('ip-btn') && parent !== 'ip-cta-b') || is('ip-send');
       /** @type {ViewStyle} */
-      const style = is('x') ? { ...center, position: 'absolute', top: 16, right: 16, width: 40, height: 40, zIndex: 2, borderRadius: 20, backgroundColor: '#f4f4f1' }
+      const style = is('x') ? { ...center, position: 'absolute', top: 16, right: 16, width: 40, height: 40, zIndex: 2, borderRadius: 20 }
         : plain ? { ...row, alignSelf: 'flex-start', paddingVertical: 4 }
           : { ...row, justifyContent: quick ? 'space-between' : 'center', minHeight: toc ? 34 : is('sm') || quick ? 44 : is('ip-send') ? 54 : 48,
             paddingHorizontal: toc ? 10 : 14, paddingVertical: toc ? 6 : 10, borderRadius: toc ? 10 : round ? 28 : is('bt') && !is('sm') ? 14 : 12,
@@ -300,10 +300,10 @@ export default function InfoContent(props) {
             ...(parent === 'ip-end' ? { flexGrow: 1 } : {}) };
       return <Pressable key={key} onPress={action} disabled={submit && s.busy} accessibilityRole={tag === 'a' ? 'link' : 'button'}
         accessibilityLabel={a['aria-label']} style={style}>
-        <T color={color} w={toc ? 'm' : 'b'} size={is('x') ? 22 : is('sm') || toc ? 13.5 : 14}
+        {is('x') ? <ClearIcon size={24} /> : <T color={color} w={toc ? 'm' : 'b'} size={is('sm') || toc ? 13.5 : 14}
           style={[{ flexShrink: 1, textAlign: 'center' }, plain && link]}>
-          {is('x') ? '×' : submit && s.busy ? '…' : words(node).trim()}
-        </T>
+          {submit && s.busy ? '…' : words(node).trim()}
+        </T>}
         {children.filter(c => c[0] === 'svg' && !is('x')).map((icon,i) =>
           <Image key={i} source={{ uri: svgUri(icon, color) }} style={{ width: 16, height: 16 }} />)}
       </Pressable>;

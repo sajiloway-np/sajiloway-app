@@ -446,7 +446,7 @@ button.ip-si.on .ip-ic{background:var(--y)}
 .sadv-md.wide .box{width:min(860px,100%)}
 .sadv-md h3{margin:0 0 6px;font-size:24px;font-weight:800;letter-spacing:-.02em;color:#0a0a0a}
 .sadv-md .sub{color:#6a6a6a;margin:0 0 18px;font-size:14.5px}
-.sadv-md .x{position:absolute;right:16px;top:16px;width:40px;height:40px;min-width:0;min-height:0;padding:0!important;margin:0;border-radius:50%;border:0;background:#f4f4f1;cursor:pointer;display:grid!important;place-items:center;line-height:0;color:#0a0a0a;box-shadow:none;outline:0;transition:background .2s,transform .2s;z-index:2}
+.sadv-md .x{position:absolute;right:16px;top:16px;width:40px;height:40px;min-width:0;min-height:0;padding:0!important;margin:0;border-radius:50%;border:0;background:rgba(244,244,241,.8);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);cursor:pointer;display:grid!important;place-items:center;line-height:0;color:#0a0a0a;box-shadow:none;outline:0;transition:background .2s,transform .2s;z-index:2}
 .sadv-md .x svg{width:16px;height:16px;display:block;pointer-events:none}
 .sadv-md .x:hover{background:#ffdd00;transform:rotate(90deg)}
 .sadv-md .x:focus-visible{box-shadow:0 0 0 3px rgba(255,221,0,.6)}

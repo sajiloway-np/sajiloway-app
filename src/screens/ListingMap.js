@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, PixelRatio, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Animated, Linking, PixelRatio, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import * as Location from 'expo-location';
@@ -12,9 +12,13 @@ import { goTab } from '../nav';
 import { useNavigation, useHorizontalSwipe } from '../navigator';
 import { Button, Chip, Icon, IconButton, Loading, Skel, T, toast, useBottomGap } from '../ui';
 import Pressable from '../ui/Pressable';
+import Sheet from '../ui/Sheet';
 import TopBar, { TopBtn, useTopGap } from '../ui/TopBar';
 import MapCanvas from '../mapCanvas';
-import { adPoint, clusters, directions, inNepal, limit, mapData, mapPageSettings, NEPAL, tileSource } from '../mapData';
+import { adPoint, clusters, directions, inNepal, limit, MAP_CARD_LIMIT, mapData, mapPageSettings, mapSelection, NEPAL, tileSource } from '../mapData';
+
+const OSM_CREDIT = 'https://www.openstreetmap.org/copyright';
+const CARTO_CREDIT = 'https://carto.com/attributions';
 
 function words(lang) {
   const l = (en, ne) => lang === 'ne' ? ne : en;
@@ -28,6 +32,8 @@ function words(lang) {
     zoomIn: l('Zoom in', 'ठूलो बनाउनुहोस्'), zoomOut: l('Zoom out', 'सानो बनाउनुहोस्'),
     full: l('Open the full map', 'पूरा नक्सा खोल्नुहोस्'),
     google: l('Open in Google Maps', 'गुगल म्यापमा खोल्नुहोस्'),
+    info: l('Map information', 'नक्साको जानकारी'),
+    credits: l('Map credits', 'नक्सा स्रोत'),
     note: l('Pins can show an approximate area when the seller hasn’t provided an exact location.',
       'ठ्याक्कै नक्सा लिंक नभएका विज्ञापन तिनको क्षेत्रमा देखाइन्छन्, त्यसैले पिन वास्तविक ठाउँबाट अलिकति टाढा हुन सक्छ।'),
     view: l('View ad', 'विज्ञापन हेर्नुहोस्'),
@@ -87,9 +93,61 @@ function visit(url) {
   if (url) Linking.openURL(url).catch(() => toast(t('Something went wrong. Please try again.')));
 }
 
+function MapCredits({ source, labels }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    {/* Keep both provider links visible even when the details are closed. */}
+    <View style={s.creditRow} pointerEvents="box-none">
+      <View style={[s.credits, { backgroundColor: C.card }]}>
+        {source.attr ? <T size={11}>{source.attr}</T> : <>
+          <T size={11} style={{ flexShrink: 1 }} accessibilityRole="link" onPress={() => visit(OSM_CREDIT)}>© OpenStreetMap contributors</T>
+          {source.carto && <T size={11} accessibilityRole="link" onPress={() => visit(CARTO_CREDIT)}> · © CARTO</T>}
+        </>}
+      </View>
+      <IconButton name="info" size={36} label={labels.info} onPress={() => setOpen(true)} />
+    </View>
+    <Sheet open={open} title={labels.info} onClose={() => setOpen(false)}>
+      <View style={{ gap: 12 }}>
+        <T size={15}>{labels.note}</T>
+        <T w="b" size={16}>{labels.credits}</T>
+        {source.attr ? <T size={14}>{source.attr}</T> : <>
+          <Button title="© OpenStreetMap contributors" small kind="o" iconRight="arrow" onPress={() => visit(OSM_CREDIT)} />
+          {source.carto && <Button title="© CARTO" small kind="o" iconRight="arrow" onPress={() => visit(CARTO_CREDIT)} />}
+        </>}
+      </View>
+    </Sheet>
+  </>;
+}
+
+// Animate at the tap position, even when zooming replaces a cluster with
+// smaller groups immediately. No extra work for the individual markers.
+function PinPulse({ point }) {
+  const [progress] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    progress.setValue(0);
+    const pulse = Animated.timing(progress, { toValue: 1, duration: 330, useNativeDriver: Platform.OS !== 'web' });
+    pulse.start();
+    return () => pulse.stop();
+  }, [point, progress]);
+  return <Animated.View pointerEvents="none" accessible={false} style={[s.pulse, {
+    left: point.x - 18, top: point.y - 18, borderColor: C.y, backgroundColor: C.ySoft,
+    opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.75, 0] }),
+    transform: [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.75, 1.85] }) }],
+  }]} />;
+}
+
 function Canvas({ points, target, region = target, preview = false, onMove = undefined,
-  select = undefined, clear = undefined, here = undefined, labels }) {
+  select = undefined, clear = undefined, here = undefined, google = '', full = undefined, labels }) {
   const [size, setSize] = useState(null);
+  const [pulse, setPulse] = useState(null);
+  const reduced = useRef(false);
+  useEffect(() => {
+    if (preview) return;
+    const update = value => { reduced.current = value; };
+    AccessibilityInfo.isReduceMotionEnabled().then(update).catch(() => {});
+    const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', update);
+    return () => listener.remove();
+  }, [preview]);
   const source = useTiles();
   // A wide, shallow preview needs more east-west span to keep the northern
   // and southern edges in frame. Preserve a user's pan or zoom.
@@ -101,7 +159,12 @@ function Canvas({ points, target, region = target, preview = false, onMove = und
   }, [size, target]);
   const viewport = region === target ? fit : region;
   const groups = useMemo(() => size ? clusters(points, viewport, size.width) : [], [points, viewport, size]);
-  return <View testID="ad-map" style={[s.map, { backgroundColor: C.soft }]}
+  const tap = group => {
+    if (!select || !size) return;
+    if (!reduced.current) setPulse({ x: size.width / 2 + group.x, y: size.height / 2 + group.y });
+    select(group, viewport, size.width);
+  };
+  return <View testID="ad-map" style={[s.map, { backgroundColor: C.soft, borderColor: C.line2 }]}
     onLayout={({ nativeEvent: { layout } }) => {
       if (layout.width && layout.height && (size?.width !== layout.width || size?.height !== layout.height)) setSize(layout);
     }}>
@@ -109,15 +172,19 @@ function Canvas({ points, target, region = target, preview = false, onMove = und
       <View style={StyleSheet.absoluteFill} pointerEvents={preview ? 'none' : 'auto'}>
         <MapCanvas camera={viewport} target={fit} tiles={source.tiles}
           groups={groups} size={size} preview={preview} onMove={onMove} here={here}
-          select={select} clear={clear} label={g => g.ids.length === 1 ? labels.view : labels.here(g.ids.length)} />
+          select={tap} clear={clear} label={g => g.ids.length === 1 ? labels.view : labels.here(g.ids.length)} />
       </View>
-      <View style={[s.credits, { backgroundColor: C.card }]}>
-        {source.attr ? <T size={11}>{source.attr}</T> : <>
-          <T size={11} accessibilityRole="link" onPress={() => visit('https://www.openstreetmap.org/copyright')}>© OpenStreetMap</T>
-          {source.carto && <T size={11} accessibilityRole="link" onPress={() => visit('https://carto.com/attributions')}> · © CARTO</T>}
-        </>}
-      </View>
+      {pulse && <PinPulse point={pulse} />}
     </> : <Loading />}
+    {full && <Pressable accessibilityRole="button" accessibilityLabel={labels.full} onPress={full}
+      style={[StyleSheet.absoluteFill, { borderRadius: R.card, alignItems: 'flex-end', padding: 10 }]}>
+      <View style={[s.round, { backgroundColor: C.y }]}><Icon name="expand" color={C.yInk} size={18} /></View>
+    </Pressable>}
+    {!!google && <View pointerEvents="box-none" style={s.google}>
+      <Button title={labels.google} kind="o" small full={false} icon="pin" style={{ maxWidth: '100%', paddingHorizontal: 10 }}
+        onPress={() => visit(google)} />
+    </View>}
+    {source && <MapCredits source={source} labels={labels} />}
   </View>;
 }
 
@@ -142,46 +209,54 @@ export function MapPreview({ ad = undefined }) {
   return <View style={{ gap: 10, marginVertical: 14 }}>
     <T accessibilityRole="header" w="b" size={17}>{ad ? t('Location') : labels.across}</T>
     {show && <View style={{ height: 178 }}>
-      <Canvas points={point ? [point] : points} target={regionFor(point)} preview labels={labels} />
-      <Pressable accessibilityRole="button" accessibilityLabel={labels.full} onPress={full}
-        style={[StyleSheet.absoluteFill, { bottom: 26, borderRadius: R.card, alignItems: 'flex-end', padding: 10 }]}>
-        <View style={[s.round, { backgroundColor: C.card }]}><Icon name="expand" size={18} /></View>
-      </Pressable>
+      <Canvas points={point ? [point] : points} target={regionFor(point)} preview labels={labels} full={full} google={google} />
     </View>}
-    {ad && show && <T color={C.g} size={12.5}>{labels.note}</T>}
-    {google ? <Button title={labels.google} kind="o" small icon="pin" onPress={() => visit(google)} />
-      : <Button title={labels.full} kind="o" small icon="map" onPress={full} />}
+    {!show && (google ? <Button title={labels.google} kind="o" small icon="pin" onPress={() => visit(google)} />
+      : <Button title={labels.full} kind="o" small icon="map" onPress={full} />)}
   </View>;
 }
 
-function Cards({ ids, labels, close, navigation }) {
-  const [offset, setOffset] = useState(0);
-  const batch = ids.slice(offset, offset + 20);
-  const { data, loading, reload, error } = useData('/map/cards', { ids: batch.join(',') }, { persist: false, ttl: 30000 });
+function CardStrip({ ids, labels, navigation, width, height }) {
+  const { data, loading, reload, error } = useData('/map/cards', { ids: ids.join(',') }, { persist: false, ttl: 30000 });
   const touch = useHorizontalSwipe();
-  const { width } = useWindowDimensions();
-  const ads = Array.isArray(data?.rows) ? data.rows.filter(row => batch.includes(+row?.id)) : [];
-  const next = offset + 20 < ids.length ? offset + 20 : 0;
-  return <View style={s.row}>
-    {loading ? <Loading /> : !ads.length ? <View style={{ flex: 1 }}>
-      {error || !data?.rows ? <Button small title={t('Try again')} onPress={() => reload(true)} />
+  const rows = Array.isArray(data?.rows) ? data.rows : [];
+  const ads = ids.map(id => rows.find(row => +row?.id === id)).filter(Boolean);
+  if (!ads.length) return <View style={{ flex: 1 }}>
+    {loading ? <Skel w="100%" h={height} r={R.tile} />
+      : error || !data?.rows ? <Button small title={t('Try again')} onPress={() => reload(true)} />
         : <T size={14}>{t('This ad is no longer available.')}</T>}
-    </View> : <ScrollView horizontal showsHorizontalScrollIndicator={false} onTouchStart={touch}
-      key={offset} contentContainerStyle={{ gap: 8 }} style={{ flex: 1 }}>
-      {ads.map(ad => <Pressable key={ad.id} accessibilityRole="button" accessibilityLabel={labels.view}
-        accessibilityHint={ad.t} style={[s.row, { backgroundColor: C.card, padding: 9, borderRadius: R.tile, width: Math.min(310, width - 96) }]}
-        onPress={() => navigation.push('Ad', { id: +ad.id, card: ad })}>
-        {!!ad.img && <Image source={{ uri: ad.img }} style={{ width: 54, height: 54, borderRadius: 12 }} contentFit="cover" />}
-        <View style={{ flex: 1 }}>
-          <T w="s" size={14} lines={2}>{ad.t}</T>
-          {!!ad.p && <T w="b" size={13} lines={1}>{ad.p}</T>}
-          {!!ad.l && <T size={12} color={C.g} lines={1}>{ad.l}</T>}
-        </View>
-        <Icon name="next" size={16} />
-      </Pressable>)}
-    </ScrollView>}
-    {ids.length > 20 && <IconButton name={next ? 'next' : 'back'} label={next ? t('Next') : t('Back')} onPress={() => setOffset(next)} />}
-    <IconButton name="close" label={t('Close')} onPress={close} />
+  </View>;
+  const cardWidth = Math.min(310, width - (ads.length > 1 ? 20 : 0));
+  return <ScrollView horizontal showsHorizontalScrollIndicator={false} onTouchStart={touch}
+    snapToInterval={cardWidth + 8} decelerationRate="fast" contentContainerStyle={{ gap: 8 }} style={{ flex: 1 }}>
+    {ads.map(ad => <Pressable key={ad.id} accessibilityRole="button" accessibilityLabel={labels.view}
+      accessibilityHint={ad.t} style={[s.row, s.card, { borderColor: C.line, backgroundColor: C.card, width: cardWidth, height }]}
+      onPress={() => navigation.push('Ad', { id: +ad.id, card: ad })}>
+      {!!ad.img && <Image source={{ uri: ad.img }} style={{ width: 54, height: 54, borderRadius: 12 }} contentFit="cover" />}
+      <View style={{ flex: 1 }}>
+        <T w="s" size={14} lines={2}>{ad.t}</T>
+        {!!ad.p && <T w="b" size={13} lines={1}>{ad.p}</T>}
+        {!!ad.l && <T size={12} color={C.g} lines={1}>{ad.l}</T>}
+      </View>
+      {cardWidth > 220 && <Icon name="next" size={16} />}
+    </Pressable>)}
+  </ScrollView>;
+}
+
+function Cards({ ids, labels, close, navigation, lang, gutter }) {
+  const [offset, setOffset] = useState(0);
+  const batch = ids.slice(offset, offset + MAP_CARD_LIMIT);
+  const paged = ids.length > MAP_CARD_LIMIT;
+  const next = offset + MAP_CARD_LIMIT < ids.length ? offset + MAP_CARD_LIMIT : 0;
+  const { width, fontScale = 1 } = useWindowDimensions();
+  const space = Math.min(width, 980) - gutter * 2 - (paged ? 100 : 50);
+  // Reserve exactly one card row before the response, so the map never
+  // collapses into a full-height loader or bounces when the ads arrive.
+  const height = Math.ceil((lang === 'ne' ? 83 : 72) * Math.min(1.4, Math.max(1, fontScale))) + 18;
+  return <View style={[s.row, { height }]} testID="map-results">
+    <CardStrip key={batch.join('-')} ids={batch} labels={labels} navigation={navigation} width={space} height={height} />
+    {paged && <IconButton name={next ? 'next' : 'back'} label={next ? t('Next') : t('Back')} onPress={() => setOffset(next)} />}
+    <IconButton name="close" bg="glass" label={t('Close')} onPress={close} />
   </View>;
 }
 
@@ -200,7 +275,9 @@ export default function ListingMap({ navigation, route }) {
   const [busy, setBusy] = useState(false);
   const requestId = useRef(0);
   const insets = useSafeAreaInsets();
-  const short = useWindowDimensions().height - insets.top - insets.bottom < 440;
+  const { height, width } = useWindowDimensions();
+  const short = height - insets.top - insets.bottom < 520 && (!single || width > 510);
+  const gutter = Math.max(insets.left, insets.right, 14);
   const gap = useBottomGap(6);
   const top = useTopGap(6);
   const touch = useHorizontalSwipe();
@@ -245,14 +322,16 @@ export default function ListingMap({ navigation, route }) {
     }
   };
   const zoom = factor => move({ ...region, longitudeDelta: limit(region.longitudeDelta * factor, 0.002, 24) });
-  const select = group => {
+  const select = (group, camera, width) => {
     if (single) return;
-    if (group.ids.length > 1 && region.longitudeDelta > 0.01) {
-      move({ latitude: group.latitude, longitude: group.longitude, longitudeDelta: region.longitudeDelta / 4 });
-    } else setIds(group.ids);
+    requestId.current++;
+    setBusy(false);
+    const next = mapSelection(group, camera, width);
+    if (next.camera) move(next.camera);
+    setIds(next.ids);
   };
   return <View style={{ flex: 1, backgroundColor: C.bg }}>
-    <View style={{ flex: 1, paddingHorizontal: Math.max(insets.left, insets.right, 14), paddingTop: top,
+    <View style={{ flex: 1, paddingHorizontal: gutter, paddingTop: top,
       paddingBottom: stacked ? Math.max(12, insets.bottom) : gap, gap: 10, width: '100%', maxWidth: 980, alignSelf: 'center' }}>
       {!!enabled && !single && points.length > 0 && <View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} onTouchStart={touch} contentContainerStyle={{ gap: 8 }}>
@@ -263,7 +342,7 @@ export default function ListingMap({ navigation, route }) {
       {!enabled ? <View style={s.center}><T w="s" center>{labels.unavailable}</T></View>
         : single || filtered.length || (!loading && !failed) ? <View style={{ flex: 1 }}>
         <Canvas points={filtered} region={region} target={target} onMove={setRegion} here={here} select={select}
-          labels={labels} clear={() => setIds(null)} />
+          labels={labels} clear={() => setIds(null)} google={single ? route.params?.google : ''} />
         <View style={[s.controls, short && { flexDirection: 'row' }]}>
           {[[labels.zoomIn, 0.5, '+'], [labels.zoomOut, 2, '−']].map(([name, factor, sign]) =>
             <Pressable key={name} accessibilityRole="button" accessibilityLabel={String(name)} onPress={() => zoom(factor)}
@@ -278,9 +357,9 @@ export default function ListingMap({ navigation, route }) {
           <Button small full={false} kind="o" title={t('Open on the website')} onPress={() => visit(SITE + '/map/')} />
         </>}
       </View>}
-      {!!enabled && (ids ? <Cards key={lang + ids.join('-')} ids={ids} navigation={navigation} close={() => setIds(null)} labels={labels} />
+      {!!enabled && (ids ? <Cards key={lang + ids.join('-')} ids={ids} navigation={navigation} close={() => setIds(null)}
+        labels={labels} lang={lang} gutter={gutter} />
         : <T size={12.5} color={C.g}>{!loading && !failed && !filtered.length ? labels.none : labels.note}</T>)}
-      {!!enabled && single && route.params?.google && <Button title={labels.google} small icon="pin" onPress={() => visit(route.params.google)} />}
     </View>
     <TopBar onBack={stacked ? navigation.goBack : undefined} heading={
       <T w="b" size={18} lines={2} adjustsFontSizeToFit minimumFontScale={0.72} style={{ flexShrink: 1 }}>{single ? t('Location') : labels.title}</T>}>
@@ -291,9 +370,13 @@ export default function ListingMap({ navigation, route }) {
 }
 
 const s = StyleSheet.create({
-  map: { flex: 1, borderRadius: R.card, overflow: 'hidden' },
-  credits: { position: 'absolute', right: 10, bottom: 4, paddingVertical: 2, paddingHorizontal: 6,
-    borderRadius: 10, maxWidth: '90%', flexDirection: 'row', flexWrap: 'wrap' },
+  map: { flex: 1, borderRadius: R.card, borderWidth: 1, overflow: 'hidden' },
+  google: { position: 'absolute', top: 10, left: 10, right: 64 },
+  pulse: { position: 'absolute', borderRadius: 18, borderWidth: 3, width: 36, height: 36 },
+  creditRow: { position: 'absolute', left: 4, right: 8, bottom: 6, flexDirection: 'row',
+    gap: 5, alignItems: 'center', justifyContent: 'flex-end' },
+  credits: { paddingVertical: 3, paddingHorizontal: 4, borderRadius: 10, flexShrink: 1, flexDirection: 'row', flexWrap: 'wrap' },
+  card: { padding: 8, borderWidth: 1, borderRadius: R.tile },
   controls: { position: 'absolute', top: 12, right: 10, gap: 7 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center' },

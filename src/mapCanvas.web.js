@@ -62,7 +62,7 @@ export default function MapCanvas({ camera, tiles: template, groups, onMove, sel
         top: size.height / 2 + (mercator(camera.latitude) - mercator(here.latitude)) * scale - 9,
         width: 14, height: 14, background: C.blue, border: '2px solid ' + C.onDk }} />}
       {failed === first && !preview && <button type="button" onClick={() => { setAttempt(n => n + 1); setFailed(''); }}
-        style={{ position: 'absolute', top: 10, left: 12, borderRadius: 20, border: 'none', background: C.card, padding: 8 }}>
+        style={{ position: 'absolute', bottom: 52, left: 12, borderRadius: 20, border: 'none', background: C.card, padding: 8 }}>
         <T size={13} w="s">{t('Try again')}</T>
       </button>}
     </div>

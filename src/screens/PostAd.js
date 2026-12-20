@@ -7,7 +7,7 @@ import { get, post, currentSession } from '../api';
 import { useApp } from '../state';
 import { C } from '../theme';
 import { t } from '../i18n';
-import { Button, Glass, Icon, Skel, T } from '../ui';
+import { Button, ClearIcon, Glass, Icon, Skel, T } from '../ui';
 import { MemberPage, Field, Options, Panel, PlaceOrCategory, photos, upload } from '../ui/Member';
 import DateField from '../ui/DateField';
 
@@ -247,7 +247,7 @@ function Editor({ user, navigation, id, back, onRetryCategories }) {
       <View testID="posting-actions" pointerEvents="box-none"
         style={{ flexDirection: 'row', gap: 10, justifyContent: 'space-between' }}>
         {step > 0 ? (
-          <PostingButton kind="g" disabled={!!busy} title={l('Previous','अघिल्लो')} onPress={() => go(step-1)} />
+          <PostingButton back kind="g" disabled={!!busy} title={l('Previous','अघिल्लो')} onPress={() => go(step-1)} />
         ) : <View />}
         {step < 4 ? (
           <PostingButton kind="dk" title={l('Next','अर्को')} disabled={!!busy || needsCategories || loadingSchema || !!schema?.error} onPress={advance} />
@@ -320,7 +320,7 @@ function Editor({ user, navigation, id, back, onRetryCategories }) {
             <Image source={{ uri: a.url || a.uri }} contentFit="cover" style={{ width: 82, height: 82, borderRadius: 15, borderWidth: i ? 0 : 3, borderColor:C.y }} />
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={l('Remove photo','फोटो हटाउनुहोस्')} onPress={() => pictures(images.filter((_,j) => j !== i))}
-            style={{ position:'absolute', top: 2, right: 2, borderRadius: 14, backgroundColor:'#141414', width: 26, height: 26, alignItems:'center' }}><T color="#fff" size={18}>×</T></Pressable>
+            style={{ position:'absolute', top: 2, right: 2, borderRadius: 14 }} hitSlop={5}><ClearIcon dark size={18} /></Pressable>
         </View>)}</View>
       {images.length < limit && <Button kind="g" icon="plus" title={l('Add photos','फोटो थप्नुहोस्')} onPress={async () => {
         try { const added = await photos(limit - images.length); if(added.length) mark(null); pictures(old => [...old, ...added]); } catch (e) { fail(e.message); }
