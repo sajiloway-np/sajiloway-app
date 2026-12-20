@@ -242,7 +242,7 @@ function Root() {
     <TapFeedback.Provider value={app.haptics && Platform.OS !== 'web' ? feedback : null}>
       <View style={{ flex: 1, backgroundColor: C.bg }}>
         <StatusBar style={app.scheme === 'dark' ? 'light' : 'dark'} />
-        <GlassProvider>
+        <GlassProvider edges={app.config?.edge_effects}>
           {app.onboarded ? (
             <>
               <RoadblockStatus.Provider value={setAdvertising}>
@@ -254,8 +254,8 @@ function Root() {
           ) : (
             <Onboarding />
           )}
+          <PageHost />
         </GlassProvider>
-        <PageHost />
         <ToastHost />
       </View>
     </TapFeedback.Provider>

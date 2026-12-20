@@ -8,7 +8,7 @@ const backgrounds = { light: '#f6f5f1', dark: '#0e0e0d' };
 
 function render(os, {
   version = 26, api = true, compiled = true, reduced = false, top = 59, scheme = 'light',
-  accent = false, swift = true, edge = null, control = !edge,
+  accent = false, swift = true, edge = null, control = !edge, edges,
 } = {}) {
   const seen = [];
   const host = name => props => {
@@ -37,7 +37,7 @@ function render(os, {
     modules['@expo/ui/swift-ui/modifiers'] = { foregroundStyle: style => ({ $type: 'foregroundStyle', style }) };
   }
   const { GlassLayer, GlassProvider, ScrollEdge } = loadModule('src/ui/GlassLayer.js', modules);
-  const html = renderToStaticMarkup(h(GlassProvider, null, h(host('Scene'), null,
+  const html = renderToStaticMarkup(h(GlassProvider, { edges }, h(host('Scene'), null,
     edge && h(ScrollEdge, { height: edge.bottom ? 34 : top, ...edge }),
     control && h(GlassLayer, { color: accent ? '#ffdd00' : '#141414', radius: 30, dark: !accent, interactive: true }), 'All listings')));
   assert.equal(html, 'All listings');
@@ -171,6 +171,66 @@ test('white information pages use the softer light edge even in dark mode', () =
   assert.equal(views.find(v => v.name === 'Host').colorScheme, 'light');
   const light = render('ios', { edge: {} }).find(v => v.name === 'Tint').colors;
   assert.deepEqual(views.find(v => v.name === 'Tint').colors, light.map(color => '#ffffff' + color.slice(-2)));
+});
+
+function edgeLayers(os, bottom, edges, options = {}) {
+  const views = render(os, { ...options, edge: { bottom }, edges });
+  const tint = views.find(v => v.name === 'Tint');
+  const mask = views.find(v => v.name === 'Mask.Content');
+  return {
+    tint: tint?.colors, spread: tint?.locations,
+    mask: mask?.children.props.modifiers[0].style.colors,
+    material: views.find(v => v.name === 'Rectangle')?.modifiers[0].style.material,
+  };
+}
+
+test('WordPress edges default independently and never change floating control styling', () => {
+  const defaults = { blur: 50, transparency: 50 };
+  const off = { blur: 0, transparency: 100 };
+  for (const os of ['ios', 'android']) for (const bottom of [false, true]) {
+    const side = bottom ? 'bottom' : 'top';
+    const original = edgeLayers(os, bottom);
+    for (const input of [defaults, {}, null, { blur: 'bad', transparency: null }, { blur: NaN, transparency: false }]) {
+      assert.deepEqual(edgeLayers(os, bottom, { [side]: input }), original);
+    }
+    const edges = { [side]: off };
+    assert.deepEqual(render(os, { edges, edge: { bottom } }).map(v => v.name), ['Scene']);
+    assert.deepEqual(edgeLayers(os, !bottom, edges), edgeLayers(os, !bottom));
+    assert.deepEqual(render(os, { edges }).map(v => v.style), render(os).map(v => v.style));
+  }
+  assert.deepEqual(edgeLayers('ios', false, { top: off }, { reduced: true }),
+    edgeLayers('ios', false, undefined, { reduced: true }));
+});
+
+test('blur and transparency vary separately for each edge in both themes', () => {
+  for (const bottom of [false, true]) for (const scheme of ['light', 'dark']) {
+    const side = bottom ? 'bottom' : 'top';
+    const layer = (os, blur, transparency) => edgeLayers(os, bottom, { [side]: { blur, transparency } }, { scheme });
+    for (const os of ['ios', 'android']) {
+      const base = layer(os, 50, 50);
+      const softer = layer(os, 15, 50);
+      const stronger = layer(os, 100, 50);
+      const lighter = layer(os, 50, 80);
+      const alpha = effect => parseInt(effect.tint[0].slice(-2), 16);
+      assert.ok(alpha(lighter) < alpha(base) && alpha(base) < alpha(layer(os, 50, 0)));
+      assert.deepEqual(lighter.mask, base.mask);
+      assert.deepEqual(lighter.spread, base.spread);
+      assert.deepEqual(softer.tint, stronger.tint);
+      assert.deepEqual(layer(os, -12, 150), layer(os, 0, 100));
+      if (os === 'ios') {
+        assert.equal(base.material, 'thin');
+        assert.equal(softer.material, 'ultraThin');
+        assert.equal(stronger.material, 'thick');
+        assert.notDeepEqual(softer.mask, stronger.mask);
+        assert.equal(layer(os, 0, 50).mask, undefined);
+        assert.deepEqual(layer(os, 50, 100).mask, base.mask);
+        assert.equal(layer(os, 50, 100).tint, undefined);
+      } else {
+        assert.ok(softer.spread[2] < base.spread[2] && base.spread[2] < stronger.spread[2]);
+        assert.deepEqual(stronger, edgeLayers('ios', bottom, { [side]: { blur: 100 } }, { scheme, swift: false }));
+      }
+    }
+  }
 });
 
 test('Reduce Transparency and missing SwiftUI use only a fading tint', () => {
