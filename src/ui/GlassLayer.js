@@ -34,8 +34,23 @@ function nativeEdge() {
 }
 const edge = nativeEdge();
 
-// Fade to transparent at the inner edge of the safe-area padding, before
-// the header or menu row. Keep the full material strength at the screen edge.
+// The light iOS material already brightens the content beneath it. Fade
+// both layers toward the controls. Without blur, protect the clock with tint.
+const edgeFades = {
+  light: {
+    mask: ['#000000e6', '#000000c9', '#000000a0', '#00000050', '#00000000'],
+    tint: ['36', '26', '15', '08'],
+    top: ['c6', 'c2', 'be', '48'],
+    bottom: ['94', '7c', '50', '21'],
+  },
+  dark: {
+    mask: ['#000000ff', '#000000fa', '#000000e6', '#00000099', '#00000000'],
+    tint: ['66', '4d', '2b', '10'],
+    top: ['d0', 'ce', 'c6', '70'],
+    bottom: ['cc', 'b8', '88', '40'],
+  },
+};
+
 export function ScrollEdge({ height, bottom = false, lightSurface = false }) {
   const reduced = useContext(ReduceTransparency);
   if (Platform.OS === 'web' || !(height > 0)) return null;
@@ -43,13 +58,10 @@ export function ScrollEdge({ height, bottom = false, lightSurface = false }) {
   const bg = lightSurface ? '#ffffff' : C.bg;
   const start = { x: 0.5, y: bottom ? 1 : 0 };
   const end = { x: 0.5, y: bottom ? 0 : 1 };
-  // Without native material the clock sits over moving text. Keep more
-  // contrast through the middle of the top inset than below the menu.
+  const fade = edgeFades[scheme];
   const material = !reduced && edge;
   const tint = reduced ? ['ff', 'fa', 'dd', '89']
-    : material ? ['66', '4d', '2b', '10']
-    : bottom ? ['cc', 'b8', '88', '40']
-    : ['d0', 'ce', 'c6', '70'];
+    : material ? fade.tint : bottom ? fade.bottom : fade.top;
   return (
     <View style={[styles.edge, bottom ? { bottom: 0, height } : { top: 0, height }]}
       pointerEvents="none" accessible={false} accessibilityElementsHidden>
@@ -69,7 +81,7 @@ function EdgeMaterial({ scheme, start, end }) {
         <Mask.Content>
           <Rectangle modifiers={[foregroundStyle({
             type: 'linearGradient', startPoint: start, endPoint: end,
-            colors: ['#000000ff', '#000000fa', '#000000e6', '#00000099', '#00000000'],
+            colors: edgeFades[scheme].mask,
           })]} />
         </Mask.Content>
       </Mask>

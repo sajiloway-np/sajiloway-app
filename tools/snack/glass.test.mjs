@@ -143,10 +143,34 @@ test('both edges are translucent in either theme unless Reduce Transparency is e
   }
 });
 
-test('the white information pages keep a light edge in dark mode', () => {
+test('light edges fade sooner without changing the dark or accessibility gradients', () => {
+  const alphas = colors => colors.map(color => color.slice(-2));
+  for (const bottom of [false, true]) {
+    const layers = (os, options = {}) => {
+      const views = render(os, { edge: { bottom }, ...options });
+      const mask = views.find(v => v.name === 'Mask.Content');
+      return {
+        tint: alphas(views.find(v => v.name === 'Tint').colors),
+        mask: mask && alphas(mask.children.props.modifiers[0].style.colors),
+      };
+    };
+    assert.deepEqual(layers('ios'), {
+      tint: ['36', '26', '15', '08', '00'], mask: ['e6', 'c9', 'a0', '50', '00'],
+    });
+    assert.deepEqual(layers('ios', { scheme: 'dark' }), {
+      tint: ['66', '4d', '2b', '10', '00'], mask: ['ff', 'fa', 'e6', '99', '00'],
+    });
+    assert.deepEqual(layers('android').tint, bottom
+      ? ['94', '7c', '50', '21', '00'] : ['c6', 'c2', 'be', '48', '00']);
+    assert.deepEqual(layers('ios', { reduced: true }).tint, ['ff', 'fa', 'dd', '89', '00']);
+  }
+});
+
+test('white information pages use the softer light edge even in dark mode', () => {
   const views = render('ios', { scheme: 'dark', edge: { lightSurface: true } });
   assert.equal(views.find(v => v.name === 'Host').colorScheme, 'light');
-  assert.ok(views.find(v => v.name === 'Tint').colors.every(color => color.startsWith('#ffffff')));
+  const light = render('ios', { edge: {} }).find(v => v.name === 'Tint').colors;
+  assert.deepEqual(views.find(v => v.name === 'Tint').colors, light.map(color => '#ffffff' + color.slice(-2)));
 });
 
 test('Reduce Transparency and missing SwiftUI use only a fading tint', () => {
