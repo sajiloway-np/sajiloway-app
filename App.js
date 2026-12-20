@@ -4,7 +4,7 @@ import React, { useEffect, useEffectEvent, useState } from 'react';
 import { Animated, Keyboard, Platform, StyleSheet, View } from 'react-native';
 import Pressable from './src/ui/Pressable';
 import { TapFeedback, tapHaptic } from './src/haptics';
-import { GlassLayer, GlassProvider, ScrollEdge } from './src/ui/GlassLayer';
+import { GlassLayer, GlassProvider } from './src/ui/GlassLayer';
 import ListingMap from './src/screens/ListingMap';
 import PostAd from './src/screens/PostAd';
 import Account from './src/screens/Account';
@@ -73,7 +73,7 @@ Object.keys(SCREENS).forEach((k) => {
   PAGES['S_' + k] = { component: SCREENS[k][0], params: Object.assign({ stacked: 1 }, SCREENS[k][1]) };
 });
 
-/** The floating menu sits above the fade at the bottom of the screen. */
+/** Reserve the system navigation inset without painting over it. */
 function TabBar({ tabs, active, onPress: select }) {
   const { refreshMe, syncSaved } = useApp();
   const feedback = React.useContext(TapFeedback);
@@ -103,7 +103,6 @@ function TabBar({ tabs, active, onPress: select }) {
   const item = (tab) => <TabItem key={tab.key} tab={tab} on={tab.key === active} onPress={() => onPress(tab.key)} />;
   return (
     <View pointerEvents="box-none" style={[s.wrap, { paddingBottom: menuInset }]}>
-      <ScrollEdge bottom height={menuInset} />
       <View style={s.row} accessibilityRole="tablist">
         <View style={[s.pill, shadow()]}>
           <GlassLayer radius={30} color={C.dk} dark />
@@ -242,7 +241,7 @@ function Root() {
     <TapFeedback.Provider value={app.haptics && Platform.OS !== 'web' ? feedback : null}>
       <View style={{ flex: 1, backgroundColor: C.bg }}>
         <StatusBar style={app.scheme === 'dark' ? 'light' : 'dark'} />
-        <GlassProvider edges={app.config?.edge_effects}>
+        <GlassProvider>
           {app.onboarded ? (
             <>
               <RoadblockStatus.Provider value={setAdvertising}>

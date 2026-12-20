@@ -1,11 +1,11 @@
-// The edge ends above the floating title, profile pill and action buttons.
+// Leave the status area clear above the floating header controls.
 import React, { useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import Pressable from './Pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, getScheme } from '../theme';
 import { Glass, Icon, T } from './index';
-import { GlassLayer, ScrollEdge } from './GlassLayer';
+import { GlassLayer } from './GlassLayer';
 import { TapFeedback } from '../haptics';
 import { useNavigation, useRoute } from '../navigator';
 import { getLang, t } from '../i18n';
@@ -90,7 +90,7 @@ function IOSHeader({ back, children, heading, twoLines }) {
   </>;
 }
 
-export default function TopBar({ children = undefined, heading = undefined, twoLines = false, onBack = undefined, style = undefined, lightSurface = false }) {
+export default function TopBar({ children = undefined, heading = undefined, twoLines = false, onBack = undefined, style = undefined }) {
   const insets = useSafeAreaInsets();
   const route = useRoute();
   const navigation = useNavigation();
@@ -99,7 +99,6 @@ export default function TopBar({ children = undefined, heading = undefined, twoL
   const back = goBack && <TopBtn name="back" label={t('Back')} onPress={goBack} />;
   return (
     <View pointerEvents="box-none" style={[{ position: 'absolute', left: side, right: side, top: 0, paddingTop: insets.top }, style]}>
-      <ScrollEdge height={insets.top} lightSurface={lightSurface} />
       <View pointerEvents="box-none" style={s.row}>
         {heading && Platform.OS === 'ios' ? (
           <IOSHeader heading={heading} back={back} twoLines={twoLines}>{children}</IOSHeader>

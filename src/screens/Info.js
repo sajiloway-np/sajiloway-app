@@ -137,7 +137,7 @@ export default function Info({ navigation, route, active }) {
       </>}
     </ScrollView>
     {pull.indicator}
-    <TopBar lightSurface>
+    <TopBar>
       <TopBtn name="back" label={t('Back')} onPress={() => navigation.goBack()} />
       <View pointerEvents="none" style={{ flex: 1 }} />
       <TopBtn text={ne ? 'EN' : 'ने'} label={ne ? 'English' : 'नेपाली'}
