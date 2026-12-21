@@ -1376,6 +1376,18 @@ try {
   const action = name => discover.getByRole('button', { name, exact: true }).last();
   const id = name => discover.getByTestId(name).last();
   const text = name => discover.getByText(name, { exact: true }).last();
+  const checkCredits = async () => {
+    const map = id('ad-map');
+    const info = map.getByRole('button', { name: 'Map credits', exact: true });
+    if (await info.getAttribute('aria-expanded') !== 'false') throw Error('Map credits did not start folded');
+    // Both taps must reach the same map, even inside the ad detail sheet.
+    for (const expanded of [true, false]) {
+      await info.tap();
+      if (await info.getAttribute('aria-expanded') !== String(expanded)) throw Error('Unexpected map credits state');
+      await map.getByText(/© CARTO/).waitFor();
+      await map.getByText(/© OpenStreetMap contributors/).waitFor();
+    }
+  };
   await discover.goto('http://localhost:8000/sajiloway-app/');
   await discover.getByRole('tab', { name: 'All listings', exact: true }).click();
   await action('List view').click();
@@ -1383,7 +1395,7 @@ try {
   await id('listings-map').click();
   await text('Ads on the map').waitFor();
   await id('ad-map').locator('img[src^="https://basemaps.cartocdn.com/rastertiles/voyager/"][src$="?key=fixture"]').first().waitFor();
-  await id('ad-map').getByText(/© CARTO/).waitFor();
+  await checkCredits();
   await action('Bikes (1)').click();
   await action('Zoom in').click();
   await action('Show all of Nepal').click();
@@ -1404,6 +1416,7 @@ try {
   await action('Close').click();
   await id('comment-body').waitFor({ state: 'detached' });
   await action('Open in Google Maps').waitFor();
+  await checkCredits();
   await action('Close').click();
   await id('ad-comments').waitFor({ state: 'detached' });
   await action('Back').click();

@@ -84,7 +84,8 @@ function simulate(os, lang, map = { tiles }, { access = 'granted', latitude = 27
     return [list[i], value => { list[i] = value; }];
   }, useRef(value) { return hooks.useState({ current: value })[0]; }, useMemo(fn) { return fn(); }, useEffect() {} };
   const device = { Platform: { OS: os }, PixelRatio: { get: () => 2 }, StyleSheet: { create: s => s }, View: 'View', ScrollView: 'ScrollView',
-    Animated: { View: 'AnimatedView', Value: class { interpolate(config) { return config; } } },
+    Animated: { View: 'AnimatedView', Value: class { interpolate(config) { return config; } },
+      timing: (_, options) => ({ start: () => actions.push(['slide', options.toValue]) }) },
     Linking: { openURL: async url => actions.push(['url', url]) }, useWindowDimensions: () => ({ width: 320, height: 640 }) };
   const components = { Button: 'Button', IconButton: 'IconButton', Chip: 'Chip', Icon: 'Icon', Loading: 'Loading',
     T: 'Text', Skel: 'Skel', useBottomGap: () => 100, toast: msg => actions.push(['toast', msg]) };
@@ -107,7 +108,6 @@ function simulate(os, lang, map = { tiles }, { access = 'granted', latitude = 27
     '../nav': { goTab: (...args) => actions.push(args) },
     '../navigator': { useNavigation: () => navigation, useHorizontalSwipe: () => undefined },
     '../ui': components, '../ui/Pressable': 'Pressable',
-    '../ui/Sheet': { __esModule: true, default: ({ open, children }) => open ? children : null },
     '../ui/TopBar': { __esModule: true, default: 'TopBar', TopBtn: 'TopBtn', useTopGap: () => 110 },
     '../mapCanvas': { __esModule: true, default: native.default }, '../mapData': data,
     '../cache': { useData(path, query) {
@@ -169,7 +169,7 @@ for (const os of ['ios', 'android', 'web']) {
         assert.match(tile(find), /^https:\/\/basemaps\.cartocdn\.com\/rastertiles\/voyager\/\d+\/\d+\/\d+@2x\.png\?key=fixture$/);
         initialZoom = zoom(find);
       }
-      assert.ok(find('Text', p => p.children === ' · © CARTO'));
+      assert.ok(find('Text', p => p.children === '© CARTO'));
       tap(marker(find, label => label.includes('2')));
       if (os === 'ios') assert.ok(render()('MapView').initialRegion.longitudeDelta < data.NEPAL.longitudeDelta);
       else assert.ok(zoom(render()) > initialZoom);
@@ -200,14 +200,37 @@ for (const os of ['ios', 'android', 'web']) {
       preview('Button', p => p.icon === 'pin').onPress();
       assert.equal(new URL(actions.at(-1)[1]).host, 'www.google.com');
       assert.equal(preview('View', p => p.style?.[0]?.width === 42).style[1].backgroundColor, '#ffdd00');
-      assert.equal(preview('Button', p => p.title === '© CARTO'), undefined);
-      preview('IconButton', p => p.name === 'info').onPress();
-      const info = render(true);
-      info('Button', p => p.title === '© CARTO').onPress();
-      assert.deepEqual(actions.at(-1), ['url', 'https://carto.com/attributions']);
-      info('Button', p => p.title === '© OpenStreetMap contributors').onPress();
-      assert.deepEqual(actions.at(-1), ['url', 'https://www.openstreetmap.org/copyright']);
     }
+  });
+  test(os + ' map credits slide inline and fold back without launching an ad, page or sheet', () => {
+    for (const lang of ['en', 'ne']) for (const preview of [false, true, 'list']) {
+      const { render, actions } = simulate(os, lang);
+      const check = expanded => {
+        const find = render(preview);
+        const button = find('Pressable', p => p.testID === 'map-credits-toggle');
+        assert.equal(button.accessibilityLabel, lang === 'ne' ? 'नक्सा स्रोत' : 'Map credits');
+        assert.equal(button['aria-expanded'], expanded);
+        assert.ok(find('Text', p => p.children === 'i' && p.style.fontStyle === 'italic'));
+        assert.ok(find('AnimatedView', p => p.testID === 'map-credits'));
+        const links = find.all('Text', p => p.accessibilityRole === 'link');
+        assert.deepEqual(links.map(p => p.children), ['© OpenStreetMap contributors', '© CARTO']);
+        return { button, links };
+      };
+      const closed = check(false);
+      tap(closed.button);
+      const open = check(true);
+      assert.ok(open.links[0].size > closed.links[0].size);
+      tap(open.links[0]);
+      tap(open.links[1]);
+      tap(open.button);
+      check(false);
+      assert.deepEqual(actions, [['slide', 1], ['url', 'https://www.openstreetmap.org/copyright'],
+        ['url', 'https://carto.com/attribution/'], ['slide', 0]]);
+    }
+    const custom = simulate(os, 'en', { tiles: 'https://city.example.org/{z}/{x}/{y}.png', attr: 'City maps' });
+    tap(custom.render()('Pressable', p => p.testID === 'map-credits-toggle'));
+    assert.ok(custom.render()('Text', p => p.children === 'City maps'));
+    assert.equal(custom.render()('Text', p => p.accessibilityRole === 'link'), undefined);
   });
   test(os + ' zooms large clusters, scrolls only the tapped ads, and reserves one compact row during loading', () => {
     const rows = { p: [0, 0, 0, 0.12, 0.5, 1.15].map((delta, i) => [71 + i, 27.69, 85.34 + delta, 3]) };

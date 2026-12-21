@@ -12,13 +12,12 @@ import { goTab } from '../nav';
 import { useNavigation, useHorizontalSwipe } from '../navigator';
 import { Button, Chip, Icon, IconButton, Loading, Skel, T, toast, useBottomGap } from '../ui';
 import Pressable from '../ui/Pressable';
-import Sheet from '../ui/Sheet';
 import TopBar, { TopBtn, useTopGap } from '../ui/TopBar';
 import MapCanvas from '../mapCanvas';
 import { adPoint, clusters, directions, inNepal, limit, MAP_CARD_LIMIT, mapData, mapPageSettings, mapSelection, NEPAL, tileSource } from '../mapData';
 
 const OSM_CREDIT = 'https://www.openstreetmap.org/copyright';
-const CARTO_CREDIT = 'https://carto.com/attributions';
+const CARTO_CREDIT = 'https://carto.com/attribution/';
 
 function words(lang) {
   const l = (en, ne) => lang === 'ne' ? ne : en;
@@ -32,7 +31,6 @@ function words(lang) {
     zoomIn: l('Zoom in', 'ठूलो बनाउनुहोस्'), zoomOut: l('Zoom out', 'सानो बनाउनुहोस्'),
     full: l('Open the full map', 'पूरा नक्सा खोल्नुहोस्'),
     google: l('Open in Google Maps', 'गुगल म्यापमा खोल्नुहोस्'),
-    info: l('Map information', 'नक्साको जानकारी'),
     credits: l('Map credits', 'नक्सा स्रोत'),
     note: l('Pins can show an approximate area when the seller hasn’t provided an exact location.',
       'ठ्याक्कै नक्सा लिंक नभएका विज्ञापन तिनको क्षेत्रमा देखाइन्छन्, त्यसैले पिन वास्तविक ठाउँबाट अलिकति टाढा हुन सक्छ।'),
@@ -93,30 +91,38 @@ function visit(url) {
   if (url) Linking.openURL(url).catch(() => toast(t('Something went wrong. Please try again.')));
 }
 
-function MapCredits({ source, labels }) {
+function MapCredits({ source, labels, reduced, width }) {
   const [open, setOpen] = useState(false);
-  return <>
-    {/* Keep both provider links visible even when the details are closed. */}
-    <View style={s.creditRow} pointerEvents="box-none">
-      <View style={[s.credits, { backgroundColor: C.card }]}>
-        {source.attr ? <T size={11}>{source.attr}</T> : <>
-          <T size={11} style={{ flexShrink: 1 }} accessibilityRole="link" onPress={() => visit(OSM_CREDIT)}>© OpenStreetMap contributors</T>
-          {source.carto && <T size={11} accessibilityRole="link" onPress={() => visit(CARTO_CREDIT)}> · © CARTO</T>}
-        </>}
+  const [slide] = useState(() => new Animated.Value(0));
+  const between = (from, to) => slide.interpolate({ inputRange: [0, 1], outputRange: [from, to] });
+  const toggle = () => {
+    const toValue = open ? 0 : 1;
+    setOpen(!open);
+    if (reduced.current) slide.setValue(toValue);
+    else Animated.timing(slide, { toValue, duration: 210, useNativeDriver: false }).start();
+  };
+  const size = open ? (width < 310 ? 11 : 12) : 10.5;
+  const link = open && s.creditLink;
+  // Slide the same linked attribution into the site's i pill. The compact
+  // credits must remain legible on the map even when the pill is folded.
+  return <View style={s.creditRow} pointerEvents="box-none">
+    <Animated.View pointerEvents="none" style={{ flexGrow: slide }} />
+    <Animated.View testID="map-credits" style={[s.credits, { backgroundColor: C.glassSolid,
+      paddingLeft: between(5, 10), paddingRight: between(5, 34), paddingVertical: between(2, 7),
+      marginRight: between(40, 6) }]}>
+      {source.attr ? <T size={size}>{source.attr}</T> : <>
+        <T size={size} style={[s.creditText, link]} accessibilityRole="link" onPress={() => visit(OSM_CREDIT)}>© OpenStreetMap contributors</T>
+        {source.carto && <T size={size} style={link} accessibilityRole="link" onPress={() => visit(CARTO_CREDIT)}>© CARTO</T>}
+      </>}
+    </Animated.View>
+    <Animated.View pointerEvents="none" style={{ flexGrow: between(1, 0) }} />
+    <Pressable accessibilityRole="button" accessibilityLabel={labels.credits} aria-expanded={open}
+      testID="map-credits-toggle" style={s.infoTarget} onPress={toggle}>
+      <View style={[s.infoDot, { backgroundColor: open ? 'transparent' : C.glassSolid }]}>
+        <T size={12} w="b" color={C.g} style={s.infoLetter} allowFontScaling={false}>i</T>
       </View>
-      <IconButton name="info" size={36} label={labels.info} onPress={() => setOpen(true)} />
-    </View>
-    <Sheet open={open} title={labels.info} onClose={() => setOpen(false)}>
-      <View style={{ gap: 12 }}>
-        <T size={15}>{labels.note}</T>
-        <T w="b" size={16}>{labels.credits}</T>
-        {source.attr ? <T size={14}>{source.attr}</T> : <>
-          <Button title="© OpenStreetMap contributors" small kind="o" iconRight="arrow" onPress={() => visit(OSM_CREDIT)} />
-          {source.carto && <Button title="© CARTO" small kind="o" iconRight="arrow" onPress={() => visit(CARTO_CREDIT)} />}
-        </>}
-      </View>
-    </Sheet>
-  </>;
+    </Pressable>
+  </View>;
 }
 
 // Animate at the tap position, even when zooming replaces a cluster with
@@ -142,12 +148,11 @@ function Canvas({ points, target, region = target, preview = false, onMove = und
   const [pulse, setPulse] = useState(null);
   const reduced = useRef(false);
   useEffect(() => {
-    if (preview) return;
     const update = value => { reduced.current = value; };
     AccessibilityInfo.isReduceMotionEnabled().then(update).catch(() => {});
     const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', update);
     return () => listener.remove();
-  }, [preview]);
+  }, []);
   const source = useTiles();
   // A wide, shallow preview needs more east-west span to keep the northern
   // and southern edges in frame. Preserve a user's pan or zoom.
@@ -184,7 +189,7 @@ function Canvas({ points, target, region = target, preview = false, onMove = und
       <Button title={labels.google} kind="o" small full={false} icon="pin" style={{ maxWidth: '100%', paddingHorizontal: 10 }}
         onPress={() => visit(google)} />
     </View>}
-    {source && <MapCredits source={source} labels={labels} />}
+    {source && <MapCredits source={source} labels={labels} reduced={reduced} width={size?.width} />}
   </View>;
 }
 
@@ -373,9 +378,13 @@ const s = StyleSheet.create({
   map: { flex: 1, borderRadius: R.card, borderWidth: 1, overflow: 'hidden' },
   google: { position: 'absolute', top: 10, left: 10, right: 64 },
   pulse: { position: 'absolute', borderRadius: 18, borderWidth: 3, width: 36, height: 36 },
-  creditRow: { position: 'absolute', left: 4, right: 8, bottom: 6, flexDirection: 'row',
-    gap: 5, alignItems: 'center', justifyContent: 'flex-end' },
-  credits: { paddingVertical: 3, paddingHorizontal: 4, borderRadius: 10, flexShrink: 1, flexDirection: 'row', flexWrap: 'wrap' },
+  creditRow: { position: 'absolute', left: 9, right: 0, bottom: 0, minHeight: 40, paddingVertical: 5, flexDirection: 'row', alignItems: 'center' },
+  credits: { borderRadius: 16, flexShrink: 1, flexDirection: 'row', columnGap: 6, flexWrap: 'wrap', alignItems: 'center' },
+  creditText: { flexShrink: 1 },
+  creditLink: { textDecorationLine: 'underline' },
+  infoTarget: { position: 'absolute', right: 0, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  infoDot: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  infoLetter: { fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif', fontStyle: 'italic', fontWeight: '700', includeFontPadding: false },
   card: { padding: 8, borderWidth: 1, borderRadius: R.tile },
   controls: { position: 'absolute', top: 12, right: 10, gap: 7 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
