@@ -61,6 +61,39 @@ test('the small and page loaders can render offline and the three wings beat ind
 });
 
 for (const os of ['ios', 'android', 'web']) {
+  test(os + ' displays the wing logo without a backing disc or shadow', () => {
+    function render(visible) {
+      let state = 0;
+      const { usePullRefresh: renderPull } = loadModule('src/ui/usePullRefresh.js', {
+        react: {
+          ...React, useId: () => 'test', useCallback: fn => fn, useEffect() {},
+          useRef: current => ({ current }),
+          useState: init => [++state === 2 ? visible : typeof init === 'function' ? init() : init],
+        },
+        'react-native': {
+          Platform: { OS: os }, RefreshControl: 'NativeRefresh',
+          Animated: { View: 'Overlay', Value: class { interpolate(v) { return v; } } },
+        },
+        '../theme': { C: { k: '#141414' } }, '../i18n': { t: label => label },
+        './index': {}, './WingLoader': 'Wings',
+      });
+      return renderPull(() => {});
+    }
+    const idle = render(false);
+    const active = render(true);
+    assert.equal(idle.indicator, null);
+    const { children, style, pointerEvents } = active.indicator.props;
+    assert.equal(children.type, 'Wings');
+    assert.equal(pointerEvents, 'none');
+    assert.equal(style.backgroundColor ?? 'transparent', 'transparent');
+    assert.ok(!style.shadowColor && !style.elevation && !style.boxShadow);
+    if (os !== 'web') {
+      assert.equal(idle.props.refreshControl.props.progressBackgroundColor, 'transparent');
+      assert.equal(active.props.refreshControl.props.progressBackgroundColor, 'transparent');
+      assert.deepEqual(active.props.refreshControl.props.colors, ['transparent']);
+    }
+  });
+
   test(os + ' runs one non-blocking beat, honours live Reduce Motion changes and stops on exit', async () => {
     const loader = mount(os);
     await Promise.resolve();

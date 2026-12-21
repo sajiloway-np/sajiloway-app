@@ -1213,7 +1213,13 @@ try {
   await desktop.mouse.move(heading.x+20,heading.y+8);
   await desktop.mouse.down();
   await desktop.mouse.move(heading.x+21,heading.y+150,{steps:8});
-  await desktop.getByTestId('pull-refresh').waitFor();
+  const refreshIcon = desktop.getByTestId('pull-refresh');
+  await refreshIcon.getByTestId('wing-loader').waitFor();
+  const transparent = await refreshIcon.evaluate(node => {
+    const style = getComputedStyle(node);
+    return style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.boxShadow === 'none';
+  });
+  if (!transparent) throw Error('Refresh logo has a backing disc or shadow');
   await checkTravel(accountHeading,heading.y,18);
   await Promise.all([
     desktop.waitForRequest(r=>new URL(r.url()).pathname==='/wp-json/umc/v1/app/config'),

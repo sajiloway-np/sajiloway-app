@@ -2,7 +2,7 @@
 // control. On web a non-passive touch listener must own the downward drag.
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Animated, Platform, RefreshControl } from 'react-native';
-import { C, shadow } from '../theme';
+import { C } from '../theme';
 import { t } from '../i18n';
 import { toast } from './index';
 import WingLoader from './WingLoader';
@@ -233,21 +233,21 @@ export function usePullRefresh(onRefresh, top = 64, enabled = true) {
   const props = !active ? {} : WEB ? { nativeID: id } : {
     ...trackPull,
     alwaysBounceVertical: true,
-    // Android's SwipeRefreshLayout owns drag progress. Replace its circle
-    // with the logo as soon as the native control starts the refresh.
+    // Android draws a bare progress arc during the pull. The wings take
+    // over once the native refresh starts, with no backing disc.
     refreshControl: <RefreshControl refreshing={refreshing} onRefresh={refresh}
-      tintColor="transparent" colors={[visible ? 'transparent' : C.yInk]}
-      progressBackgroundColor={visible ? 'transparent' : C.y} progressViewOffset={top} />,
+      tintColor="transparent" colors={[visible ? 'transparent' : C.k]}
+      progressBackgroundColor="transparent" progressViewOffset={top} />,
   };
   const indicator = active && visible ? (
     <Animated.View pointerEvents="none" testID="pull-refresh" accessibilityRole="progressbar" accessibilityLabel={t('Refresh')}
-      style={[shadow(), { position: 'absolute', zIndex: 30, top: top + (Platform.OS === 'android' ? 18 : 0),
-        alignSelf: 'center', width: HOLD, height: HOLD, borderRadius: HOLD / 2,
-        alignItems: 'center', justifyContent: 'center', backgroundColor: C.card, opacity: amount,
+      style={{ position: 'absolute', zIndex: 30, top: top + (Platform.OS === 'android' ? 18 : 0),
+        alignSelf: 'center', width: HOLD, height: HOLD,
+        alignItems: 'center', justifyContent: 'center', opacity: amount,
         transform: [
           { translateY: amount.interpolate({ inputRange: [0, 1], outputRange: [-18, 0] }) },
           { scale: amount.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }) },
-        ] }]}>
+        ] }}>
       <WingLoader size={42} />
     </Animated.View>
   ) : null;
