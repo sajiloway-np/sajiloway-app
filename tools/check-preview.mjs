@@ -1380,10 +1380,14 @@ try {
     const map = id('ad-map');
     const info = map.getByRole('button', { name: 'Map credits', exact: true });
     if (await info.getAttribute('aria-expanded') !== 'false') throw Error('Map credits did not start folded');
+    const panel = map.getByTestId('map-credits');
+    if (await panel.count()) throw Error('Floating credits must start hidden');
     // Both taps must reach the same map, even inside the ad detail sheet.
     for (const expanded of [true, false]) {
       await info.tap();
       if (await info.getAttribute('aria-expanded') !== String(expanded)) throw Error('Unexpected map credits state');
+      await panel.waitFor({ state: expanded ? 'visible' : 'detached' });
+      await map.getByTestId('map-credit-edge').waitFor({ state: expanded ? 'detached' : 'visible' });
       await map.getByText(/© CARTO/).waitFor();
       await map.getByText(/© OpenStreetMap contributors/).waitFor();
     }

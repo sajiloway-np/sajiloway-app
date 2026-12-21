@@ -85,7 +85,10 @@ function simulate(os, lang, map = { tiles }, { access = 'granted', latitude = 27
   }, useRef(value) { return hooks.useState({ current: value })[0]; }, useMemo(fn) { return fn(); }, useEffect() {} };
   const device = { Platform: { OS: os }, PixelRatio: { get: () => 2 }, StyleSheet: { create: s => s }, View: 'View', ScrollView: 'ScrollView',
     Animated: { View: 'AnimatedView', Value: class { interpolate(config) { return config; } },
-      timing: (_, options) => ({ start: () => actions.push(['slide', options.toValue]) }) },
+      timing: (_, options) => ({ start: done => {
+        actions.push(['slide', options.toValue]);
+        done?.({ finished: true });
+      } }) },
     Linking: { openURL: async url => actions.push(['url', url]) }, useWindowDimensions: () => ({ width: 320, height: 640 }) };
   const components = { Button: 'Button', IconButton: 'IconButton', Chip: 'Chip', Icon: 'Icon', Loading: 'Loading',
     T: 'Text', Skel: 'Skel', useBottomGap: () => 100, toast: msg => actions.push(['toast', msg]) };
@@ -211,7 +214,10 @@ for (const os of ['ios', 'android', 'web']) {
         assert.equal(button.accessibilityLabel, lang === 'ne' ? 'नक्सा स्रोत' : 'Map credits');
         assert.equal(button['aria-expanded'], expanded);
         assert.ok(find('Text', p => p.children === 'i' && p.style.fontStyle === 'italic'));
-        assert.ok(find('AnimatedView', p => p.testID === 'map-credits'));
+        const panel = find('AnimatedView', p => p.testID === 'map-credits');
+        assert.equal(!!panel, expanded);
+        assert.equal(!!find('View', p => p.testID === 'map-credit-edge'), !expanded);
+        if (panel) assert.deepEqual(panel.style[2].transform[0].translateX.outputRange, [320, 0]);
         const links = find.all('Text', p => p.accessibilityRole === 'link');
         assert.deepEqual(links.map(p => p.children), ['© OpenStreetMap contributors', '© CARTO']);
         return { button, links };

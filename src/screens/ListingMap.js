@@ -91,38 +91,55 @@ function visit(url) {
   if (url) Linking.openURL(url).catch(() => toast(t('Something went wrong. Please try again.')));
 }
 
+function CreditLinks({ source, expanded }) {
+  const size = expanded ? 11 : 10.5;
+  const color = expanded ? C.k : C.g;
+  const style = expanded && s.creditLink;
+  return source.attr ? <T size={size} color={color}>{source.attr}</T> : <>
+    <T size={size} color={color} style={[s.creditText, style]} accessibilityRole="link"
+      onPress={() => visit(OSM_CREDIT)}>© OpenStreetMap contributors</T>
+    {source.carto && <T size={size} color={color} style={style} accessibilityRole="link"
+      onPress={() => visit(CARTO_CREDIT)}>© CARTO</T>}
+  </>;
+}
+
 function MapCredits({ source, labels, reduced, width }) {
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const [slide] = useState(() => new Animated.Value(0));
-  const between = (from, to) => slide.interpolate({ inputRange: [0, 1], outputRange: [from, to] });
   const toggle = () => {
-    const toValue = open ? 0 : 1;
-    setOpen(!open);
-    if (reduced.current) slide.setValue(toValue);
-    else Animated.timing(slide, { toValue, duration: 210, useNativeDriver: false }).start();
+    const next = !open;
+    const toValue = next ? 1 : 0;
+    setOpen(next);
+    if (reduced.current) {
+      slide.setValue(toValue);
+      setMounted(next);
+      return;
+    }
+    if (next) setMounted(true);
+    Animated.timing(slide, { toValue, duration: 220, useNativeDriver: Platform.OS !== 'web' })
+      .start(({ finished }) => { if (finished && !next) setMounted(false); });
   };
-  const size = open ? (width < 310 ? 11 : 12) : 10.5;
-  const link = open && s.creditLink;
-  // Slide the same linked attribution into the site's i pill. The compact
-  // credits must remain legible on the map even when the pill is folded.
-  return <View style={s.creditRow} pointerEvents="box-none">
-    <Animated.View pointerEvents="none" style={{ flexGrow: slide }} />
-    <Animated.View testID="map-credits" style={[s.credits, { backgroundColor: C.glassSolid,
-      paddingLeft: between(5, 10), paddingRight: between(5, 34), paddingVertical: between(2, 7),
-      marginRight: between(40, 6) }]}>
-      {source.attr ? <T size={size}>{source.attr}</T> : <>
-        <T size={size} style={[s.creditText, link]} accessibilityRole="link" onPress={() => visit(OSM_CREDIT)}>© OpenStreetMap contributors</T>
-        {source.carto && <T size={size} style={link} accessibilityRole="link" onPress={() => visit(CARTO_CREDIT)}>© CARTO</T>}
-      </>}
-    </Animated.View>
-    <Animated.View pointerEvents="none" style={{ flexGrow: between(1, 0) }} />
+  // At rest, keep mandatory attribution flush with the map frame. The
+  // floating disclosure retracts completely without intercepting map taps.
+  return <>
+    {!mounted && <View testID="map-credit-edge" style={[s.creditLine, s.creditEdge, { backgroundColor: C.card }]}>
+      <CreditLinks source={source} expanded={false} />
+    </View>}
+    {mounted && <View style={s.creditClip} pointerEvents="box-none">
+      <Animated.View testID="map-credits" pointerEvents={open ? 'auto' : 'none'}
+        style={[s.creditLine, s.creditPill, { backgroundColor: C.glassSolid, maxWidth: Math.min(width - 18, 340),
+          transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [Math.min(width, 340), 0] }) }] }]}>
+        <CreditLinks source={source} expanded />
+      </Animated.View>
+    </View>}
     <Pressable accessibilityRole="button" accessibilityLabel={labels.credits} aria-expanded={open}
       testID="map-credits-toggle" style={s.infoTarget} onPress={toggle}>
-      <View style={[s.infoDot, { backgroundColor: open ? 'transparent' : C.glassSolid }]}>
-        <T size={12} w="b" color={C.g} style={s.infoLetter} allowFontScaling={false}>i</T>
+      <View style={[s.infoDot, { backgroundColor: C.glassSolid }]}>
+        <T size={11} w="b" color={C.g} style={s.infoLetter} allowFontScaling={false}>i</T>
       </View>
     </Pressable>
-  </View>;
+  </>;
 }
 
 // Animate at the tap position, even when zooming replaces a cluster with
@@ -189,7 +206,7 @@ function Canvas({ points, target, region = target, preview = false, onMove = und
       <Button title={labels.google} kind="o" small full={false} icon="pin" style={{ maxWidth: '100%', paddingHorizontal: 10 }}
         onPress={() => visit(google)} />
     </View>}
-    {source && <MapCredits source={source} labels={labels} reduced={reduced} width={size?.width} />}
+    {source && <MapCredits source={source} labels={labels} reduced={reduced} width={size?.width || 340} />}
   </View>;
 }
 
@@ -378,11 +395,14 @@ const s = StyleSheet.create({
   map: { flex: 1, borderRadius: R.card, borderWidth: 1, overflow: 'hidden' },
   google: { position: 'absolute', top: 10, left: 10, right: 64 },
   pulse: { position: 'absolute', borderRadius: 18, borderWidth: 3, width: 36, height: 36 },
-  creditRow: { position: 'absolute', left: 9, right: 0, bottom: 0, minHeight: 40, paddingVertical: 5, flexDirection: 'row', alignItems: 'center' },
-  credits: { borderRadius: 16, flexShrink: 1, flexDirection: 'row', columnGap: 6, flexWrap: 'wrap', alignItems: 'center' },
+  creditLine: { flexDirection: 'row', columnGap: 6, flexWrap: 'wrap', alignItems: 'center' },
+  creditEdge: { position: 'absolute', bottom: 0, left: 0, maxWidth: '85%', paddingLeft: 16, paddingRight: 7,
+    paddingVertical: 2, borderTopRightRadius: 8 },
+  creditClip: { position: 'absolute', left: 8, right: 8, bottom: 8, overflow: 'hidden', alignItems: 'flex-end', borderRadius: 10 },
+  creditPill: { minHeight: 20, paddingLeft: 9, paddingRight: 30, paddingVertical: 3, borderRadius: 10 },
   creditText: { flexShrink: 1 },
   creditLink: { textDecorationLine: 'underline' },
-  infoTarget: { position: 'absolute', right: 0, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  infoTarget: { position: 'absolute', right: 0, bottom: 0, width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   infoDot: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   infoLetter: { fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif', fontStyle: 'italic', fontWeight: '700', includeFontPadding: false },
   card: { padding: 8, borderWidth: 1, borderRadius: R.tile },
